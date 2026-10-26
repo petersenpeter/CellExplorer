@@ -1410,10 +1410,10 @@ while it is positioning children. The binding cleans up its timer/listeners when
 the section is destroyed; its `flush()` method settles pending layout before an
 explicit geometry check or capture. Layout changes never invoke analysis callbacks.
 
-Other sidebar sections still use the legacy layout. Collapse state is local to
-the open viewer; saved section preferences and an external panel registry are
-follow-up work. Existing built-in controls must remain available to their legacy
-callbacks; hide rows rather than deleting required controls.
+All ordinary sidebar controls now use measured sections. Collapse state is saved
+through the sidebar registry described below. Existing built-in controls must
+remain available to their legacy callbacks; hide rows rather than deleting
+required controls.
 
 The component suite includes `testRowLayout`. Live synthetic verification is
 available with `runUIRobustnessSmoke(source,9,captureFile)` (the capture path is
@@ -1464,3 +1464,325 @@ Verification for this increment: 299 component tests passed; 213 files passed
 parse checks. Live scenario 10 passed and all three captures were visually
 inspected on MATLAB R2024b Update 9/macOS. See the
 [implementation record and previews](cellexplorer-2.0-plan.md#neuroscope2-measured-sections-expanded-2026-10-26).
+
+## NeuroScope2 Analysis sections (2026-10-26)
+
+All five Analysis sections now use measured rows: Spectrogram, CSD, RMS noise,
+instantaneous metrics and audio. Their builders live in `+ce/+ui/+neuroscope`;
+`UI.analysisSections` determines their order and each section has a height binding.
+Adding a field inside a builder requires no parent-height changes. Navigation
+keeps the original compact arrangement requested by the user.
+
+Use `section.addControls(id, propertyLists)` for an equal-width group of ordinary
+controls, such as the Power/Phase/Signal checkboxes. Each property list includes
+its `Style`. Groups stack vertically when they no longer fit; `addButtons` remains
+the convenience API for pushbuttons. Returned handles are retained across
+collapse, resize and font changes.
+
+Live smoke scenario 11 uses synthetic recordings to verify CSD surfaces, custom
+RMS filtering/inset rendering, instantaneous plots, audio gain/channel edits with
+playback off, and disabling the overlays again. It also checks section geometry,
+optional fields and unchanged data/settings through collapse and resize.
+`runUIRobustnessSmoke(source,11,captureFile)` writes `-csd` and `-analysis` previews.
+Audio hardware playback and Windows/HiDPI rendering remain manual checks.
+
+Verification: 300 component tests and 217 parse checks passed; live scenario 11
+passed and both previews were visually inspected. See the
+[Analysis migration record](cellexplorer-2.0-plan.md#neuroscope2-analysis-tab-migration-2026-10-26).
+
+## NeuroScope2 spike sidebar controls (2026-10-26)
+
+Spikes, Cell metrics, Cell selection, Population dynamics and Other spike sorting
+formats now have builders in `+ce/+ui/+neuroscope`. They use the same measured row
+API as Analysis. `UI.spikeSections` holds the measured sections and their bindings
+update the sidebar extent; the cell-type list and cell table retain flexible
+allocations. Their existing callbacks, enabled states and control handles remain
+available to the viewer. Navigation retains its original arrangement.
+
+Population controls still expose handles through `UI.panel.spikes`, even though
+their builder owns a separate section. Cell selection buttons preserve their
+`All`, `None` and `Metrics` strings because the callback dispatches on those names.
+Keep these contracts when extending the builders.
+
+Opt-in live smoke scenario 12 uses temporary synthetic recording/spike/metric
+files. It exercises raster loading and placement, metric grouping/sorting,
+reverse ordering, numeric text filtering, cell-type filtering, All/None selection,
+population-rate settings and disabling the displays. Its captures use `-spikes`
+and `-population` suffixes. Vendor-format import dialogs and waveform/PCA/matrix
+plots are not part of this scenario; their callback wiring is checked separately
+by the component suite.
+
+Verification: 301 component tests and 222 parse checks passed; live scenario 12
+passed and its captures were visually inspected. See the
+[spike sidebar migration record](cellexplorer-2.0-plan.md#neuroscope2-spike-sidebar-migration-2026-10-26).
+
+## NeuroScope2 states, behavior and status strip (2026-10-26)
+
+States and Behavior now use `buildStatesSection` and `buildBehaviorSection` with
+measured rows. Their existing data selectors, visibility toggles, navigation,
+trial controls and keyboard callbacks retain their handles. Other-tab scrolling
+also incorporates their measured sizes when a session is loaded or refreshed.
+
+`ce.ui.neuroscope.StatusStrip` owns the lower time/window/scaling controls,
+processing text and recording slider. It packs label/edit pairs together and
+wraps groups onto additional rows as the plot area narrows. The slider fills the
+remaining space on its row. Dynamic time/scaling labels are remeasured; the full
+processing message is also available as a tooltip. Layout changes do not invoke
+navigation or scientific callbacks, and controls retain typed values.
+
+`bindSection(section, stack)` now supports a measured section without a scroller;
+the optional third argument continues to update scrolling containers. Both paths
+use the same deferred parent update and destruction checks.
+
+Live smoke scenario 13 uses temporary states, behavior, trial and recording files
+to exercise their callbacks plus time, window, scale and slider controls. It
+captures the full-size and resized viewer with `-wide` and `-narrow` suffixes.
+
+Verification: 303 component tests and 225 parse checks passed. Scenario 13 passed;
+wide and narrow previews were visually inspected on MATLAB R2024b Update 9/macOS.
+See the [implementation record](cellexplorer-2.0-plan.md#neuroscope2-states-behavior-and-responsive-status-strip-2026-10-26).
+
+## NeuroScope2 General actions and time-series controls (2026-10-26)
+
+Channel selection, channel-tag actions, session notes, raw time-series actions
+and the full time-series plot button now have builders in `+ce/+ui/+neuroscope`.
+All ordinary sidebar control sections use measured rows; Navigation keeps the
+original compact arrangement. Tables, lists and axes retain flexible allocations.
+The raw time-series table and action controls are separate stack children, so
+adding controls no longer changes the table's old 80/20 percentage split.
+
+Use `section.addTextArea(id, minimumLines, ...)` for multiline edits. Its minimum
+height follows the section font size; longer content scrolls within the control.
+Notes keep their existing callback and multiline behavior. Collapse/reflow retains
+typed text. `UI.generalActionBindings` owns the new General bindings; Other-tab
+scrolling includes the measured full-time-series action section.
+
+Opt-in live scenario 14 exercises group/channel All/None, tag add/remove with
+scripted dialog answers, multiline notes, both real metadata editors with Cancel,
+raw analog display, time-series loading and the separate full-trace figure. All
+data and writes are temporary. It also tests the repaired `E`/`T` shortcuts:
+these toggle the current event/time-series row through its ordinary table callback
+and do nothing if there are no datasets. Captures use `-general` and `-timeseries`.
+
+Verification: 304 component tests and 230 parse checks passed. Live scenario 14
+passed and its captures were visually inspected. See the
+[migration record and previews](cellexplorer-2.0-plan.md#neuroscope2-general-actions-and-time-series-migration-2026-10-26).
+
+
+## Event browser height and macOS Retina rendering (2026-10-26)
+
+The Other-tab event browser keeps a 180-pixel minimum allocation and grows with
+its detected event-file count (`max(180, count*18+50)`). The initial and refresh
+layouts share that minimum. Counting events must not depend on session time-series
+metadata; the old condition accidentally checked `timeSeries` rather than `events`.
+Opt-in smoke scenario 15 checks nine event files without time-series metadata,
+narrow sidebar widths, and an empty list after metadata refresh. Scenario 14
+also checks the minimum with one event file. Section bindings now resize the
+scroll extent before updating child allocations, avoiding stale child positions
+when the stack shrinks. The resize regression checks that the table header stays
+inside the viewport. A [Java 11 preview](benchmarks/neuroscope-events-2026-10-26/neuroscope-events-java11.png)
+shows the restored event browser on synthetic data.
+
+For blurry classic MATLAB controls on Apple Silicon/macOS 26, first check
+`version -java`. MathWorks Support links this symptom to Java 8 and recommends
+Java 11 or newer in its
+[macOS Tahoe rendering answer](https://www.mathworks.com/matlabcentral/answers/2180229-after-updating-to-macos-tahoe-my-matlab-2024b-text-in-gui-becomes-super-blurry).
+The local R2024b Update 9 installation used Corretto 8 even though ARM Corretto 11
+was already installed. To select that installed runtime for future MATLAB
+sessions, run:
+
+```matlab
+jenv("/Library/Java/JavaVirtualMachines/amazon-corretto-11.jdk/Contents/Home")
+```
+
+Save work, restart MATLAB, and verify `version -java` reports Java 11. This is a
+machine-specific setup instruction, not application startup code; use the actual
+installed runtime path on other machines. See the
+[jenv documentation](https://www.mathworks.com/help/matlab/ref/jenv.html).
+For isolated testing, the MATLAB launcher also accepts a process-local
+`MATLAB_JAVA` environment variable. No persistent Java selection was changed by
+this repository fix.
+
+
+## User-sized NeuroScope2 tables (2026-10-26)
+
+Drag the gray dotted strip below a table/list to choose its height. Right-click
+that strip and choose **Use automatic height** to restore the data-derived default.
+The channel tabs, channel tags, raw time-series table, cell-type list, cell list,
+event table and processed time-series table each have independent sizes. Control
+sections keep measured heights and their collapse behavior; Navigation is unchanged.
+
+`ce.ui.layout.ResizablePanel` owns the content panel and resize strip, exposes a
+`PreferredHeight`/`HeightChanged` contract for `bindSection`, and keeps graphics
+handles intact. Figure mouse listeners exist only during a drag and do not replace
+viewer mouse callbacks. Values are bounded to 80–2000 logical pixels. The preference
+callback runs on release, not on every mouse motion; layout events do not reload
+recordings or run scientific callbacks. Data refresh updates automatic defaults
+without overriding a user's chosen height.
+
+Personal sizes are saved under `fullfile(prefdir,'CellExplorer','NeuroScope2-layout.mat')`,
+independently of session metadata and the Save metadata setting. Writes merge the
+changed key with the latest file contents and use `ce.io.writeMat` for staged
+replacement. This does not lock concurrent writers; simultaneous drags in separate
+viewers can still race. Invalid heights are ignored, and unsupported/corrupt files
+produce a warning rather than being silently overwritten. A failed save leaves
+the current viewer height usable.
+
+An optional `layoutPreferencesFile` name/value argument redirects storage; relative
+paths resolve before the viewer changes directory. Tests always supply a temporary
+file. `tests/testResizablePanels.m` covers drag callbacks, persistence/reset,
+limits, preserved control values, preference validation and deletion during a drag.
+Opt-in smoke scenario 16 checks the real viewer, metadata refresh and reopening;
+run it as `[16 16]` to exercise restoration within the same temporary fixture.
+
+Verification: 309 component tests passed, plus live scenarios 14, 15 and a repeated
+16 with temporary preferences and an unchanged source-session fingerprint. The
+[resized table preview](benchmarks/neuroscope-table-resize-2026-10-26/neuroscope-resized-events.png)
+was inspected. Synthetic drags temporarily hide the figure to prevent native mouse
+events from competing with the simulated coordinates; normal interaction remains
+visible. Physical mouse/trackpad gestures and other platforms remain manual checks.
+
+
+## Saved collapse states and sidebar extensions (2026-10-26)
+
+The blue title/triangle remembers a section's collapsed or expanded state across
+viewer launches. Collapse states and table heights share the personal layout file
+introduced above; saving either preserves the other. Old v1 table-only files remain
+readable. Restore happens before collapse listeners are attached, so opening or
+resizing a viewer does not rewrite preferences. Save failures warn while retaining
+the visible state and existing file. Simultaneous writers remain unlocked.
+
+`ce.ui.neuroscope.SidebarRegistry` registers built-in and contributed sections by
+stable ID, owns their layout bindings/listeners, restores collapse states, and
+cleans up on section/figure destruction. Session refresh now updates table defaults
+and flushes the registry instead of replacing fixed-length sidebar height vectors.
+Existing construction arrays remain for the original built-in order; extensions
+append afterward and require no changes to those arrays.
+
+To add a section, put a builder on your MATLAB path and pass its registration:
+
+```matlab
+extension=struct('id','lab_notes','tab','other','build',@labNotesSection);
+NeuroScope2('basepath',basepath,'sidebarExtensions',{extension});
+```
+
+In `labNotesSection.m`:
+
+```matlab
+function section=labNotesSection(parent,context)
+section=ce.ui.layout.RowSection(parent,'Lab notes',context.fontSize);
+section.addTextArea('notes',3,'String','');
+section.addControl('inspect','pushbutton','String','Show session name', ...
+    'Callback',@inspect);
+    function inspect(~,~)
+        session=context.getSession();
+        disp(session.general.name);
+    end
+end
+```
+
+Tabs are `general`, `spikes`, `other`, and `analysis`. IDs must be unique MATLAB
+identifiers and remain stable across launches to restore collapse state. Use a
+lab-specific prefix to avoid built-in IDs. The builder receives the destination
+stack and returns exactly one new `RowSection` or `ResizablePanel` in that stack.
+It runs after initial session/trace loading. `context.getSession()` and
+`context.getTime()` return the current metadata and viewing time, including after
+session changes; they do not expose mutable viewer internals. The example's notes
+are temporary control contents, not saved session notes. Scientific actions and
+any additional persistence remain the extension author's responsibility.
+
+Duplicate IDs and unknown tabs are rejected before construction. If a builder
+throws or returns an invalid section, newly added direct children are removed and
+NeuroScope2 warns and continues. Builders should keep side effects within their
+section and release any resources they own when it is destroyed; the registry
+cannot undo arbitrary external side effects. Built-in sections retain their legacy
+control handles and callbacks. Navigation and the status strip are unchanged.
+
+`testSidebarRegistry` covers preference compatibility/merging, restoration without
+writes, failed saves, extension sizing, duplicate/failure cleanup and figure
+teardown. Live smoke scenario `[17 17]` supplies a real extension, modifies a draft,
+refreshes metadata, and reopens with saved collapse states and table height. All
+preference and recording writes in these tests are temporary.
+
+Verification: 313 component tests passed, scenario 14 passed, and scenarios 16 and
+17 each passed twice with source-session fingerprints unchanged. The
+[saved-collapse preview](benchmarks/neuroscope-sidebar-registry-2026-10-26/neuroscope-saved-collapse.png)
+was inspected. These checks cover callbacks on MATLAB R2024b/Java 11/macOS;
+physical mouse gestures and other platforms remain manual checks.
+
+
+## Recording overview and personal bookmarks (2026-10-26)
+
+The existing General-tab epoch strip now highlights the visible time window in
+orange, labels recording time in seconds, and shows personal bookmarks as purple
+triangles. Click a triangle to select that bookmark and navigate to its position.
+Existing epoch-strip navigation and active-event markers remain supported. Window
+and cursor graphics are reused during navigation; this overview does not scan the
+raw recording or compute a new signal summary.
+
+The Bookmarks section directly below the strip supports **Add here**, **Rename**,
+**Remove**, **Go to**, **Previous**, **Next**, and **Reload bookmarks**. Enter a
+nonempty unique name (up to 120 characters) to save the current window start.
+Previous/Next select the closest earlier/later bookmark without wrapping. Positions
+are in seconds; navigation near the recording end clamps the window start so the
+window fits. When that window corresponds to the selected bookmark, Previous/Next
+use its saved position, allowing navigation between bookmarks that share a clamped
+window at the recording end. After moving elsewhere, they use the viewing time.
+Markers are limited to the current recording duration; saved positions
+beyond that duration remain listed as outside the recording and cannot be selected
+for navigation. Typing a name uses normal edit behavior, not viewer shortcuts.
+
+Bookmarks live in `NeuroScope2-bookmarks` beside the personal layout file, keyed by
+the canonical recording directory and basename. They are independent of session
+metadata, event flags and navigation history. Moving a recording to another path
+creates a different bookmark identity; automatic relocation/import is not provided.
+The `layoutPreferencesFile` override also redirects this bookmark directory, allowing
+all integration-test writes to remain temporary.
+
+`BookmarkStore` validates names/positions and recording identity, stages MAT writes,
+and checks the last-read file fingerprint before modifying it. A stale writer,
+unsupported file or failed write leaves stored data and the local entries intact;
+errors appear in the status tooltip and MATLAB warning. Use **Reload bookmarks**
+after another viewer changes the file. This is optimistic conflict detection,
+not a cross-process lock: simultaneous writes can still race between checking and
+replacement. Files contain bookmark positions/names only, not copied recordings.
+
+`testBookmarks` checks round trips, session identity, validation, stale-writer and
+write-failure preservation, overview bounds and reused graphic handles. Live smoke
+scenario `[18 18]` checks editing, navigation, marker selection, metadata refresh,
+and restoration across two viewer launches. The cached multiresolution activity
+summary and dedicated event/state lanes remain follow-up work.
+
+Verification: 317 component tests passed, existing live scenarios 13/14 passed,
+and scenario 18 passed twice with source-session fingerprints unchanged. The
+[overview/bookmark preview](benchmarks/neuroscope-bookmarks-2026-10-26/neuroscope-overview-bookmarks.png)
+was inspected. Tests exercise callbacks and marker navigation methods; physical
+mouse gestures, other platforms and large-recording benchmarks remain separate.
+
+
+## NeuroScope2 stabilization checks (2026-10-26)
+
+Table resize grips ignore pointer jitter below three pixels, retaining automatic
+height until a drag starts. Removing the last section through the registry clears
+its scroll extent. Overview window and cursor graphics recover independently if
+either is deleted. Bookmark entry schemas are checked before editing; unsupported
+fields do not trigger a rewrite of the file.
+
+Live smoke scenario `19` checks navigation between bookmarks near the recording
+end, preserving a selected name when two bookmarks share a timestamp, and a stale
+UI writer. A rejected rename keeps both the external file and the typed draft;
+reload followed by retry saves the draft against the current file revision.
+Run scenario 19 separately so it starts with a fresh temporary bookmark store:
+
+```matlab
+runUIRobustnessSmoke(source,19);
+```
+
+The focused regressions are in `testResizablePanels`, `testSidebarRegistry` and
+`testBookmarks`. These checks use temporary files and callback-driven GUI actions.
+
+Verification: 322 component tests passed; live scenarios 16, 17 and 19 passed,
+and scenario 18 passed twice. Tutorial source-session fingerprints were unchanged.
+Code Analyzer checked 37 modified/new MATLAB files with no parse errors. Physical
+gestures, other platforms and large-recording performance remain manual/separate
+checks; this checkpoint does not claim a full scientific pipeline validation.

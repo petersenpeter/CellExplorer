@@ -20,10 +20,10 @@ addpath(folder); cd(folder); clear gui_session NeuroScope2 uiwait; rehash;
 name=ce.io.basenameFromBasepath(source); sourceFile=fullfile(source,[name,'.session.mat']);
 sourceHash=ce.pipeline.fileFingerprint(sourceFile); loaded=load(sourceFile,'session'); original=loaded.session;
 warmup=figure('Visible','off'); drawnow; delete(warmup);
-summary=struct; failure=[]; completed=false; phase=0;
+summary=struct; failure=[]; completed=false; phase=0; metadataVisits=0;
 for scenario=scenarios
     fprintf('Starting UI smoke scenario %d.\n',scenario);
-    completed=false; phase=0;
+    completed=false; phase=0; metadataVisits=0;
     session=original; session.general.basePath=folder;
     if scenario<=3
         file=fullfile(folder,[name,'.session.mat']);
@@ -56,13 +56,56 @@ for scenario=scenarios
             events=struct('timestamps',[1.9 2.1;2.9 3.1;3.9 4.1],'peaks',[2;3;4]);
             ce.io.writeMat(fullfile(folder,'synthetic.layout.events.mat'),struct('layout',events));
         end
+        if scenario==12
+            spikes=struct('UID',1:4,'numcells',4,'sr',2000,'shankID',1:4,'maxWaveformCh1',[1 5 9 13], ...
+                'processinginfo',struct('version',3,'function','loadSpikes'));
+            spikes.times=arrayfun(@(k) ((.05:.1:5.85)+k*.01)',1:4,'UniformOutput',false);
+            spikes.total=cellfun(@numel,spikes.times);
+            cell_metrics=struct('UID',1:4,'general',struct('cellCount',4,'basename','synthetic'), ...
+                'firingRate',[5 15 8 20],'putativeCellType',{{'Pyramidal','Interneuron','Pyramidal','Interneuron'}}, ...
+                'brainRegion',{{'CA1','CA1','CA3','CA3'}});
+            ce.io.writeMat(fullfile(folder,'synthetic.spikes.cellinfo.mat'),struct('spikes',spikes));
+            ce.io.writeMat(fullfile(folder,'synthetic.cell_metrics.cellinfo.mat'),struct('cell_metrics',cell_metrics));
+        end
+        if scenario==13
+            demo=struct('ints',struct('Rest',[.5 1.5;4 5],'Run',[2 3]), ...
+                'idx',struct('timestamps',[.5;2;4],'states',[1;2;1],'statenames',{{'Rest','Run'}}));
+            time=(.1:.02:5.9)';
+            track=struct('timestamps',time,'position',struct('x',sin(time),'y',cos(time),'linearized',time), ...
+                'trials',struct('runs',struct('start',[.5;2.5;4.5],'end',[1.5;3.5;5.5],'nTrials',3)));
+            ce.io.writeMat(fullfile(folder,'synthetic.demo.states.mat'),struct('demo',demo));
+            ce.io.writeMat(fullfile(folder,'synthetic.track.behavior.mat'),struct('track',track));
+        end
+        if scenario==14
+            layoutEvents=struct('timestamps',[.2 .4],'peaks',.3);
+            ce.io.writeMat(fullfile(folder,'synthetic.layout.events.mat'),struct('layout',layoutEvents));
+            session.timeSeries.adc=struct('fileName','synthetic.adc.dat','nChannels',2,'sr',100,'precision','uint16');
+            adc=round(30000+10000*sin(2*pi*(1:600)/100+[0;1]));
+            fid=fopen(fullfile(folder,'synthetic.adc.dat'),'w'); fwrite(fid,adc,'uint16'); fclose(fid);
+            time=(0:.01:6)'; wave=struct('timestamps',time,'data',[sin(time*2*pi),cos(time*2*pi)]);
+            ce.io.writeMat(fullfile(folder,'synthetic.wave.timeseries.mat'),struct('wave',wave));
+            ce.io.writeMat(fullfile(folder,'synthetic.session.mat'),struct('session',session));
+            writeStub('inputdlg','function value=inputdlg(varargin); value={''LayoutTest'',''1 2'',''''}; end');
+            writeStub('listdlg','function [index,ok]=listdlg(varargin); index=1; ok=true; end');
+            rehash;
+        end
+        if ismember(scenario,[15 16 17])
+            % Event sizing must not depend on raw or MAT time-series metadata.
+            for index=1:9
+                eventName=sprintf('layout%02d',index);
+                events=struct('timestamps',[.2 .4],'peaks',.3);
+                ce.io.writeMat(fullfile(folder,['synthetic.',eventName,'.events.mat']),struct(eventName,events));
+            end
+        end
         sentinel=fopen(fullfile(folder,'unrelated-reader.txt'),'w');
     end
+    extensions={};
+    if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
     try
         if scenario==1, [returned,~,status]=gui_session('edited-metadata.mat');
         elseif scenario<=3, [returned,~,status]=gui_session(session);
-        else, NeuroScope2('basepath',folder,'basename','synthetic'); end
+        else, NeuroScope2('basepath',folder,'basename','synthetic','layoutPreferencesFile',fullfile(folder,'layout.mat'),'sidebarExtensions',extensions); end
     catch exception
         failure=exception;
     end
@@ -86,6 +129,14 @@ summary.sourceUnchanged=true; disp(summary);
     function exercise(~,~)
         if completed, return; end
         figs=findall(0,'Type','figure'); fig=[];
+        if ismember(scenario,[14 15 16 17 18])
+            for candidate=figs(:)'
+                if startsWith(candidate.Name,'Session metadata')
+                    editor=state(findCallback(candidate,'performStructValidation'));
+                    metadataVisits=metadataVisits+1; editor.UI.button.cancel.Callback([],[]); return
+                end
+            end
+        end
         for candidate=figs(:)'
             if (scenario<=3 && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
                 fig=candidate; break
@@ -122,7 +173,464 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==10
+                if scenario==19
+                    controls=s.UI.bookmarkControls;
+                    if phase==0
+                        assert(isempty(s.UI.bookmarkStore.Entries),'Run scenario 19 with a fresh temporary bookmark store.');
+                        s.UI.elements.lower.windowsSize.String='0.1'; s.UI.elements.lower.windowsSize.Callback([],[]);
+                        s.UI.elements.lower.time.String='5.2'; s.UI.elements.lower.time.Callback([],[]);
+                        phase=1; return
+                    elseif phase==1
+                        assert(abs(s.UI.t0-5.2)<1e-6);
+                        controls.name.String='First end'; controls.add.Callback([],[]);
+                        s.UI.elements.lower.time.String='5.8'; s.UI.elements.lower.time.Callback([],[]);
+                        phase=2; return
+                    elseif phase==2
+                        assert(abs(s.UI.t0-5.8)<1e-6);
+                        controls.name.String='Second end'; controls.add.Callback([],[]);
+                        s.UI.elements.lower.windowsSize.String='1'; s.UI.elements.lower.windowsSize.Callback([],[]);
+                        controls.selection.Value=1; controls.go.Callback([],[]);
+                        phase=3; return
+                    elseif phase==3
+                        assert(s.UI.t0==5 && controls.selection.Value==1);
+                        controls.next.Callback([],[]); phase=4; return
+                    elseif phase==4
+                        assert(s.UI.t0==5 && controls.selection.Value==2 && strcmp(controls.name.String,'Second end'));
+                        controls.previous.Callback([],[]); phase=5; return
+                    elseif phase==5
+                        assert(s.UI.t0==5 && controls.selection.Value==1);
+                        controls.next.Callback([],[]); phase=6; return
+                    elseif phase==6
+                        assert(s.UI.t0==5 && controls.selection.Value==2);
+                        controls.next.Callback([],[]); % No later bookmark: stay put.
+                        assert(controls.selection.Value==2);
+                        % A stale UI writer must preserve the external file and typed draft.
+                        store=s.UI.bookmarkStore;
+                        external=ce.ui.neuroscope.BookmarkStore(fileparts(store.File),folder,'synthetic');
+                        external.rename(2,'External name'); before=ce.pipeline.fileFingerprint(store.File);
+                        controls.name.String='Unsaved rename'; controls.rename.Callback([],[]);
+                        assert(strcmp(before,ce.pipeline.fileFingerprint(store.File)));
+                        assert(strcmp(controls.name.String,'Unsaved rename') && strcmp(store.Entries(2).name,'Second end'));
+                        assert(contains(controls.status.TooltipString,'another viewer'));
+                        controls.reload.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(strcmp(current.UI.bookmarkStore.Entries(2).name,'External name'));
+                        assert(strcmp(controls.name.String,'Unsaved rename'));
+                        controls.rename.Callback([],[]);
+                        stored=load(store.File,'bookmarks'); assert(strcmp(stored.bookmarks(2).name,'Unsaved rename'));
+                        current.UI.bookmarkStore.add('Same position',current.UI.bookmarkStore.Entries(2).time);
+                        controls.reload.Callback([],[]); controls.selection.Value=3; controls.go.Callback([],[]);
+                        phase=7; return
+                    else
+                        assert(s.UI.t0==5 && controls.selection.Value==3 && strcmp(controls.name.String,'Same position'), ...
+                            'Go to must retain the selected name when two bookmarks share a time.');
+                    end
+                elseif scenario==18
+                    controls=s.UI.bookmarkControls; entries=s.UI.bookmarkStore.Entries;
+                    if phase==0
+                        s.UI.uitabgroup.Selection=1; settleSections(s);
+                        if isempty(entries)
+                            controls.name.String='Start'; controls.add.Callback([],[]);
+                        else
+                            assert(isequal({entries.name},{'Start','Middle'}) && isequal([entries.time],[0 2]),'Named positions must restore after reopening.');
+                        end
+                        s.UI.elements.lower.time.String='2'; s.UI.elements.lower.time.Callback([],[]);
+                        phase=1; return
+                    elseif phase==1
+                        assert(s.UI.t0==2);
+                        if numel(entries)==1
+                            controls.name.String='Middle'; controls.add.Callback([],[]);
+                        end
+                        s.UI.elements.lower.time.String='4'; s.UI.elements.lower.time.Callback([],[]);
+                        phase=2; return
+                    elseif phase==2
+                        assert(s.UI.t0==4);
+                        controls.name.String='Discard'; controls.add.Callback([],[]);
+                        controls.name.String='Temporary'; controls.rename.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(strcmp(current.UI.bookmarkStore.Entries(3).name,'Temporary'));
+                        controls.remove.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(numel(current.UI.bookmarkStore.Entries)==2);
+                        controls.previous.Callback([],[]); phase=3; return
+                    elseif phase==3
+                        assert(s.UI.t0==2); controls.selection.Value=1;
+                        controls.selection.Callback([],[]); assert(strcmp(controls.name.String,'Start'));
+                        controls.go.Callback([],[]); phase=4; return
+                    elseif phase==4
+                        assert(s.UI.t0==0); controls.next.Callback([],[]); phase=5; return
+                    elseif phase==5
+                        assert(s.UI.t0==2); s.UI.recordingOverview.jumpNearest(.1); phase=6; return
+                    else
+                        assert(s.UI.t0==0 && isequal(s.UI.recordingOverview.Markers.XData,[0 2]));
+                        assert(s.UI.bookmarkControls.selection.Value==1 && strcmp(controls.name.String,'Start'));
+                        controls.name.String='Unsaved name';
+                        s.UI.channelActions.edit.Callback(s.UI.channelActions.edit,[]);
+                        current=state(findCallback(fig,'loadFromFile')); settleSections(current);
+                        assert(metadataVisits==1 && strcmp(current.UI.bookmarkControls.name.String,'Unsaved name'));
+                        assert(isequal({current.UI.bookmarkStore.Entries.name},{'Start','Middle'}));
+                        assert(current.UI.recordingOverview.Window.XData(1)==0);
+                        assert(current.UI.recordingOverview.Window.XData(2)==min(current.UI.t_total,current.UI.settings.windowDuration));
+                        s.UI.bookmarkSection.Panel.MinimizeFcn([],[]); settleSections(s);
+                        s.UI.bookmarkSection.Panel.MinimizeFcn([],[]); settleSections(s);
+                        scroll=s.UI.panel.general.main1;
+                        bounds=getpixelposition(s.UI.panel.epochs.main); stack=getpixelposition(s.UI.panel.general.main);
+                        scroll.VerticalOffsets=max(0,stack(4)-bounds(2)-bounds(4)); drawnow; pause(.1);
+                        capture(fig,'overview-bookmarks');
+                    end
+                elseif scenario==17
+                    s.UI.uitabgroup.Selection=3; settleSections(s);
+                    registry=s.UI.sidebarRegistry; extension=registry.get('extensionDemo');
+                    assert(numel(s.UI.panel.other.main.Contents)==7);
+                    saved=ce.ui.neuroscope.readLayoutPreferences(fullfile(folder,'layout.mat'));
+                    if isfield(saved.collapsedSections,'extensionDemo')
+                        assert(extension.Panel.Minimized && s.UI.eventsSection.Panel.Minimized,'Collapse states must restore on reopen.');
+                        assert(s.UI.tableSections.events.PreferredHeight==321);
+                    end
+                    raw=s.ephys.raw; settings=s.UI.settings;
+                    extension.setCollapsed(false); s.UI.eventsSection.setCollapsed(false);
+                    edit=getappdata(extension.Panel,'draft'); edit.String='unsaved extension value';
+                    button=getappdata(extension.Panel,'inspect'); button.Callback([],[]);
+                    assert(strcmp(getappdata(extension.Panel,'sessionName'),'synthetic'));
+                    s.UI.tableSections.events.setUserHeight(321); settleSections(s);
+                    extension.Panel.MinimizeFcn([],[]); s.UI.eventsSection.Panel.MinimizeFcn([],[]);
+                    settleSections(s);
+                    s.UI.channelActions.edit.Callback(s.UI.channelActions.edit,[]);
+                    current=state(findCallback(fig,'loadFromFile')); settleSections(current);
+                    assert(metadataVisits==1 && numel(current.UI.panel.other.main.Contents)==7);
+                    assert(extension.Panel.Minimized && current.UI.eventsSection.Panel.Minimized);
+                    assert(strcmp(edit.String,'unsaved extension value'));
+                    assert(current.UI.tableSections.events.PreferredHeight==321);
+                    assert(isequaln(current.ephys.raw,raw) && isequaln(current.UI.settings,settings));
+                    saved=ce.ui.neuroscope.readLayoutPreferences(fullfile(folder,'layout.mat'));
+                    assert(saved.collapsedSections.extensionDemo && saved.collapsedSections.other_events && saved.tableHeights.events==321);
+                    s.UI.panel.other.main1.VerticalOffsets=0; drawnow; capture(fig,'saved-collapse');
+                elseif scenario==16
+                    s.UI.uitabgroup.Selection=3; settleSections(s);
+                    file=fullfile(folder,'layout.mat');
+                    previous=ce.ui.neuroscope.readTableHeights(file);
+                    if isfield(previous,'events')
+                        assert(s.UI.tableSections.events.PreferredHeight==previous.events,'Reopened viewer must restore the saved height.');
+                    end
+                    raw=s.ephys.raw; settings=s.UI.settings;
+                    section=s.UI.tableSections.events;
+                    % Keep native pointer events from racing the synthetic drag.
+                    before=section.PreferredHeight; fig.Visible='off'; drawnow;
+                    point=get(groot,'PointerLocation');
+                    section.Grip.ButtonDownFcn([],[]); section.moveDrag(point(2)-100); section.endDrag();
+                    fig.Visible='on'; settleSections(s);
+                    assert(section.PreferredHeight==before+100);
+                    saved=ce.ui.neuroscope.readTableHeights(file); assert(saved.events==before+100);
+                    s.UI.eventsSection.Panel.MinimizeFcn([],[]); settleSections(s);
+                    assert(s.UI.eventsSection.Panel.Minimized && section.PreferredHeight==before+100);
+                    s.UI.eventsSection.Panel.MinimizeFcn([],[]); settleSections(s);
+                    s.UI.channelActions.edit.Callback(s.UI.channelActions.edit,[]);
+                    current=state(findCallback(fig,'loadFromFile')); settleSections(current);
+                    assert(metadataVisits==1 && current.UI.tableSections.events.PreferredHeight==before+100);
+                    assert(isequaln(current.ephys.raw,raw) && isequaln(current.UI.settings,settings));
+                    for key=fieldnames(s.UI.tableSections)'
+                        panel=s.UI.tableSections.(key{1}); assert(isgraphics(panel.Grip));
+                    end
+                    s.UI.tableSections.channels.setUserHeight(320); settleSections(s);
+                    s.UI.tableSections.channels.ResetMenu.Callback([],[]); settleSections(s);
+                    assert(isempty(s.UI.tableSections.channels.UserHeight));
+                    s.UI.panel.other.main1.VerticalOffsets=0; drawnow; pause(.1); capture(fig,'resized-events');
+                elseif scenario==15
+                    fig.WindowState='normal'; drawnow; fig.Position=[100 100 1100 900]; pause(.2);
+                    assert(isempty(fieldnames(s.data.session.timeSeries)) && (~isfield(s.UI.data.detectecFiles,'timeseries') || isempty(s.UI.data.detectecFiles.timeseries)));
+                    s.UI.uitabgroup.Selection=3; settleSections(s);
+                    assert(numel(s.UI.data.detectecFiles.events)==9);
+                    assert(s.UI.panel.other.main.MinimumHeights(1)==212);
+                    for width=[240 330]
+                        s.UI.grid_panels.Widths=[width -1]; settleSections(s);
+                        bounds=getpixelposition(s.UI.table.events_data);
+                        assert(bounds(4)>=180,'Event rows must remain visible at narrow sidebar widths.');
+                    end
+                    s.UI.panel.other.main1.VerticalOffsets=0; drawnow; pause(.2);
+                    viewport=getpixelposition(s.UI.panel.other.main1,true);
+                    bounds=getpixelposition(s.UI.table.events_data,true);
+                    assert(bounds(2)+bounds(4)<=viewport(2)+viewport(4)+2,'Event table must start inside the sidebar viewport.');
+                    capture(fig,'events-many');
+                    for index=1:9
+                        delete(fullfile(folder,sprintf('synthetic.layout%02d.events.mat',index)));
+                    end
+                    s.UI.channelActions.edit.Callback(s.UI.channelActions.edit,[]);
+                    current=state(findCallback(fig,'loadFromFile')); settleSections(current);
+                    assert(metadataVisits==1 && (~isfield(current.UI.data.detectecFiles,'events') || isempty(current.UI.data.detectecFiles.events)));
+                    assert(current.UI.panel.other.main.MinimumHeights(1)==180);
+                    bounds=getpixelposition(current.UI.table.events_data);
+                    assert(bounds(4)>=140,'Empty event browser must retain its minimum height after metadata refresh.');
+                elseif scenario==14
+                    assert(s.UI.panel.other.main.MinimumHeights(1)>=180,'A single event file must retain a useful browser height.');
+                    if phase==0
+                        fig.KeyPressFcn(fig,struct('Key','e','Modifier',{{}}));
+                        current=state(findCallback(fig,'loadFromFile')); assert(current.UI.settings.showEvents(1));
+                        fig.KeyPressFcn(fig,struct('Key','e','Modifier',{{}}));
+                        current=state(findCallback(fig,'loadFromFile')); assert(~current.UI.settings.showEvents(1));
+                        raw=current.ephys.raw; settings=current.UI.settings;
+                        for width=[240 330]
+                            s.UI.grid_panels.Widths=[width -1]; settleSections(s);
+                            for section=s.UI.generalActionSections
+                                section{1}.setCollapsed(true); settleSections(s);
+                                section{1}.setCollapsed(false); settleSections(s);
+                            end
+                            assert(numel(s.UI.panel.general.main.Heights)==11);
+                        end
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isequaln(current.ephys.raw,raw) && isequaln(current.UI.settings,settings));
+                        s.UI.panel.notes.text.String={'Temporary first line';'Temporary second line'};
+                        s.UI.panel.notes.text.Callback([],[]);
+                        s.UI.channelActions.edit.Callback(s.UI.channelActions.edit,[]);
+                        s.UI.rawTimeseriesActions.metadata.Callback([],[]);
+                        assert(metadataVisits==2,'Both metadata actions must open the real editor.');
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isequal(current.data.session.general.notes,{'Temporary first line';'Temporary second line'}));
+                        s.UI.channelActions.none.Callback(s.UI.channelActions.none,[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(~any([current.UI.table.electrodeGroups.Data{:,1}]));
+                        s.UI.channelActions.all.Callback(s.UI.channelActions.all,[]);
+                        s.UI.uitabgroup_channels.Selection=2;
+                        s.UI.channelActions.none.Callback(s.UI.channelActions.none,[]); assert(isempty(s.UI.listbox.channelList.Value));
+                        s.UI.channelActions.all.Callback(s.UI.channelActions.all,[]); assert(numel(s.UI.listbox.channelList.Value)==16);
+                        s.UI.uitabgroup_channels.Selection=1;
+                        s.UI.tagActions.add.Callback(s.UI.tagActions.add,[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(isequal(current.data.session.channelTags.LayoutTest.channels,[1 2]));
+                        s.UI.tagActions.remove.Callback(s.UI.tagActions.remove,[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(~isfield(current.data.session.channelTags,'LayoutTest'));
+                        phase=1; return
+                    elseif phase==1
+                        row=find(strcmp(s.UI.table.timeseriesdata.Data(:,2),'adc'));
+                        s.UI.table.timeseriesdata.Data{row,1}=true;
+                        s.UI.table.timeseriesdata.CellEditCallback(s.UI.table.timeseriesdata,struct('Indices',[row 1],'EditData',true));
+                        s.UI.rawTimeseriesActions.showTimeseriesBelowTrace.Value=1; s.UI.rawTimeseriesActions.showTimeseriesBelowTrace.Callback([],[]);
+                        phase=2; return
+                    elseif phase==2
+                        assert(s.UI.settings.intan_showAnalog && s.UI.settings.showTimeseriesBelowTrace);
+                        assert(any(contains(s.UI.legend,'Analog timeseries: adc')));
+                        settleSections(s); scroll=s.UI.panel.general.main1; bounds=getpixelposition(scroll);
+                        scroll.VerticalOffsets=max(0,scroll.MinimumHeights-bounds(4)); drawnow; capture(fig,'general');
+                        s.UI.uitabgroup.Selection=3;
+                        row=find(strcmp(s.UI.data.detectecFiles.timeseries,'wave'));
+                        fig.KeyPressFcn(fig,struct('Key','t','Modifier',{{}}));
+                        phase=3; return
+                    elseif phase==3
+                        assert(s.UI.settings.timeseries.wave.show && any(contains(s.UI.legend,'wave')));
+                        before=findall(0,'Type','figure'); s.UI.timeseriesActions.plot.Callback([],[]);
+                        extra=setdiff(findall(0,'Type','figure'),before); assert(numel(extra)==1);
+                        curves=findall(extra,'Type','line'); assert(numel(curves)==3,'Full trace plot should contain two channels and a time cursor.');
+                        assert(any(arrayfun(@(h) numel(h.XData)==601,curves))); delete(extra);
+                        settleSections(s); scroll=s.UI.panel.other.main1; bounds=getpixelposition(scroll);
+                        scroll.VerticalOffsets=max(0,scroll.MinimumHeights-bounds(4)); drawnow; capture(fig,'timeseries');
+                        row=find(strcmp(s.UI.data.detectecFiles.timeseries,'wave'));
+                        fig.KeyPressFcn(fig,struct('Key','t','Modifier',{{}}));
+                        row=find(strcmp(s.UI.table.timeseriesdata.Data(:,2),'adc'));
+                        s.UI.table.timeseriesdata.CellEditCallback(s.UI.table.timeseriesdata,struct('Indices',[row 1],'EditData',false));
+                        phase=4; return
+                    else
+                        assert(~s.UI.settings.intan_showAnalog && ~s.UI.settings.timeseries.wave.show);
+                    end
+                elseif scenario==13
+                    if phase==0
+                        s.UI.uitabgroup.Selection=3; s.UI.grid_panels.Widths=[330 -1]; settleSections(s);
+                        for section={s.UI.statesSection,s.UI.behaviorSection}
+                            section{1}.setCollapsed(true); settleSections(s);
+                            section{1}.setCollapsed(false); settleSections(s);
+                        end
+                        s.UI.panel.states.files.Value=find(strcmp(s.UI.panel.states.files.String,'demo'));
+                        s.UI.panel.states.files.Callback([],[]);
+                        s.UI.panel.states.statesNumber.String='2'; s.UI.panel.states.statesNumber.Callback([],[]);
+                        phase=1; return
+                    elseif phase==1
+                        assert(s.UI.settings.showStates && s.UI.t0==2 && any(contains(s.UI.legend,'States: demo')));
+                        s.UI.panel.states.previousStates.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(current.UI.t0==.5);
+                        s.UI.panel.states.nextStates.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(current.UI.t0==2);
+                        s.UI.panel.behavior.files.Value=find(strcmp(s.UI.panel.behavior.files.String,'track'));
+                        s.UI.panel.behavior.showBehavior.Value=1; s.UI.panel.behavior.files.Callback([],[]);
+                        phase=2; return
+                    elseif phase==2
+                        assert(s.UI.settings.showBehavior && ~isempty(findall(s.UI.plot_axis1,'Type','line','Marker','s')));
+                        s.UI.panel.behavior.nextBehavior.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(abs(current.UI.t0-4.9)<1e-10);
+                        s.UI.panel.behavior.previousBehavior.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(abs(current.UI.t0-.1)<1e-10);
+                        s.UI.panel.behavior.plotBehaviorLinearized.Value=1; s.UI.panel.behavior.plotBehaviorLinearized.Callback([],[]);
+                        s.UI.panel.behavior.showBehaviorBelowTrace.Value=1; s.UI.panel.behavior.showBehaviorBelowTrace.Callback([],[]);
+                        s.UI.panel.behavior.showTrials.Value=2; s.UI.panel.behavior.showTrials.Callback([],[]);
+                        s.UI.panel.behavior.trialNumber.String='2'; s.UI.panel.behavior.trialNumber.Callback([],[]);
+                        phase=3; return
+                    elseif phase==3
+                        assert(s.UI.t0==2.5 && s.UI.settings.showTrials && s.UI.settings.plotBehaviorLinearized && s.UI.settings.showBehaviorBelowTrace);
+                        s.UI.panel.behavior.nextTrial.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(current.UI.t0==4.5);
+                        s.UI.panel.behavior.previousTrial.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(current.UI.t0==2.5);
+                        s.UI.elements.lower.time.String='1.25'; s.UI.elements.lower.time.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(current.UI.t0==1.25);
+                        s.UI.elements.lower.windowsSize.String='0.5'; s.UI.elements.lower.windowsSize.Callback([],[]);
+                        s.UI.elements.lower.scaling.String='75'; s.UI.elements.lower.scaling.Callback([],[]);
+                        s.UI.elements.lower.slider.Callback(s.UI.elements.lower.slider,[]);
+                        s.UI.elements.lower.slider.Value=25; s.UI.elements.lower.slider.Value=50;
+                        phase=4; return
+                    elseif phase==4
+                        assert(s.UI.settings.windowDuration==.5 && s.UI.settings.scalingFactor==75 && abs(s.UI.t0-2.75)<1e-10, ...
+                            'Status controls: window=%g, scaling=%g, time=%g',s.UI.settings.windowDuration,s.UI.settings.scalingFactor,s.UI.t0);
+                        fig.WindowState='normal'; drawnow; fig.Position=[100 100 1500 900]; pause(.1);
+                        settleSections(s); capture(fig,'wide');
+                        raw=s.ephys.raw; settings=s.UI.settings; height=s.UI.statusStrip.PreferredHeight;
+                        fig.WindowState='normal'; drawnow; fig.Position=[100 100 900 700]; pause(.1); settleSections(s);
+                        assert(s.UI.statusStrip.PreferredHeight>height,'Status strip must wrap between explicit wide and narrow viewport sizes.');
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isequaln(current.ephys.raw,raw) && isequaln(current.UI.settings,settings));
+                        bounds=getpixelposition(s.UI.statusStrip.Panel);
+                        for name=fieldnames(s.UI.elements.lower)'
+                            position=getpixelposition(s.UI.elements.lower.(name{1}));
+                            assert(position(1)>=0 && position(2)>=0 && position(1)+position(3)<=bounds(3)+1 && position(2)+position(4)<=bounds(4)+1);
+                        end
+                        % Replot at the settled viewport dimensions for capture.
+                        s.UI.elements.lower.time.Callback([],[]); phase=5; return
+                    elseif phase==5
+                        settleSections(s); capture(fig,'narrow');
+                        s.UI.panel.states.showStates.Callback([],[]);
+                        s.UI.panel.behavior.showBehavior.Value=0; s.UI.panel.behavior.showBehavior.Callback([],[]);
+                        s.UI.panel.behavior.showTrials.Value=1; s.UI.panel.behavior.showTrials.Callback([],[]);
+                        phase=6; return
+                    else
+                        assert(~s.UI.settings.showStates && ~s.UI.settings.showBehavior && ~s.UI.settings.showTrials);
+                    end
+                elseif scenario==12
+                    if phase==0
+                        s.UI.uitabgroup.Selection=2;
+                        raw=s.ephys.raw; settings=s.UI.settings;
+                        for width=[240 330]
+                            s.UI.grid_panels.Widths=[width -1]; settleSections(s);
+                            for k=1:numel(s.UI.spikeSections)
+                                section=s.UI.spikeSections{k};
+                                section.setCollapsed(true); settleSections(s);
+                                section.setCollapsed(false); settleSections(s);
+                                idx=find(s.UI.panel.spikedata.main.Contents==section.Panel);
+                                assert(s.UI.panel.spikedata.main.Heights(idx)==section.PreferredHeight);
+                            end
+                        end
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isequaln(current.ephys.raw,raw) && isequaln(current.UI.settings,settings));
+                        s.UI.panel.spikes.showSpikes.Value=1; s.UI.panel.spikes.showSpikes.Callback([],[]);
+                        s.UI.panel.spikes.showSpikesBelowTrace.Value=1; s.UI.panel.spikes.showSpikesBelowTrace.Callback([],[]);
+                        phase=1; return
+                    elseif phase==1
+                        assert(s.UI.settings.showSpikes && s.UI.settings.spikesBelowTrace);
+                        assert(isequal(s.data.spikes.UID,1:4) && strcmp(s.UI.panel.spikes.setSpikesYData.Enable,'on'));
+                        assert(numel(findall(s.UI.plot_axis1,'Type','line','LineStyle','none','Marker',s.UI.settings.rasterMarker))>=4,'Spike rasters did not render.');
+                        s.UI.panel.cell_metrics.useMetrics.Value=1; s.UI.panel.cell_metrics.useMetrics.Callback([],[]);
+                        s.UI.panel.spikes.populationRate.Value=1;
+                        s.UI.panel.spikes.populationRateWindow.String='0.05'; s.UI.panel.spikes.populationRateSmoothing.String='3';
+                        s.UI.panel.spikes.populationRate.Callback([],[]);
+                        phase=2; return
+                    elseif phase==2
+                        assert(s.UI.settings.useMetrics && size(s.UI.table.cells.Data,1)==4);
+                        assert(s.UI.settings.showPopulationRate && s.UI.settings.populationRateWindow==.05 && s.UI.settings.populationRateSmoothing==3);
+                        assert(any(contains(s.UI.legend,'Population rate')));
+                        s.UI.panel.cell_metrics.sortingMetric.Value=find(strcmp(s.UI.panel.cell_metrics.sortingMetric.String,'firingRate'));
+                        s.UI.panel.cell_metrics.sortingMetric.Callback([],[]);
+                        s.UI.panel.spikes.reverseSpikeSorting.Value=1; s.UI.panel.spikes.reverseSpikeSorting.Callback([],[]);
+                        s.UI.panel.cell_metrics.groupMetric.Value=find(strcmp(s.UI.panel.cell_metrics.groupMetric.String,'brainRegion'));
+                        s.UI.panel.cell_metrics.groupMetric.Callback([],[]);
+                        s.UI.panel.cell_metrics.textFilter.String='.firingRate > 10'; s.UI.panel.cell_metrics.textFilter.Callback([],[]);
+                        phase=3; return
+                    elseif phase==3
+                        assert(strcmp(s.UI.params.sortingMetric,'firingRate') && strcmp(s.UI.settings.reverseSpikeSorting,'descend'));
+                        assert(strcmp(s.UI.params.groupMetric,'brainRegion') && isequal(s.UI.params.subsetFilter,[2 4]));
+                        s.UI.listbox.cellTypes.Value=find(strcmp(s.UI.params.cellTypes,'Interneuron'));
+                        s.UI.listbox.cellTypes.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(isequal(current.UI.params.subsetCellType,[2 4]));
+                        s.UI.cellSelectionControls.none.Callback(s.UI.cellSelectionControls.none,[]);
+                        phase=4; return
+                    elseif phase==4
+                        assert(isempty(s.UI.params.subsetTable));
+                        s.UI.cellSelectionControls.all.Callback(s.UI.cellSelectionControls.all,[]);
+                        s.UI.listbox.cellTypes.Value=1:numel(s.UI.params.cellTypes); s.UI.listbox.cellTypes.Callback([],[]);
+                        s.UI.panel.cell_metrics.textFilter.String=''; s.UI.panel.cell_metrics.textFilter.Callback([],[]);
+                        phase=5; return
+                    elseif phase==5
+                        assert(isequal(s.UI.params.subsetTable,1:4) && isequal(s.UI.params.subsetFilter,1:4));
+                        settleSections(s); s.UI.panel.spikedata.main1.VerticalOffsets=0; drawnow; capture(fig,'spikes');
+                        bounds=getpixelposition(s.UI.panel.spikedata.main1);
+                        s.UI.panel.spikedata.main1.VerticalOffsets=max(0,s.UI.panel.spikedata.main1.MinimumHeights-bounds(4));
+                        drawnow; capture(fig,'population');
+                        s.UI.panel.cell_metrics.useMetrics.Value=0; s.UI.panel.cell_metrics.useMetrics.Callback([],[]);
+                        s.UI.panel.spikes.populationRate.Value=0; s.UI.panel.spikes.populationRate.Callback([],[]);
+                        s.UI.panel.spikes.showSpikes.Value=0; s.UI.panel.spikes.showSpikes.Callback([],[]);
+                        phase=6; return
+                    else
+                        assert(~s.UI.settings.useMetrics && ~s.UI.settings.showSpikes && ~s.UI.settings.showPopulationRate);
+                        assert(strcmp(s.UI.panel.cell_metrics.textFilter.Enable,'off'));
+                    end
+                elseif scenario==11
+                    if phase==0
+                        s.UI.uitabgroup.Selection=4;
+                        raw=s.ephys.raw; settings=s.UI.settings;
+                        for width=[240 330]
+                            s.UI.grid_panels.Widths=[width -1]; settleSections(s);
+                            for k=1:numel(s.UI.analysisSections)
+                                section=s.UI.analysisSections{k};
+                                section.setCollapsed(true); settleSections(s);
+                                section.setCollapsed(false); settleSections(s);
+                            end
+                            heights=cellfun(@(section) section.PreferredHeight,s.UI.analysisSections);
+                            assert(isequal(s.UI.panel.analysis.main.Heights,heights(:)));
+                            for k=2:numel(s.UI.analysisSections)
+                                upper=getpixelposition(s.UI.analysisSections{k-1}.Panel,true);
+                                lower=getpixelposition(s.UI.analysisSections{k}.Panel,true);
+                                assert(lower(2)+lower(4)<=upper(2)+1,'Analysis sections overlap.');
+                            end
+                        end
+                        oldHeight=s.UI.panel.analysis.main1.MinimumHeights;
+                        extra=s.UI.rmsSection.addField('extension','Optional setting','edit','String','draft'); settleSections(s);
+                        assert(s.UI.panel.analysis.main1.MinimumHeights>oldHeight);
+                        s.UI.rmsSection.setRowVisible('extension',false); settleSections(s);
+                        assert(strcmp(extra.String,'draft'));
+                        s.UI.rmsSection.removeRow('extension'); settleSections(s);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isequaln(current.ephys.raw,raw) && isequaln(current.UI.settings,settings));
+                        s.UI.panel.csd.showCSD.Value=1; s.UI.panel.csd.showCSD.Callback([],[]);
+                        phase=1; return
+                    elseif phase==1
+                        assert(s.UI.settings.CSD.show && numel(findall(s.UI.plot_axis1,'Type','surface'))==4);
+                        settleSections(s); capture(fig,'csd');
+                        s.UI.panel.csd.showCSD.Value=0; s.UI.panel.csd.showCSD.Callback([],[]);
+                        s.UI.panel.RMSnoiseInset.showRMSnoiseInset.Value=1;
+                        s.UI.panel.RMSnoiseInset.filter.Value=3;
+                        s.UI.panel.RMSnoiseInset.lowerBand.String='20'; s.UI.panel.RMSnoiseInset.higherBand.String='180';
+                        s.UI.panel.RMSnoiseInset.showRMSnoiseInset.Callback([],[]);
+                        phase=2; return
+                    elseif phase==2
+                        assert(~s.UI.settings.CSD.show && isempty(findall(s.UI.plot_axis1,'Type','surface')));
+                        assert(s.UI.settings.plotRMSnoiseInset && s.UI.settings.plotRMSnoise_apply_filter==3);
+                        assert(s.UI.settings.plotRMSnoise_lowerBand==20 && s.UI.settings.plotRMSnoise_higherBand==180);
+                        assert(numel(findall(s.UI.plot_axis1,'Type','line','Marker','o'))==4,'RMS inset did not render all groups.');
+                        s.UI.panel.instantaneousMetrics.channel.String='2';
+                        s.UI.panel.instantaneousMetrics.lowerBand.String='4'; s.UI.panel.instantaneousMetrics.higherBand.String='12';
+                        s.UI.panel.instantaneousMetrics.showPower.Value=1; s.UI.panel.instantaneousMetrics.showPhase.Value=1;
+                        s.UI.panel.instantaneousMetrics.showSignal.Value=1; s.UI.panel.instantaneousMetrics.showSignal.Callback([],[]);
+                        phase=3; return
+                    elseif phase==3
+                        assert(s.UI.settings.instantaneousMetrics.show && s.UI.settings.instantaneousMetrics.channel==2);
+                        assert(all(cellfun(@(label) any(contains(s.UI.legend,label)),{'Amplitude','Phase','Filtered trace'})));
+                        settleSections(s); capture(fig,'analysis');
+                        % Exercise audio settings without starting an output device.
+                        s.UI.panel.audio.gain.Value=4; s.UI.panel.audio.leftChannel.String='2'; s.UI.panel.audio.rightChannel.String='4';
+                        s.UI.panel.audio.gain.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(current.UI.settings.audioGain==10 && isequal(current.UI.settings.audioChannels,[2 4]) && ~current.UI.settings.audioPlay);
+                        s.UI.panel.RMSnoiseInset.showRMSnoiseInset.Value=0; s.UI.panel.RMSnoiseInset.showRMSnoiseInset.Callback([],[]);
+                        s.UI.panel.instantaneousMetrics.showPower.Value=0; s.UI.panel.instantaneousMetrics.showPhase.Value=0;
+                        s.UI.panel.instantaneousMetrics.showSignal.Value=0; s.UI.panel.instantaneousMetrics.showSignal.Callback([],[]);
+                        phase=4; return
+                    else
+                        assert(~s.UI.settings.instantaneousMetrics.show && ~s.UI.settings.plotRMSnoiseInset);
+                        assert(isempty(findall(s.UI.plot_axis1,'Type','line','Marker','o')));
+                        assert(~any(contains(s.UI.legend,'Instantaneous metrics')));
+                    end
+                elseif scenario==10
                     if phase==0
                         initialTime=s.UI.t0; initialScale=s.UI.settings.scalingFactor;
                         s.UI.navigationControls.advance.Callback([],[]);
@@ -215,7 +723,9 @@ summary.sourceUnchanged=true; disp(summary);
                         phase=2; return
                     else
                         assert(s.ephys.loaded && ~s.UI.settings.filterTraces && s.UI.settings.plotStyle==4 && s.ephys.sr==1000);
-                        s.UI.traceSectionListener.flush(); drawnow;
+                        s.UI.traceSectionListener.flush();
+            for k=1:numel(s.UI.generalActionBindings), s.UI.generalActionBindings{k}.flush(); end
+            s.UI.timeseriesActionsBinding.flush(); drawnow;
                         if ~isempty(captureFile), frame=getframe(fig); imwrite(frame.cdata,captureFile); end
                     end
                 elseif scenario==8
@@ -244,8 +754,16 @@ summary.sourceUnchanged=true; disp(summary);
     function settleSections(s)
         drawnow;
         for pass=1:2
+            s.UI.sidebarRegistry.flush();
+            for k=1:numel(s.UI.tableBindings), s.UI.tableBindings{k}.flush(); end
             s.UI.traceSectionListener.flush();
-            s.UI.eventsSectionBinding.flush(); s.UI.spectrogramSectionBinding.flush(); drawnow;
+            for k=1:numel(s.UI.generalActionBindings), s.UI.generalActionBindings{k}.flush(); end
+            s.UI.timeseriesActionsBinding.flush();
+            s.UI.eventsSectionBinding.flush(); s.UI.statesSectionBinding.flush(); s.UI.behaviorSectionBinding.flush();
+            s.UI.statusStripBinding.flush();
+            for k=1:numel(s.UI.spikeSectionBindings), s.UI.spikeSectionBindings{k}.flush(); end
+            for k=1:numel(s.UI.analysisSectionBindings), s.UI.analysisSectionBindings{k}.flush(); end
+            drawnow;
         end
     end
     function capture(fig,label)
@@ -277,4 +795,15 @@ for item=details.workspace(:)'
     if isfield(item{1},'UI'), result=item{1}; return; end
 end
 error('test:MissingState','Missing UI workspace');
+end
+
+function section=smokeSidebarSection(parent,context)
+section=ce.ui.layout.RowSection(parent,'Extension example',context.fontSize);
+edit=section.addField('draft','Draft value','edit','String','example');
+button=section.addControl('inspect','pushbutton','String','Inspect session','Callback',@inspectSession);
+setappdata(section.Panel,'draft',edit); setappdata(section.Panel,'inspect',button);
+    function inspectSession(~,~)
+        session=context.getSession();
+        setappdata(section.Panel,'sessionName',session.general.name);
+    end
 end

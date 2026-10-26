@@ -7,18 +7,19 @@ classdef RowSection < handle
         PreferredHeight = 1
     end
     properties (Access=private)
-        Rows = struct('id',{},'grid',{},'controls',{},'label',{},'visible',{},'kind',{})
+        Rows = struct('id',{},'grid',{},'controls',{},'label',{},'visible',{},'kind',{},'lines',{})
         Busy = false
         FontSize = 10
     end
     events
         HeightChanged
+        CollapsedChanged
     end
     methods
         function obj=RowSection(parent,title,fontSize)
             if nargin>=3, obj.FontSize=fontSize; end
             obj.Panel=uix.BoxPanel('Parent',parent,'Title',title,'FontSize',obj.FontSize, ...
-                'Padding',0,'MinimizeFcn',@(~,~) obj.refresh());
+                'Padding',0,'MinimizeFcn',@(~,~) obj.setCollapsed(~obj.Panel.Minimized));
             obj.Body=uix.VBox('Parent',obj.Panel,'Padding',4,'Spacing',0);
             obj.Panel.SizeChangedFcn=@(~,~) obj.refresh();
             obj.Panel.DeleteFcn=@(~,~) delete(obj);
@@ -34,6 +35,14 @@ classdef RowSection < handle
         end
         function control=addControl(obj,id,style,varargin)
             control=obj.createRow(id,{[{'Style',style},varargin]},'group');
+        end
+        function control=addTextArea(obj,id,minimumLines,varargin)
+            validateattributes(minimumLines,{'numeric'},{'scalar','integer','positive','finite'});
+            control=obj.createRow(id,{{'Style','edit','Min',0,'Max',2,varargin{:}}},'group',minimumLines);
+        end
+        function controls=addControls(obj,id,properties)
+            % Standard uicontrol property lists, arranged as an equal-width group.
+            controls=obj.createRow(id,properties,'group');
         end
         function controls=addButtons(obj,id,properties)
             % Each cell supplies one button's normal uicontrol properties.
@@ -55,7 +64,9 @@ classdef RowSection < handle
         end
         function setCollapsed(obj,collapsed)
             validateattributes(collapsed,{'logical'},{'scalar'});
+            changed=obj.Panel.Minimized~=collapsed;
             obj.Panel.Minimized=collapsed; obj.refresh();
+            if changed, notify(obj,'CollapsedChanged'); end
         end
         function setFontSize(obj,value)
             validateattributes(value,{'numeric'},{'scalar','finite','positive'});
@@ -74,7 +85,7 @@ classdef RowSection < handle
                 if ~row.visible, continue; end
                 controls=row.controls;
                 if ~isempty(row.label), controls(1).String=row.label; end
-                height=max(26,ceil(max([controls.FontSize])*1.7+8));
+                height=max(26,ceil(max([controls.FontSize])*1.7*row.lines+8));
                 if strcmp(row.kind,'group')
                     minimum=32;
                     for control=controls
@@ -126,7 +137,8 @@ classdef RowSection < handle
         end
     end
     methods (Access=private)
-        function controls=createRow(obj,id,properties,kind)
+        function controls=createRow(obj,id,properties,kind,lines)
+            if nargin<5, lines=1; end
             id=char(id);
             if any(strcmp({obj.Rows.id},id))
                 error('ce:ui:DuplicateRow','Row ID already exists: %s.',id);
@@ -144,7 +156,7 @@ classdef RowSection < handle
             end
             label='';
             if strcmp(kind,'pair') && strcmp(controls(1).Style,'text'), label=controls(1).String; end
-            obj.Rows(end+1)=struct('id',id,'grid',grid,'controls',controls,'label',{label},'visible',true,'kind',kind);
+            obj.Rows(end+1)=struct('id',id,'grid',grid,'controls',controls,'label',{label},'visible',true,'kind',kind,'lines',lines);
             clear mutation
             obj.refresh();
         end

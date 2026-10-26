@@ -1494,3 +1494,338 @@ timer after the scrolling panel's internal controls are removed but before the
 section destruction listener runs.
 Final follow-up verification: 299 component tests passed, plus three consecutive
 runs of the ten layout tests, with no layout timer errors in the final run.
+
+### NeuroScope2 Analysis tab migration (2026-10-26)
+
+Completed the remaining Analysis sections: CSD, RMS noise, instantaneous metrics
+and audio. Each has a builder in `+ce/+ui/+neuroscope`, measured rows and its own
+height binding. The tab now takes its section heights entirely from content;
+adding controls no longer requires editing the former 60/100-pixel allocations.
+Existing control names, callbacks, defaults and scientific formulas are preserved.
+Navigation retains its restored compact layout.
+
+The row API now supports groups of ordinary controls through `addControls`, used
+for the Power/Phase/Signal checkboxes. Groups stack when necessary; labeled
+channel/frequency fields and gain controls retain their values through resizing
+and collapse. No analysis or audio callback runs during layout changes.
+
+Live smoke scenario 11 checks synthetic CSD surfaces, custom RMS filtering and
+inset rendering, all three instantaneous plot selections, audio gain/channel
+updates while playback is off, and overlay removal. It also exercises optional
+fields, narrow/wide sizing and section collapse without changing recording data
+or analysis settings. The tutorial session fingerprint was unchanged across the
+run. The [Analysis preview](benchmarks/neuroscope-analysis-2026-10-26/neuroscope-analysis.png)
+and [CSD preview](benchmarks/neuroscope-analysis-2026-10-26/neuroscope-csd.png) were
+visually inspected on MATLAB R2024b Update 9/macOS.
+
+Next: migrate spike/metric controls, then states/behavior and the lower status
+strip. Saved layout preferences, an external section registry and the proposed
+new overview/probe-quality plots remain follow-ups. This slice preserves the
+legacy analysis input validation and audio configuration semantics; output-device
+playback, Windows/HiDPI rendering and performance benchmarks remain unverified.
+
+Verification: **300 component tests passed**, **217 files passed parse checks**,
+and live scenario 11 passed. No layout-timer errors were reported by the suite.
+
+### NeuroScope2 spike sidebar migration (2026-10-26)
+
+Migrated Spikes, Cell metrics, Cell selection, Population dynamics and Other spike
+sorting formats into five builders under `+ce/+ui/+neuroscope`. All their controls
+now use measured rows, with collapse and narrow-sidebar reflow. The cell-type
+list and cell table retain flexible sizes. The tab derives its scrolling extent
+from these combined requirements rather than fixed control-panel heights.
+
+The migration preserves handles, initial enabled states, keyboard callbacks and
+scientific routines. Population controls retain their legacy `UI.panel.spikes`
+location; selection buttons preserve their callback-dispatch strings. The
+population smoothing tooltip now correctly identifies its units as bins.
+Navigation retains the original compact arrangement.
+
+Added component coverage for all 27 control callbacks, initial values/enabled
+states, repeated reflow, measured heights and preservation of typed filters.
+Live scenario 12 uses temporary synthetic spikes/metrics and recording bytes to
+exercise rasters, metrics, sorting/grouping, filtering, selection and population
+rate. Vendor-format dialogs and waveform/PCA/matrix rendering are not exercised
+by this scenario; their callbacks are retained and covered by wiring checks.
+
+Next: states/behavior controls and the lower status strip. Saved layout
+preferences, a section registry, new overview/probe-quality plots and the
+previously identified validation/persistence work remain follow-ups.
+
+Verification: **301 component tests passed**, **222 files passed parse checks**,
+and live scenario 12 passed with the tutorial session fingerprint unchanged.
+The [spike/metric preview](benchmarks/neuroscope-spikes-2026-10-26/neuroscope-spikes.png)
+and [population/sorting preview](benchmarks/neuroscope-spikes-2026-10-26/neuroscope-population.png)
+were visually inspected on MATLAB R2024b Update 9/macOS. No layout-timer errors
+were reported. Windows/HiDPI review and performance benchmarking remain pending.
+
+### NeuroScope2 states, behavior and responsive status strip (2026-10-26)
+
+Migrated States and Behavior into measured row builders, preserving file
+selection, visibility, state/trial navigation, linearization and below-trace
+options. Session refresh now uses their measured heights as well. The original
+compact Navigation section remains unchanged.
+
+Replaced the lower fixed-width HBox with `ce.ui.neuroscope.StatusStrip`. It wraps
+label/edit pairs, processing information and the recording slider into additional
+rows when needed, and grows the allocated lower area through the existing
+deferred section binding. Controls retain identity and typed values during
+resizing; layout does not invoke their scientific/navigation callbacks. Dynamic
+time/scaling labels are measured and the full processing text has a tooltip.
+Bindings now also support stacks without a scroller.
+
+Added component checks for status geometry without overlap, parent allocation,
+value/callback preservation and cleanup, plus States/Behavior defaults and all
+15 active callbacks. Live scenario 13 exercises synthetic state/behavior/trial
+loading and navigation, linearized traces, status edits and slider movement.
+Its resize check leaves MATLAB's maximized window state before changing the
+window dimensions. Scientific routines and persistence behavior are unchanged.
+
+Remaining layout work includes General-tab metadata/channel actions and raw-time-
+series controls, plus the standalone full-timeseries action. Saved layout
+preferences and an external section registry remain follow-ups, as do the
+previously proposed overview/probe-quality plots and input/persistence hardening.
+
+Verification: **303 component tests passed**, **225 files passed parse checks**,
+and live scenario 13 passed with the source session fingerprint unchanged.
+The [wide preview](benchmarks/neuroscope-behavior-2026-10-26/neuroscope-wide.png)
+and [narrow preview](benchmarks/neuroscope-behavior-2026-10-26/neuroscope-narrow.png)
+were visually inspected on MATLAB R2024b Update 9/macOS. No layout-timer errors
+were reported. Windows/HiDPI rendering and performance benchmarks remain pending.
+
+### NeuroScope2 General actions and time-series migration (2026-10-26)
+
+Moved channel selection, tag actions, notes, raw time-series controls and the
+full-time-series plot action into five measured builders. Added `addTextArea` for
+multiline edits with a font-aware line-count minimum. The raw recording table now
+fills its own panel and its actions occupy a separate measured section; the
+former fixed 80/20 split is removed. Initial and session-refresh minima include
+all measured sections. Existing action strings and callback handles are preserved.
+
+This completes the planned migration of ordinary sidebar control groups. The
+original Navigation arrangement remains intentional; tables, lists and epoch/probe
+axes still use flexible space, and standalone dialogs retain their own layouts.
+
+Live scenario 14 covers group/channel selection, scripted tag dialogs, notes,
+opening/canceling both metadata editors, raw analog traces and a full time-series
+figure. It caught an existing keyboard callback failure: `E` called the event
+loader without a row; inspection also found `T` called a nonexistent function.
+Both now use the corresponding table callback to toggle the selected dataset,
+with a first-row fallback and an empty-list no-op. The live test exercises both
+shortcuts on and off. No scientific formulas or persistence routines changed.
+
+Next: saved collapse/layout preferences and a contributor-facing section registry,
+then the proposed overview/bookmark and probe-quality views. Input validation,
+transactional reload and guarded event/session persistence remain separate
+robustness work. Cross-platform rendering and performance measurements remain open.
+
+Verification: **304 component tests passed**, **230 files passed parse checks**,
+and live scenario 14 passed with the source session fingerprint unchanged.
+The [General preview](benchmarks/neuroscope-general-2026-10-26/neuroscope-general.png)
+and [time-series preview](benchmarks/neuroscope-general-2026-10-26/neuroscope-timeseries.png)
+were visually inspected on MATLAB R2024b Update 9/macOS. Final runs reported no
+layout-timer or keyboard callback errors. Windows/HiDPI rendering and measured
+performance remain unverified.
+
+
+### Event browser height regression and Retina diagnosis (2026-10-26)
+
+Restored a useful event-table minimum after the measured sidebar sections exposed
+an old file-count bug. The refresh path incorrectly checked for `timeSeries`
+instead of `events`, often reducing the table allocation to 50 pixels. Initial
+and refreshed layouts now reserve at least 180 pixels, growing with the number
+of detected event files independently of time-series metadata.
+
+Visual verification also exposed stale child positions after a scroll-extent
+shrink. Section bindings now reserve the new extent before applying child
+allocations, so the final redraw uses the new stack height. Added a component
+regression for repeated narrow/wide resizing and a live viewport-bound assertion.
+The [Java 11 preview](benchmarks/neuroscope-events-2026-10-26/neuroscope-events-java11.png)
+was inspected with all nine event-file rows and the table header visible.
+
+Opt-in scenario 15 exercises nine event files without time-series metadata,
+narrow sidebar widths, and an empty browser after metadata refresh. Scenario 14
+also verifies the single-file minimum. Both scenarios passed on installed
+Corretto 11.0.25 with the tutorial metadata fingerprint unchanged; all recording
+and event writes were temporary. Scenario 15 was repeated successfully after the
+update-order fix. The final required component suite passed all 305 tests on the
+default Java 8 runtime (which emitted a code-cache-full warning).
+
+Local diagnostics found native ARM MATLAB R2024b Update 9 using Corretto 8 on
+macOS 26.5.2. This matches the configuration implicated by MathWorks Support in
+its [blurry GUI report](https://www.mathworks.com/matlabcentral/answers/2180229-after-updating-to-macos-tahoe-my-matlab-2024b-text-in-gui-becomes-super-blurry).
+Java 11 was tested with a process-local `MATLAB_JAVA` override; persistent MATLAB
+settings and the user's running session were not changed. The contributor guide
+records the `jenv` command for selecting the already-installed Java 11 runtime.
+The live tests verify viewer operation with that runtime; final appearance in
+the user's interactive desktop should be checked after restarting MATLAB.
+
+A failed diagnostic capture/cleanup run also produced a native MATLAB graphics
+crash; the later isolated resize/capture run completed successfully. These checks
+are not a comprehensive validation of Java 11 across MATLAB tools and plugins.
+
+
+### Section-header collapse interaction (2026-10-26)
+
+Fixed the measured section's title/triangle callback to toggle `Minimized` before
+recalculating its height. The previous callback only refreshed the layout, so
+programmatic collapse worked while a user's click did nothing. Added a regression
+that invokes the actual header callback twice and checks collapsed/expanded
+allocation and preservation of an unsaved edit.
+
+Interaction boundaries: measured sections with title triangles collapse; the
+original Navigation panel and plain table panels do not. Sidebar width remains
+draggable. Table heights currently follow automatic allocations and minima;
+manual height handles and saved user sizes remain follow-up work. Keep measured
+control sections automatic when adding table resizing.
+
+Verification: the required MATLAB suite passed all **306 component tests**,
+including the header-callback regression. No new live viewer smoke was run for
+this callback-only change.
+
+
+### User-adjustable table heights (2026-10-26)
+
+Added independent resize strips below the General channel tabs, channel tags and
+raw time-series table; the Spikes cell-type and cell lists; and the Other event
+and processed time-series tables. `ResizablePanel` uses the existing measured
+section binding, so dragging grows/shrinks the scroll extent without changing
+control-section heights. A context-menu action restores automatic height.
+
+Heights persist as personal preferences under MATLAB's preference directory,
+separate from session metadata. The viewer reads validated sizes on construction,
+updates data-derived defaults on refresh, and retains explicit user sizes. Writes
+occur on drag release and use staged replacement; failed writes warn while keeping
+the current height. Unsupported preference files are preserved. The optional
+`layoutPreferencesFile` input supports isolated tests and alternate preference
+locations. Simultaneous cross-process preference writes are not locked.
+
+Added component coverage for real grip callback entry, drag/release persistence,
+reset, bounds, neighbor/draft preservation, cleanup during dragging and invalid
+preferences. Live scenario 16 invokes the grip callback, checks collapse/reopen and
+metadata refresh, and runs twice to verify saved heights survive viewer reopening.
+Remaining layout work includes saved collapse state and the external section
+registry; table height persistence is implemented.
+
+Verification: **309 component tests passed**. Live scenarios 14 and 15 passed,
+and scenario 16 passed twice with a populated event list and a shared temporary
+preference file. The source session fingerprint remained unchanged. The final
+[resized event table preview](benchmarks/neuroscope-table-resize-2026-10-26/neuroscope-resized-events.png)
+was visually inspected on MATLAB R2024b Update 9/Java 11/macOS. Native pointer
+events could race an artificial drag; the synthetic drag portion now hides its
+figure briefly, then restores it for geometry checks and capture. The focused
+component tests passed again after this test isolation change. These are callback
+checks; a physical mouse/trackpad drag and other platforms remain manual checks.
+
+
+### Saved collapse states and sidebar registry (2026-10-26)
+
+Implemented persistence for all 19 measured built-in control sections and for
+registered extensions. `CollapsedChanged` separates intentional state changes
+from height changes caused by reflow. Personal layout reads accept the previous
+v1 table-only file; writes merge table heights and collapse states before staged
+replacement. Restoring state does not write preferences or invoke scientific
+callbacks. Invalid/unreadable files and save failures warn without discarding
+visible state or replacing unsupported files.
+
+Added `SidebarRegistry` with stable IDs, binding ownership, saved collapse state,
+append/remove/get operations and destruction cleanup. The optional
+`sidebarExtensions` argument accepts `{struct('id',...,'tab',...,'build',...)}`.
+Factories receive a parent and read-only context getters for current session/time,
+and return a measured section. Duplicate IDs/unknown tabs fail before building;
+failed builders have newly added direct children removed. Existing construction
+order remains unchanged. Refresh no longer overwrites sidebar sizes with
+fixed-length vectors, allowing extensions to survive metadata/session reload.
+
+This completes the saved-layout and initial external-registry steps. Future UI
+work returns to the proposed recording overview/bookmark and probe-quality views,
+with input validation and transactional persistence as separate work. Extension
+reordering and arbitrary third-party side-effect rollback are outside this change.
+
+Live scenario 17 passed twice with a real added section, unsaved draft preservation,
+metadata refresh, remembered table height and both built-in/custom collapse state.
+The source session fingerprint was unchanged. The
+[saved-collapse preview](benchmarks/neuroscope-sidebar-registry-2026-10-26/neuroscope-saved-collapse.png)
+was inspected on MATLAB R2024b Update 9/Java 11/macOS.
+
+Final verification: **313 component tests passed**, live scenario 14 passed, and
+scenario 16 passed twice after the registry integration. Together with the repeated
+scenario 17, these cover existing actions, table sizing, collapse persistence and
+an external section across refresh/reopening. All source-session fingerprints
+remained unchanged. Tests exercised callbacks and temporary synthetic data; physical
+mouse gestures, other platforms and full scientific pipeline validation are separate.
+
+
+### Recording overview and named bookmarks, first slice (2026-10-26)
+
+Extended the existing epoch strip with an orange visible-window rectangle, time
+labels and clickable purple bookmark markers. Window/cursor handles are updated
+in place during navigation and recreated after metadata refresh clears the axes.
+Added a registered Bookmarks section below the strip with named add, rename,
+remove, previous/next/go-to and reload actions. The original compact Navigation
+controls and epoch/event navigation behavior remain in place.
+
+Personal bookmarks are keyed by canonical recording path plus basename and stored
+beside layout preferences, outside research/session files. Names/positions and
+stored identity are validated. Writes use staged replacement and last-read
+fingerprint checks; stale writers and failed saves retain existing data. This is
+not a cross-process lock. Moving a recording changes its bookmark identity. A
+bookmark outside a shortened recording remains listed but cannot navigate outside
+its duration. Name drafts survive metadata refresh; ordinary typing does not invoke
+viewer shortcuts. No numerical processing or full-recording scan was introduced.
+
+This completes the visible-window and persistent named-position portion of the
+overview proposal. Dedicated event/state lanes and the cached multiresolution
+amplitude/activity summary are still pending; this is not the whole overview/QC
+roadmap. Probe-quality views remain a later, separately validated addition.
+
+Verification: **317 component tests passed**. Live scenario 14 passed; scenario 13
+passed after replacing its implicit maximized-window assumption with explicit wide
+and narrow dimensions. The focused bookmark tests passed again after final overview
+styling, and scenario 18 passed twice with a shared temporary bookmark directory.
+The source-session fingerprint remained unchanged in every successful live check.
+The [overview/bookmark preview](benchmarks/neuroscope-bookmarks-2026-10-26/neuroscope-overview-bookmarks.png)
+was visually inspected on MATLAB R2024b Update 9/Java 11/macOS. Checks exercised
+callbacks and marker navigation methods; physical gestures and other platforms
+remain manual checks. No full scientific pipeline or large-recording performance
+benchmark was run for this UI addition.
+
+
+### NeuroScope2 UI stabilization checkpoint (2026-10-26)
+
+Reviewed the measured sidebar, persistent layout, extension registry and bookmark
+work before starting another feature. Fixed six edge cases:
+
+- Clicking a table resize grip with less than three pixels of pointer movement
+  keeps automatic sizing and does not save an accidental manual height.
+- Removing the last registered section releases its scrolling space.
+- Deleting either overview window or cursor independently recreates only the
+  missing graphic, avoiding duplicate cursors and invalid-handle errors.
+- Bookmark files with unsupported entry fields are rejected on load without
+  overwriting their bytes, rather than failing later during an add operation.
+- Previous/Next follows saved bookmark times when multiple positions near the
+  recording end share a clamped viewing window. Manual navigation elsewhere uses
+  the new viewing time as its reference.
+- Go to preserves the selected bookmark name when two names share a timestamp.
+
+Four new component regressions were run against the preceding implementation and
+failed before the fixes. Added a fifth component regression for end-of-recording
+neighbor selection. Live scenario 19 exercises the actual viewer callbacks at the
+recording end, stale-writer rejection with draft/file preservation, reload/retry,
+and names sharing a timestamp. The shared-time selection assertion also failed
+before its targeted callback fix.
+
+This checkpoint does not complete the broader modernization plan. Next work is
+the dedicated event/state overview lanes, followed by a separately benchmarked
+cached recording summary. Probe-quality views, broader CellExplorer rendering
+work, session-editor previews and the remaining package migrations remain open.
+
+Verification: **322 component tests passed**, including all 16 tests in the three
+focused regression files. Live scenarios 16 and 17 passed; after the shared-time
+callback fix, scenario 19 passed and scenario 18 passed twice. Source-session
+fingerprints remained unchanged in all successful live runs. Code Analyzer checked
+all 37 modified/new MATLAB files and reported no parse errors; existing advisory
+messages remain. `git diff --check` passed. Validation used MATLAB R2024b Update 9,
+Java 11 and macOS with temporary synthetic recordings and copied tutorial metadata.
+Physical gestures, other platforms, large-recording performance and full scientific
+pipeline validation remain separate checks.

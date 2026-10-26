@@ -15,6 +15,8 @@ function NeuroScope2(varargin)
 %    NeuroScope2
 %    NeuroScope2('basepath',basepath)
 %    NeuroScope2('session',session)
+%    NeuroScope2('layoutPreferencesFile',file) % optional personal layout file
+%    NeuroScope2('sidebarExtensions',{struct('id','myPanel','tab','analysis','build',@myBuilder)})
 %
 % By Peter Petersen
 % % % % % % % % % % % % % % % % % % % % % % % % %
@@ -47,6 +49,8 @@ sliderMovedManually = false;
 deviceWriter = [];
 polygon1.handle = gobjects(0);
 
+layoutPreferencesFile=fullfile(prefdir,'CellExplorer','NeuroScope2-layout.mat');
+sidebarExtensions={};
 if isdeployed % Check for if NeuroScope2 is running as a deployed app (compiled .exe or .app for windows and mac respectively)
     if ~isempty(varargin) % If a file name is provided it will load it.
         [basepath,basename,ext] = fileparts(varargin{1});
@@ -77,8 +81,12 @@ else
     addParameter(p,'cellinfo',[],@ischar);
     addParameter(p,'channeltag',[],@ischar);
     addParameter(p,'performTestSuite',false,@islogical);
+    addParameter(p,'layoutPreferencesFile',layoutPreferencesFile,@(x) ischar(x) && ~isempty(x));
+    addParameter(p,'sidebarExtensions',{},@iscell);
     parse(p,varargin{:})
     parameters = p.Results;
+    layoutPreferencesFile=p.Results.layoutPreferencesFile;
+    sidebarExtensions=p.Results.sidebarExtensions;
     basepath = p.Results.basepath;
     basename = p.Results.basename;
     if isempty(basename)
@@ -90,6 +98,8 @@ else
     end
 end
 
+layoutPreferencesFile=ce.io.canonicalPath(layoutPreferencesFile);
+
 int_gt_0 = @(n,sr) (isempty(n)) || (n <= 0 ) || (n >= sr/2) || isnan(n);
 
 % % % % % % % % % % % % % % % % % % % % % %
@@ -97,9 +107,42 @@ int_gt_0 = @(n,sr) (isempty(n)) || (n <= 0 ) || (n >= sr/2) || isnan(n);
 % % % % % % % % % % % % % % % % % % % % % %
 
 initUI
+tabs=struct('general',UI.panel.general.main,'spikes',UI.panel.spikedata.main, ...
+    'other',UI.panel.other.main,'analysis',UI.panel.analysis.main);
+UI.sidebarRegistry=ce.ui.neuroscope.SidebarRegistry(UI.fig,layoutPreferencesFile,tabs);
+registerSidebarSections
+UI.tableBindings={};
+for key=fieldnames(UI.tableSections)'
+    section=UI.tableSections.(key{1});
+    UI.tableBindings{end+1}=UI.sidebarRegistry.register(['table_',key{1}],section);
+end
+bookmarkCallbacks=struct('select',@selectBookmark,'add',@(~,~) bookmarkAction('add'), ...
+    'rename',@(~,~) bookmarkAction('rename'),'remove',@(~,~) bookmarkAction('remove'), ...
+    'go',@(~,~) goToBookmark(0),'previous',@(~,~) goToBookmark(-1), ...
+    'next',@(~,~) goToBookmark(1),'reload',@(~,~) reloadBookmarks);
+[UI.bookmarkSection,UI.bookmarkControls]=ce.ui.neuroscope.buildBookmarkSection(UI.panel.general.main,UI.settings,bookmarkCallbacks);
+% Place bookmarks immediately below the existing epoch strip.
+contents=UI.panel.general.main.Contents;
+epochIndex=find(contents==UI.panel.epochs.main,1);
+UI.panel.general.main.Contents=[contents(1:epochIndex);contents(end);contents(epochIndex+1:end-1)];
+UI.sidebarRegistry.register('general_bookmarks',UI.bookmarkSection);
+UI.bookmarkStore=[];
+UI.recordingOverview=ce.ui.neuroscope.RecordingOverview(UI.epochAxes,@jumpToOverview);
 initData(basepath,basename);
 initInputs
 initTraces
+context=struct('fontSize',UI.settings.fontsize,'getSession',@() data.session,'getTime',@() UI.t0);
+for index=1:numel(sidebarExtensions)
+    try
+        spec=sidebarExtensions{index};
+        assert(isstruct(spec) && isscalar(spec) && all(isfield(spec,{'id','tab','build'})), ...
+            'ce:ui:InvalidExtension','Each sidebar extension needs id, tab and build fields.');
+        UI.sidebarRegistry.add(spec.id,spec.tab,spec.build,context);
+    catch exception
+        warning('NeuroScope2:SidebarExtension','Could not add sidebar extension %d: %s',index,exception.message);
+    end
+end
+UI.sidebarRegistry.flush();
 
 if UI.settings.audioPlay
     initAudioDeviceWriter
@@ -146,10 +189,7 @@ while UI.t0 >= 0
         end        
         
         % Updating epoch axes
-        if ishandle(epoch_plotElements.t0)
-            delete(epoch_plotElements.t0)
-        end
-        epoch_plotElements.t0 = line(UI.epochAxes,[UI.t0,UI.t0],[0,1],'color','k', 'HitTest','off','linewidth',1);
+        UI.recordingOverview.setWindow(UI.t0,UI.settings.windowDuration,UI.t_total);
         
         % Update UI text and slider
         UI.elements.lower.time.String = num2str(UI.t0);
@@ -208,6 +248,144 @@ end
 % % % % % % % % % % % % % % % % % % % % % %
 % Embedded functions 
 % % % % % % % % % % % % % % % % % % % % % %
+
+    function reloadBookmarks
+        try
+            directory=fullfile(fileparts(layoutPreferencesFile),'NeuroScope2-bookmarks');
+            UI.bookmarkStore=ce.ui.neuroscope.BookmarkStore(directory,UI.data.basepath,UI.data.basename);
+            UI.bookmarkControls.status.String='Positions are in seconds.';
+            UI.bookmarkControls.status.TooltipString='';
+        catch exception
+            UI.bookmarkStore=[];
+            bookmarkError(exception);
+        end
+        refreshBookmarks
+    end
+
+    function refreshBookmarks
+        entries=struct('name',{},'time',{});
+        if ~isempty(UI.bookmarkStore), entries=UI.bookmarkStore.Entries; end
+        UI.recordingOverview.setBookmarks(entries);
+        hasEntries=~isempty(entries);
+        if hasEntries
+            labels=arrayfun(@(item) sprintf('%s  [%.3f s]',item.name,item.time),entries,'UniformOutput',false);
+            for item=1:numel(entries)
+                if entries(item).time>UI.t_total, labels{item}=[labels{item},' (outside recording)']; end
+            end
+            UI.bookmarkControls.selection.String=labels;
+            UI.bookmarkControls.selection.Value=min(UI.bookmarkControls.selection.Value,numel(entries));
+        else
+            UI.bookmarkControls.selection.String={'No bookmarks'}; UI.bookmarkControls.selection.Value=1;
+        end
+        state='off'; if hasEntries, state='on'; end
+        set([UI.bookmarkControls.selection UI.bookmarkControls.rename UI.bookmarkControls.remove ...
+            UI.bookmarkControls.go UI.bookmarkControls.previous UI.bookmarkControls.next],'Enable',state);
+        state='off'; if ~isempty(UI.bookmarkStore) && UI.t_total>0, state='on'; end
+        UI.bookmarkControls.add.Enable=state;
+    end
+
+    function selectBookmark(~,~)
+        if isempty(UI.bookmarkStore) || isempty(UI.bookmarkStore.Entries), return; end
+        UI.bookmarkControls.name.String=UI.bookmarkStore.Entries(UI.bookmarkControls.selection.Value).name;
+    end
+
+    function bookmarkAction(action)
+        if isempty(UI.bookmarkStore), return; end
+        try
+            switch action
+                case 'add'
+                    if UI.t_total<=0, return; end
+                    UI.bookmarkStore.add(UI.bookmarkControls.name.String,max(0,min(UI.t0,UI.t_total)));
+                case 'rename'
+                    UI.bookmarkStore.rename(UI.bookmarkControls.selection.Value,UI.bookmarkControls.name.String);
+                case 'remove'
+                    UI.bookmarkStore.remove(UI.bookmarkControls.selection.Value);
+            end
+            UI.bookmarkControls.status.String='Bookmarks saved.';
+            UI.bookmarkControls.status.TooltipString='';
+            refreshBookmarks
+            if strcmp(action,'add'), UI.bookmarkControls.selection.Value=numel(UI.bookmarkStore.Entries); end
+        catch exception
+            bookmarkError(exception);
+        end
+    end
+
+    function bookmarkError(exception)
+        UI.bookmarkControls.status.String='Bookmark error: see tooltip / MATLAB.';
+        UI.bookmarkControls.status.TooltipString=exception.message;
+        warning('NeuroScope2:Bookmarks','%s',exception.message);
+    end
+
+    function goToBookmark(direction)
+        if isempty(UI.bookmarkStore) || isempty(UI.bookmarkStore.Entries), return; end
+        entries=UI.bookmarkStore.Entries;
+        if direction==0
+            index=UI.bookmarkControls.selection.Value;
+        else
+            index=ce.ui.neuroscope.bookmarkNeighbor(entries,UI.bookmarkControls.selection.Value, ...
+                UI.t0,UI.settings.windowDuration,UI.t_total,direction);
+            if isempty(index), return; end
+        end
+        if entries(index).time>UI.t_total
+            UI.bookmarkControls.status.String='Bookmark is outside this recording.'; return
+        end
+        UI.bookmarkControls.selection.Value=index; selectBookmark([],[]);
+        jumpToOverview(entries(index).time);
+    end
+
+    function jumpToOverview(time)
+        if ~isnumeric(time) || ~isscalar(time) || ~isfinite(time), return; end
+        if ~isempty(UI.bookmarkStore)
+            entries=UI.bookmarkStore.Entries;
+            index=UI.bookmarkControls.selection.Value;
+            % Keep an explicit selection when multiple names share a position.
+            if index>numel(entries) || entries(index).time~=time
+                index=find([entries.time]==time,1);
+            end
+            if ~isempty(index)
+                UI.bookmarkControls.selection.Value=index; selectBookmark([],[]);
+            end
+        end
+        UI.settings.stream=false;
+        UI.t0=max(0,min(time,max(0,UI.t_total-UI.settings.windowDuration)));
+        resetZoom
+        uiresume(UI.fig);
+    end
+
+    function registerSidebarSections
+        entries={ ...
+            'general_trace',UI.traceSection,UI.traceSectionListener; ...
+            'other_events',UI.eventsSection,UI.eventsSectionBinding; ...
+            'other_states',UI.statesSection,UI.statesSectionBinding; ...
+            'other_behavior',UI.behaviorSection,UI.behaviorSectionBinding; ...
+            'other_timeSeriesActions',UI.timeseriesActionsSection,UI.timeseriesActionsBinding};
+        groups={ ...
+            {'general_channels','general_tags','general_notes','general_rawTimeSeries'},UI.generalActionSections,UI.generalActionBindings; ...
+            {'spikes_display','spikes_metrics','spikes_selection','spikes_population','spikes_sorting'},UI.spikeSections,UI.spikeSectionBindings; ...
+            {'analysis_spectrogram','analysis_csd','analysis_rms','analysis_instantaneous','analysis_audio'},UI.analysisSections,UI.analysisSectionBindings};
+        for group=1:size(groups,1)
+            ids=groups{group,1}; sections=groups{group,2}; bindings=groups{group,3};
+            for entry=1:numel(ids), entries(end+1,:)={ids{entry},sections{entry},bindings{entry}}; end
+        end
+        for entry=1:size(entries,1)
+            UI.sidebarRegistry.register(entries{entry,1},entries{entry,2},entries{entry,3});
+        end
+    end
+
+    function content=newTableSection(key,parent,title,height)
+        userHeight=[];
+        if isfield(UI.savedTableHeights,key), userHeight=UI.savedTableHeights.(key); end
+        section=ce.ui.layout.ResizablePanel(parent,title,height,userHeight,@(value) storeTableHeight(key,value));
+        UI.tableSections.(key)=section; content=section.Content;
+    end
+
+    function storeTableHeight(key,value)
+        try
+            ce.ui.neuroscope.saveTableHeight(layoutPreferencesFile,key,value);
+        catch exception
+            warning('NeuroScope2:TableLayoutSave','Table resized, but its height could not be saved: %s',exception.message);
+        end
+    end
 
     function initUI % Initialize the UI (settings, parameters, figure, menu, panels, axis)
         
@@ -290,7 +468,13 @@ end
         % User preferences/settings
         % % % % % % % % % % % % % % % % % % % % % %
         
-        UI.settings = preferences_NeuroScope2(UI.settings);        
+        UI.settings = preferences_NeuroScope2(UI.settings);
+        UI.tableSections=struct; UI.savedTableHeights=struct;
+        try
+            UI.savedTableHeights=ce.ui.neuroscope.readTableHeights(layoutPreferencesFile);
+        catch exception
+            warning('NeuroScope2:TableLayoutLoad','Using automatic table heights: %s',exception.message);
+        end
         
         % % % % % % % % % % % % % % % % % % % % % %
         % Creating figure
@@ -426,8 +610,7 @@ end
         set(UI.grid_panels, 'Widths', [270 -1],'MinimumWidths',[220 1]); % set grid panel size
         % Separation of the center box into three panels: title panel, plot panel and lower info panel
         UI.panel.plots = uipanel('position',[0 0 1 1],'BorderType','none','Parent',UI.panel.center,'BackgroundColor','k'); % Main plot panel
-        UI.panel.info  = uix.HBox('Parent',UI.panel.center, 'Padding', 1); % Lower info panel
-        set(UI.panel.center, 'Heights', [-1 20]); % set center panel size
+        % The measured status strip is added after its callback controls are built.
         
         % Left panel tabs
         UI.uitabgroup = uiextras.TabPanel('Parent', UI.panel.left, 'Padding', 1,'FontSize',UI.settings.fontsize ,'TabSize',50);
@@ -461,7 +644,8 @@ end
         end
 
         % Electrode groups
-        UI.uitabgroup_channels = uiextras.TabPanel('Parent', UI.panel.general.main, 'Padding', 1,'FontSize',UI.settings.fontsize ,'TabSize',50);
+        channelContent=newTableSection('channels',UI.panel.general.main,'',200);
+        UI.uitabgroup_channels = uiextras.TabPanel('Parent', channelContent, 'Padding', 1,'FontSize',UI.settings.fontsize ,'TabSize',50);
         UI.panel.electrodeGroups.main  = uix.VBox('Parent',UI.uitabgroup_channels, 'Padding', 1);
         UI.panel.chanelList.main  = uix.VBox('Parent',UI.uitabgroup_channels, 'Padding', 1);
         UI.panel.brainRegions.main  = uix.VBox('Parent',UI.uitabgroup_channels, 'Padding', 1);
@@ -469,7 +653,10 @@ end
         UI.uitabgroup_channels.TabNames = {'Groups', 'Channels','Regions','Layout'};
         
         UI.table.electrodeGroups = uitable(UI.panel.electrodeGroups.main,'Data',{false,'','','',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 20 45 200 80},'columnname',{'','','Group','Channels        ','Label'},'RowName',[],'ColumnEditable',[true false false false false],'CellEditCallback',@editElectrodeGroups,'CellSelectionCallback',@ClicktoSelectFromTable);
-        UI.panel.electrodeGroupsButtons = uipanel('Parent',UI.panel.general.main);
+        generalCallbacks=struct('buttonsElectrodeGroups',@buttonsElectrodeGroups,'buttonsChannelTags',@buttonsChannelTags, ...
+            'showTimeseriesBelowTrace',@showTimeseriesBelowTrace,'editIntanMeta',@editIntanMeta,'keyPress',@keyPress);
+        [UI.channelActionsSection,UI.channelActions]=ce.ui.neuroscope.buildChannelActions(UI.panel.general.main,UI.settings,generalCallbacks);
+        UI.panel.electrodeGroupsButtons=UI.channelActions.main;
         
         % Channel list
         UI.listbox.channelList = uicontrol('Parent',UI.panel.chanelList.main,'Style','listbox','Position',[0 0 1 1],'Units','normalized','String',{'1'},'min',0,'Value',1,'fontweight', 'bold','Callback',@buttonChannelList,'KeyPressFcn', {@keyPress});
@@ -480,104 +667,83 @@ end
         % Channel coordinates
         UI.chanCoordsAxes = axes('Parent',UI.panel.chanCoords.main,'Units','Normalize','Position',[0 0 1 1],'YLim',[0,1],'YTick',[],'XTick',[]); axis tight
         
-        % Group buttons
-        uicontrol('Parent',UI.panel.electrodeGroupsButtons,'Style','pushbutton','Units','normalized','Position',[0.01 0.01 0.32 0.98],'String','All','Callback',@buttonsElectrodeGroups,'KeyPressFcn', @keyPress,'tooltip','Select all');
-        uicontrol('Parent',UI.panel.electrodeGroupsButtons,'Style','pushbutton','Units','normalized','Position',[0.34 0.01 0.32 0.98],'String','None','Callback',@buttonsElectrodeGroups,'KeyPressFcn', @keyPress,'tooltip','Deselect all');
-        uicontrol('Parent',UI.panel.electrodeGroupsButtons,'Style','pushbutton','Units','normalized','Position',[0.67 0.01 0.32 0.98],'String','Edit','Callback',@buttonsElectrodeGroups,'KeyPressFcn', @keyPress,'tooltip','Edit metadata');
-        
         % Channel tags
-        UI.panel.channelTagsList = uipanel('Parent',UI.panel.general.main,'title','Channel tags');
+        UI.panel.channelTagsList = newTableSection('channelTags',UI.panel.general.main,'Channel tags',140);
         UI.table.channeltags = uitable(UI.panel.channelTagsList,'Data', {'','',false,false,false,'',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 60 20 20 20 55 55},'columnname',{'','Tags',char(8226),'+','-','Channels','Groups'},'RowName',[],'ColumnEditable',[false false true true true true false],'CellEditCallback',@editChannelTags,'CellSelectionCallback',@ClicktoSelectFromTable2);
-        UI.panel.channelTagsButtons = uipanel('Parent',UI.panel.general.main);
-        uicontrol('Parent',UI.panel.channelTagsButtons,'Style','pushbutton','Units','normalized','Position',[0.01 0.01 0.485 0.98],'String','New tag','Callback',@buttonsChannelTags,'KeyPressFcn', @keyPress,'tooltip','Add channel tag');
-        uicontrol('Parent',UI.panel.channelTagsButtons,'Style','pushbutton','Units','normalized','Position',[0.505 0.01 0.485 0.98],'String','Delete tag(s)','Callback',@buttonsChannelTags,'KeyPressFcn', @keyPress,'tooltip','Delete channel tag');
-        
-        % Notes
-        UI.panel.notes.main = uipanel('Parent',UI.panel.general.main,'title','Session notes');
-        UI.panel.notes.text = uicontrol('Parent',UI.panel.notes.main,'Style', 'Edit', 'String', '','Units' ,'normalized', 'Position', [0, 0, 1, 1],'HorizontalAlignment','left', 'Min', 0, 'Max', 200,'Callback',@getNotes);
-        
+        [UI.tagActionsSection,UI.tagActions]=ce.ui.neuroscope.buildTagActions(UI.panel.general.main,UI.settings,generalCallbacks);
+        UI.panel.channelTagsButtons=UI.tagActions.main;
+        [UI.notesSection,UI.panel.notes]=ce.ui.neuroscope.buildNotesSection(UI.panel.general.main,UI.settings,@getNotes);
+
         % Epochs
-        UI.panel.epochs.main = uipanel('Parent',UI.panel.general.main,'title','Session epochs');
-        UI.epochAxes = axes('Parent',UI.panel.epochs.main,'Units','Normalize','Position',[0 0 1 1],'YLim',[0,1],'YTick',[],'ButtonDownFcn',@ClickEpochs,'XTick',[]); axis tight %,'Color',UI.settings.background,'XColor',UI.settings.primaryColor,'TickLength',[0.005, 0.001],'XMinorTick','on',,'Clipping','off');
+        UI.panel.epochs.main = uipanel('Parent',UI.panel.general.main,'title','Recording overview (epochs / bookmarks)');
+        UI.epochAxes = axes('Parent',UI.panel.epochs.main,'Units','Normalize','Position',[.08 .28 .84 .66],'YLim',[0,1],'YTick',[],'ButtonDownFcn',@ClickEpochs,'XTick',[]); axis tight %,'Color',UI.settings.background,'XColor',UI.settings.primaryColor,'TickLength',[0.005, 0.001],'XMinorTick','on',,'Clipping','off');
         
         % Time series data
-        UI.panel.timeseriesdata.main = uipanel('Title','Raw time series data','Position',[0 0.2 1 0.1],'Units','normalized','Parent',UI.panel.general.main);
-        UI.table.timeseriesdata = uitable(UI.panel.timeseriesdata.main,'Data',{false,'','',''},'Units','normalized','Position',[0 0.20 1 0.80],'ColumnWidth',{20 35 125 45},'columnname',{'','Tag','File name','nChan'},'RowName',[],'ColumnEditable',[true false false false],'CellEditCallback',@showIntan);
-        UI.panel.timeseriesdata.showTimeseriesBelowTrace = uicontrol('Parent',UI.panel.timeseriesdata.main,'Style','checkbox','Units','normalized','Position',[0 0 0.5 0.20], 'value', 0,'String','Below traces','Callback',@showTimeseriesBelowTrace,'KeyPressFcn', @keyPress,'tooltip','Show time series data below traces');
-        uicontrol('Parent',UI.panel.timeseriesdata.main,'Style','pushbutton','Units','normalized','Position',[0.5 0 0.49 0.19],'String','Metadata','Callback',@editIntanMeta,'KeyPressFcn', @keyPress,'tooltip','Edit session metadata');
-            
+        UI.panel.timeseriesdata.main = newTableSection('rawTimeSeries',UI.panel.general.main,'Raw time series data',80);
+        UI.table.timeseriesdata = uitable(UI.panel.timeseriesdata.main,'Data',{false,'','',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 35 125 45},'columnname',{'','Tag','File name','nChan'},'RowName',[],'ColumnEditable',[true false false false],'CellEditCallback',@showIntan);
+        [UI.rawTimeseriesSection,UI.rawTimeseriesActions]=ce.ui.neuroscope.buildRawTimeseriesActions(UI.panel.general.main,UI.settings,generalCallbacks);
+        UI.panel.timeseriesdata.showTimeseriesBelowTrace=UI.rawTimeseriesActions.showTimeseriesBelowTrace;
+
         % Defining flexible panel heights
-        set(UI.panel.general.main, 'Heights', [65 UI.traceSection.PreferredHeight -210 35 -90 35 100 40 150],'MinimumHeights',[65 UI.traceSection.PreferredHeight 200 35 140 35 50 30 150]);
+        set(UI.panel.general.main, 'Heights', [65 UI.traceSection.PreferredHeight -210 UI.channelActionsSection.PreferredHeight -90 UI.tagActionsSection.PreferredHeight UI.notesSection.PreferredHeight 65 -150 UI.rawTimeseriesSection.PreferredHeight],'MinimumHeights',[65 UI.traceSection.PreferredHeight 200 UI.channelActionsSection.PreferredHeight 140 UI.tagActionsSection.PreferredHeight UI.notesSection.PreferredHeight 65 80 UI.rawTimeseriesSection.PreferredHeight]);
         UI.panel.general.main1.MinimumWidths = 218;
         UI.traceSectionListener = ce.ui.layout.bindSection(UI.traceSection,UI.panel.general.main,UI.panel.general.main1);
+        UI.generalActionSections={UI.channelActionsSection,UI.tagActionsSection,UI.notesSection,UI.rawTimeseriesSection};
+        UI.generalActionBindings=cell(size(UI.generalActionSections));
+        for sectionIndex=1:numel(UI.generalActionSections)
+            UI.generalActionBindings{sectionIndex}=ce.ui.layout.bindSection(UI.generalActionSections{sectionIndex},UI.panel.general.main,UI.panel.general.main1);
+        end
         
         % % % % % % % % % % % % % % % % % % % % % %
         % 2. PANEL: Spikes related metrics
         
-        % Spikes
-        UI.panel.spikes.main = uipanel('Parent',UI.panel.spikedata.main,'title','Spikes  (*.spikes.cellinfo.mat)');
-        UI.panel.spikes.showSpikes = uicontrol('Parent',UI.panel.spikes.main,'Style', 'checkbox','String','Show spikes', 'value', 0, 'Units','normalized', 'Position', [0.01 0.85 0.48 0.14],'Callback',@toggleSpikes,'HorizontalAlignment','left','tooltip','Load and show spike rasters');
-        UI.panel.spikes.showSpikesBelowTrace = uicontrol('Parent',UI.panel.spikes.main,'Style', 'checkbox','String','Below traces', 'value', 0, 'Units','normalized', 'Position', [0.51 0.85 0.75 0.14],'Callback',@showSpikesBelowTrace,'HorizontalAlignment','left','tooltip','Show spike rasters below ephys traces');
-        uicontrol('Parent',UI.panel.spikes.main,'Style', 'text', 'String', ' Colors: ', 'Units','normalized', 'Position', [0 0.68 0.35 0.16],'HorizontalAlignment','left','tooltip','Define color groups');
-        UI.panel.spikes.setSpikesGroupColors = uicontrol('Parent',UI.panel.spikes.main,'Style', 'popup', 'String', {'UID','Single color','Electrode groups'}, 'Units','normalized', 'Position', [0.35 0.68 0.64 0.16],'HorizontalAlignment','left','Enable','off','Callback',@setSpikesGroupColors);
-        uicontrol('Parent',UI.panel.spikes.main,'Style', 'text', 'String', ' Sorting/Ydata: ', 'Units','normalized', 'Position', [0.0 0.51 0.4 0.16],'HorizontalAlignment','left','tooltip','Only applies to rasters shown below ephys traces');
-        UI.panel.spikes.setSpikesYData = uicontrol('Parent',UI.panel.spikes.main,'Style', 'popup', 'String', {''}, 'Units','normalized', 'Position', [0.35 0.51 0.64 0.16],'HorizontalAlignment','left','Enable','off','Callback',@setSpikesYData);
+        spikeCallbacks=struct('toggleSpikes',@toggleSpikes, ...
+            'showSpikesBelowTrace',@showSpikesBelowTrace, ...
+            'setSpikesGroupColors',@setSpikesGroupColors, ...
+            'setSpikesYData',@setSpikesYData, ...
+            'showSpikeWaveforms',@showSpikeWaveforms, ...
+            'showSpikesPCAspace',@showSpikesPCAspace, ...
+            'showSpikeMatrix',@showSpikeMatrix, ...
+            'reverseSpikeSorting',@reverseSpikeSorting, ...
+            'toggleMetrics',@toggleMetrics, ...
+            'defineGroupData',@defineGroupData, ...
+            'setGroupMetric',@setGroupMetric, ...
+            'setSortingMetric',@setSortingMetric, ...
+            'filterCellsByText',@filterCellsByText, ...
+            'keyPress',@keyPress, ...
+            'metricsButtons',@metricsButtons, ...
+            'tooglePopulationRate',@tooglePopulationRate, ...
+            'showKilosort',@showKilosort, ...
+            'showKlusta',@showKlusta, ...
+            'showSpykingcircus',@showSpykingcircus);
+        [UI.spikesSection,UI.panel.spikes]=ce.ui.neuroscope.buildSpikesSection(UI.panel.spikedata.main,UI.settings,spikeCallbacks);
+        [UI.metricsSection,UI.panel.cell_metrics]=ce.ui.neuroscope.buildMetricsSection(UI.panel.spikedata.main,UI.settings,spikeCallbacks);
 
-       	uicontrol('Parent',UI.panel.spikes.main,'Style', 'text', 'String', 'Width ', 'Units','normalized', 'Position', [0.37 0.34 0.3 0.13],'HorizontalAlignment','right','tooltip','Relative width of the spike waveforms');        
-        UI.panel.spikes.showSpikeWaveforms = uicontrol('Parent',UI.panel.spikes.main,'Style', 'checkbox','String','Waveforms', 'value', 0, 'Units','normalized', 'Position', [0.01 0.34 0.43 0.16],'Callback',@showSpikeWaveforms,'HorizontalAlignment','left','tooltip','Show spike waveforms below ephys traces');
-        UI.panel.spikes.waveformsRelativeWidth = uicontrol('Parent',UI.panel.spikes.main,'Style', 'Edit', 'String',num2str(UI.settings.waveformsRelativeWidth), 'Units','normalized', 'Position', [0.67 0.34 0.32 0.16],'HorizontalAlignment','center','Callback',@showSpikeWaveforms);
-        uicontrol('Parent',UI.panel.spikes.main,'Style', 'text', 'String', 'Electrode group ', 'Units','normalized', 'Position', [0.17 0.17 0.5 0.13],'HorizontalAlignment','right','tooltip','Electrode group that the PCA representation is applied to');
-        UI.panel.spikes.showSpikesPCAspace = uicontrol('Parent',UI.panel.spikes.main,'Style', 'checkbox','String','PCAs', 'value', 0, 'Units','normalized', 'Position', [0.01 0.17 0.23 0.16],'Callback',@showSpikesPCAspace,'HorizontalAlignment','left');
-        UI.panel.spikes.PCA_electrodeGroup = uicontrol('Parent',UI.panel.spikes.main,'Style', 'Edit', 'String', num2str(UI.settings.PCAspace_electrodeGroup), 'Units','normalized', 'Position', [0.67 0.17 0.32 0.16],'HorizontalAlignment','center','Callback',@showSpikesPCAspace);
-        
-        UI.panel.spikes.showSpikeMatrix = uicontrol('Parent',UI.panel.spikes.main,'Style', 'checkbox','String','Show matrix', 'value', 0, 'Units','normalized', 'Position', [0.01 0.01 0.45 0.15],'Callback',@showSpikeMatrix,'HorizontalAlignment','left');
-        %UI.panel.spikes.setSpikesGroupColors = uicontrol('Parent',UI.panel.spikes.main,'Style', 'popup', 'String', {'UID','Single color','Electrode groups'}, 'Units','normalized', 'Position', [0.35 0.60 0.64 0.16],'HorizontalAlignment','left','Enable','off','Callback',@setSpikesGroupColors);
-        UI.panel.spikes.reverseSpikeSorting = uicontrol('Parent',UI.panel.spikes.main,'Style', 'checkbox','String','Reverse spike sorting', 'value', 0, 'Units','normalized', 'Position', [0.51 0.01 0.50 0.14],'Callback',@reverseSpikeSorting,'HorizontalAlignment','left','tooltip','Reverse sorting of spike rasters below ephys traces');
-        
-        % Cell metrics
-        UI.panel.cell_metrics.main = uipanel('Parent',UI.panel.spikedata.main,'title','Cell metrics (*.cell_metrics.cellinfo.mat)');
-        uicontrol('Parent',UI.panel.cell_metrics.main,'Style', 'text', 'String', '  Color groups', 'Units','normalized','Position', [0 0.74 0.5 0.12],'HorizontalAlignment','left');
-        uicontrol('Parent',UI.panel.cell_metrics.main,'Style', 'text', 'String', '  Sorting','Units','normalized','Position', [0 0.47 1 0.12],'HorizontalAlignment','left');
-        uicontrol('Parent',UI.panel.cell_metrics.main,'Style', 'text', 'String', '  Filter', 'Units','normalized','Position', [0 0.17 1 0.12], 'HorizontalAlignment','left');
-        UI.panel.cell_metrics.useMetrics = uicontrol('Parent',UI.panel.cell_metrics.main,'Style', 'checkbox','String','Use metrics', 'value', 0, 'Units','normalized','Position', [0 0.85 0.5 0.15], 'Callback',@toggleMetrics,'HorizontalAlignment','left');
-        UI.panel.cell_metrics.defineGroupData = uicontrol('Parent',UI.panel.cell_metrics.main,'Style','pushbutton','Units','normalized','Position',[0.5 0.82 0.49 0.18],'String','Group data','Callback',@defineGroupData,'KeyPressFcn', @keyPress,'tooltip','Filter and highlight by groups','Enable','off'); 
-        UI.panel.cell_metrics.groupMetric = uicontrol('Parent',UI.panel.cell_metrics.main,'Style', 'popup', 'String', {''}, 'Units','normalized','Position', [0.01 0.6 0.98 0.15],'HorizontalAlignment','left','Enable','off','Callback',@setGroupMetric);
-        UI.panel.cell_metrics.sortingMetric = uicontrol('Parent',UI.panel.cell_metrics.main,'Style', 'popup', 'String', {''}, 'Units','normalized','Position', [0.01 0.32 0.98 0.15],'HorizontalAlignment','left','Enable','off','Callback',@setSortingMetric);
-        UI.panel.cell_metrics.textFilter = uicontrol('Style','edit', 'Units','normalized','Position',[0.01 0.01 0.98 0.17],'String','','HorizontalAlignment','left','Parent',UI.panel.cell_metrics.main,'Callback',@filterCellsByText,'Enable','off','tooltip',sprintf('Search across cell metrics\nString fields: "CA1" or "Interneuro"\nNumeric fields: ".firingRate > 10" or ".cv2 < 0.5" (==,>,<,~=) \nCombine with AND // OR operators (&,|) \nEaxmple: ".firingRate > 10 & CA1"\nFilter by parent brain regions as well, fx: ".brainRegion HIP"\nMake sure to include  spaces between fields and operators' ));
-
-        UI.panel.cellTypes.main = uipanel('Parent',UI.panel.spikedata.main,'title','Putative cell types');
+        UI.panel.cellTypes.main = newTableSection('cellTypes',UI.panel.spikedata.main,'Putative cell types',100);
         UI.listbox.cellTypes = uicontrol('Parent',UI.panel.cellTypes.main,'Style','listbox', 'Units','normalized','Position',[0 0 1 1],'String',{''},'Enable','off','max',20,'min',0,'Value',[],'Callback',@setCellTypeSelectSubset,'KeyPressFcn', @keyPress,'tooltip','Filter putative cell types. Select to filter');
         
         % Table with list of cells
-        UI.panel.cellTable.main = uipanel('Parent',UI.panel.spikedata.main,'title','List of cells');
+        UI.panel.cellTable.main = newTableSection('cells',UI.panel.spikedata.main,'List of cells',160);
         UI.table.cells = uitable(UI.panel.cellTable.main,'Data', {false,'','',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 25 118 55},'columnname',{'','#','Cell type','Rate (Hz)'},'RowName',[],'ColumnEditable',[true false false false],'ColumnFormat',{'logical','char','char','numeric'},'CellEditCallback',@editCellTable,'Enable','off');
-        UI.panel.metricsButtons = uipanel('Parent',UI.panel.spikedata.main);
-        uicontrol('Parent',UI.panel.metricsButtons,'Style','pushbutton','Units','normalized','Position',[0.01 0.01 0.32 0.98],'String','All','Callback',@metricsButtons,'KeyPressFcn', @keyPress,'tooltip','Show all cells');
-        uicontrol('Parent',UI.panel.metricsButtons,'Style','pushbutton','Units','normalized','Position',[0.34 0.01 0.32 0.98],'String','None','Callback',@metricsButtons,'KeyPressFcn', @keyPress,'tooltip','Hide all cells');
-        uicontrol('Parent',UI.panel.metricsButtons,'Style','pushbutton','Units','normalized','Position',[0.67 0.01 0.32 0.98],'String','Metrics','Callback',@metricsButtons,'KeyPressFcn', @keyPress,'tooltip','Show table with metrics');
-        
-        % Population analysis
-        UI.panel.populationAnalysis.main = uipanel('Parent',UI.panel.spikedata.main,'title','Population dynamics');
-        UI.panel.spikes.populationRate = uicontrol('Parent',UI.panel.populationAnalysis.main,'Style', 'checkbox','String','Show population rate', 'value', 0, 'Units','normalized', 'Position', [0.01 0.68 0.9 0.3],'Callback',@tooglePopulationRate,'HorizontalAlignment','left');
-%         UI.panel.spikes.populationRateBelowTrace = uicontrol('Parent',UI.panel.populationAnalysis.main,'Style', 'checkbox','String','Below traces', 'value', 0, 'Units','normalized', 'Position', [0.505 0.68 0.485 0.3],'Callback',@tooglePopulationRate,'HorizontalAlignment','left');
-        uicontrol('Parent',UI.panel.populationAnalysis.main,'Style', 'text','String','Binsize (in sec)', 'Units','normalized', 'Position', [0.01 0.33 0.68 0.25],'Callback',@tooglePopulationRate,'HorizontalAlignment','left');
-        UI.panel.spikes.populationRateWindow = uicontrol('Parent',UI.panel.populationAnalysis.main,'Style', 'Edit', 'String', num2str(UI.settings.populationRateWindow), 'Units','normalized', 'Position', [0.7 0.32 0.29 0.3],'Callback',@tooglePopulationRate,'HorizontalAlignment','center','tooltip','Binsize (seconds)');
-        uicontrol('Parent',UI.panel.populationAnalysis.main,'Style', 'text','String','Gaussian smoothing (bins)', 'Units','normalized', 'Position', [0.01 0.01 0.68 0.25],'Callback',@tooglePopulationRate,'HorizontalAlignment','left');
-        UI.panel.spikes.populationRateSmoothing = uicontrol('Parent',UI.panel.populationAnalysis.main,'Style', 'Edit', 'String', num2str(UI.settings.populationRateSmoothing), 'Units','normalized', 'Position', [0.7 0.01 0.29 0.3],'Callback',@tooglePopulationRate,'HorizontalAlignment','center','tooltip','Binsize (seconds)');
-        
-        % Spike sorting pipelines
-        UI.panel.spikesorting.main = uipanel('Title','Other spike sorting formats','Position',[0 0.2 1 0.1],'Units','normalized','Parent',UI.panel.spikedata.main);
-        UI.panel.spikesorting.showKilosort = uicontrol('Parent',UI.panel.spikesorting.main,'Style','checkbox','Units','normalized','Position',[0.01 0.66 0.485 0.32], 'value', 0,'String','Kilosort','Callback',@showKilosort,'KeyPressFcn', @keyPress,'tooltip','Open a KiloSort rez.mat data and show detected spikes');
-        UI.panel.spikesorting.kilosortBelowTrace = uicontrol('Parent',UI.panel.spikesorting.main,'Style','checkbox','Units','normalized','Position',[0.505 0.66 0.485 0.32], 'value', 0,'String','Below traces','Callback',@showKilosort,'KeyPressFcn', @keyPress,'tooltip','Show KiloSort spikes below trace');
-        
-        UI.panel.spikesorting.showKlusta = uicontrol('Parent',UI.panel.spikesorting.main,'Style','checkbox','Units','normalized','Position',[0.01 0.33 0.485 0.32], 'value', 0,'String','Klustakwik','Callback',@showKlusta,'KeyPressFcn', @keyPress,'tooltip','Open Klustakwik clustered data files and show detected spikes');
-        UI.panel.spikesorting.klustaBelowTrace = uicontrol('Parent',UI.panel.spikesorting.main,'Style','checkbox','Units','normalized','Position',[0.505 0.33 0.485 0.32], 'value', 0,'String','Below traces','Callback',@showKlusta,'KeyPressFcn', @keyPress,'tooltip','Show Klustakwik spikes below trace');
-        
-        UI.panel.spikesorting.showSpykingcircus = uicontrol('Parent',UI.panel.spikesorting.main,'Style','checkbox','Units','normalized','Position',[0.01 0 0.485 0.32], 'value', 0,'String','Spyking Circus','Callback',@showSpykingcircus,'KeyPressFcn', @keyPress,'tooltip','Open SpyKING CIRCUS clustered data and show detected spikes');
-        UI.panel.spikesorting.spykingcircusBelowTrace = uicontrol('Parent',UI.panel.spikesorting.main,'Style','checkbox','Units','normalized','Position',[0.505 0 0.485 0.32], 'value', 0,'String','Below traces','Callback',@showSpykingcircus,'KeyPressFcn', @keyPress,'tooltip','Show SpyKING CIRCUS spikes below trace');
+        [UI.cellSelectionSection,UI.cellSelectionControls]=ce.ui.neuroscope.buildCellSelectionSection(UI.panel.spikedata.main,UI.settings,spikeCallbacks);
+        UI.panel.metricsButtons=UI.cellSelectionControls.main;
+        [UI.populationSection,populationControls]=ce.ui.neuroscope.buildPopulationSection(UI.panel.spikedata.main,UI.settings,spikeCallbacks);
+        UI.panel.populationAnalysis.main=populationControls.main;
+        for field={'populationRate','populationRateWindow','populationRateSmoothing'}
+            UI.panel.spikes.(field{1})=populationControls.(field{1});
+        end
+        [UI.sortingSection,UI.panel.spikesorting]=ce.ui.neuroscope.buildSortingSection(UI.panel.spikedata.main,UI.settings,spikeCallbacks);
 
         % Defining flexible panel heights
-        set(UI.panel.spikedata.main, 'Heights', [160 170 100 -200 35 100 95],'MinimumHeights',[160 170 60 160 35 60 95]);
+        spikeHeights=[UI.spikesSection.PreferredHeight UI.metricsSection.PreferredHeight 100 -200 ...
+            UI.cellSelectionSection.PreferredHeight UI.populationSection.PreferredHeight UI.sortingSection.PreferredHeight];
+        spikeMinimums=spikeHeights; spikeMinimums(3:4)=[60 160];
+        set(UI.panel.spikedata.main,'Heights',spikeHeights,'MinimumHeights',spikeMinimums);
+        UI.spikeSections={UI.spikesSection,UI.metricsSection,UI.cellSelectionSection,UI.populationSection,UI.sortingSection};
+        UI.spikeSectionBindings=cell(size(UI.spikeSections));
+        for sectionIndex=1:numel(UI.spikeSections)
+            UI.spikeSectionBindings{sectionIndex}=ce.ui.layout.bindSection(UI.spikeSections{sectionIndex},UI.panel.spikedata.main,UI.panel.spikedata.main1);
+        end
         UI.panel.spikedata.main1.MinimumWidths = 218;
         ce.ui.layout.fitScrollingStack(UI.panel.spikedata.main,UI.panel.spikedata.main1);
         
@@ -585,7 +751,7 @@ end
         % 3. PANEL: Other datatypes
         
         % Events
-        UI.panel.events.table = uipanel('Parent',UI.panel.other.main,'title','Events (*.events.mat)');
+        UI.panel.events.table = newTableSection('events',UI.panel.other.main,'Events (*.events.mat)',180);
         UI.table.events_data = uitable(UI.panel.events.table,'Data', {'','',false,false,false},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 85 42 50 45},'columnname',{'','Name','Show','Active','Below'},'RowName',[],'ColumnEditable',[false false true true true],'CellEditCallback',@setEventData,'CellSelectionCallback',@table_events_click);
 
         eventCallbacks=struct('showEventsIntervals',@showEventsIntervals,'processing_steps',@processing_steps, ...
@@ -597,39 +763,38 @@ end
             UI.panel.events.(field{1})=eventControls.(field{1});
         end
 
-        % States
-        UI.panel.states.main = uipanel('Parent',UI.panel.other.main,'title','States (*.states.mat)');
-        UI.panel.states.files = uicontrol('Parent',UI.panel.states.main,'Style', 'popup', 'String', {''}, 'Units','normalized', 'Position', [0.01 0.67 0.98 0.31],'HorizontalAlignment','left','Callback',@setStatesData);
-        UI.panel.states.showStates = uicontrol('Parent',UI.panel.states.main,'Style','checkbox','Units','normalized','Position',[0.01 0.35 1 0.33], 'value', 0,'String','Show states','Callback',@showStates,'KeyPressFcn', @keyPress,'tooltip','Show states data');
-        UI.panel.states.previousStates = uicontrol('Parent',UI.panel.states.main,'Style','pushbutton','Units','normalized','Position',[0.505 0.35 0.24 0.32],'String',char(8592),'Callback',@previousStates,'KeyPressFcn', @keyPress,'tooltip','Previous state');
-        UI.panel.states.nextStates = uicontrol('Parent',UI.panel.states.main,'Style','pushbutton','Units','normalized','Position',[0.755 0.35 0.235 0.32],'String',char(8594),'Callback',@nextStates,'KeyPressFcn', @keyPress,'tooltip','Next state');
-        UI.panel.states.statesNumber = uicontrol('Parent',UI.panel.states.main,'Style', 'Edit', 'String', '', 'Units','normalized', 'Position', [0.01 0.01 0.485 0.32],'HorizontalAlignment','center','tooltip','State number','Callback',@gotoState);
-        UI.panel.states.statesCount = uicontrol('Parent',UI.panel.states.main,'Style', 'Edit', 'String', 'nStates', 'Units','normalized', 'Position', [0.505 0.01 0.485 0.32],'HorizontalAlignment','center','Enable','off');
-        
-        % Behavior
-        UI.panel.behavior.main = uipanel('Parent',UI.panel.other.main,'title','Behavior (*.behavior.mat)');
-        UI.panel.behavior.files = uicontrol('Parent',UI.panel.behavior.main,'Style', 'popup', 'String', {''}, 'Units','normalized', 'Position', [0.01 0.79 0.98 0.19],'HorizontalAlignment','left','Callback',@setBehaviorData);
-        UI.panel.behavior.showBehavior = uicontrol('Parent',UI.panel.behavior.main,'Style','checkbox','Units','normalized','Position',[0 0.60 1 0.19], 'value', 0,'String','Show behavior','Callback',@showBehavior,'KeyPressFcn', @keyPress,'tooltip','Show behavior');
-        UI.panel.behavior.previousBehavior = uicontrol('Parent',UI.panel.behavior.main,'Style','pushbutton','Units','normalized','Position',[0.505 0.60 0.24 0.19],'String',['| ' char(8592)],'Callback',@previousBehavior,'KeyPressFcn', @keyPress,'tooltip','Start of behavior');
-        UI.panel.behavior.nextBehavior = uicontrol('Parent',UI.panel.behavior.main,'Style','pushbutton','Units','normalized','Position',[0.755 0.60 0.235 0.19],'String',[char(8594) ' |'],'Callback',@nextBehavior,'KeyPressFcn', @keyPress,'tooltip','End of behavior','BusyAction','cancel');
-        UI.panel.behavior.showBehaviorBelowTrace = uicontrol('Parent',UI.panel.behavior.main,'Style','checkbox','Units','normalized','Position',[0.505 0.41 0.485 0.19], 'value', 0,'String','Below traces','Callback',@showBehaviorBelowTrace,'KeyPressFcn', @keyPress,'tooltip','Show behavior data below traces');
-        UI.panel.behavior.plotBehaviorLinearized = uicontrol('Parent',UI.panel.behavior.main,'Style','checkbox','Units','normalized','Position',[0.01 0.41 0.485 0.19], 'value', 0,'String','Linearize','Callback',@plotBehaviorLinearized,'KeyPressFcn', @keyPress,'tooltip','Show linearized behavior');
-        UI.panel.behavior.showTrials = uicontrol('Parent',UI.panel.behavior.main,'Style', 'popup', 'String', {'Show trials'}, 'Units','normalized', 'Position', [0.01 0.22 0.485 0.19],'HorizontalAlignment','left','Callback',@showTrials);
-        UI.panel.behavior.previousTrial = uicontrol('Parent',UI.panel.behavior.main,'Style','pushbutton','Units','normalized','Position',[0.505 0.22 0.24 0.19],'String',char(8592),'Callback',@previousTrial,'KeyPressFcn', @keyPress,'tooltip','Previous trial');
-        UI.panel.behavior.nextTrial = uicontrol('Parent',UI.panel.behavior.main,'Style','pushbutton','Units','normalized','Position',[0.755 0.22 0.235 0.19],'String',char(8594),'Callback',@nextTrial,'KeyPressFcn', @keyPress,'tooltip','Next trial');
-        UI.panel.behavior.trialNumber = uicontrol('Parent',UI.panel.behavior.main,'Style', 'Edit', 'String', '', 'Units','normalized', 'Position', [0.01 0.01 0.485 0.20],'HorizontalAlignment','center','tooltip','Trial number','Callback',@gotoTrial);
-        UI.panel.behavior.trialCount = uicontrol('Parent',UI.panel.behavior.main,'Style', 'Edit', 'String', 'nTrials', 'Units','normalized', 'Position', [0.505 0.01 0.485 0.20],'HorizontalAlignment','center','Enable','off');
-        
+        dataCallbacks=struct('setStatesData',@setStatesData, ...
+            'showStates',@showStates, ...
+            'previousStates',@previousStates, ...
+            'nextStates',@nextStates, ...
+            'gotoState',@gotoState, ...
+            'setBehaviorData',@setBehaviorData, ...
+            'showBehavior',@showBehavior, ...
+            'previousBehavior',@previousBehavior, ...
+            'nextBehavior',@nextBehavior, ...
+            'showBehaviorBelowTrace',@showBehaviorBelowTrace, ...
+            'plotBehaviorLinearized',@plotBehaviorLinearized, ...
+            'showTrials',@showTrials, ...
+            'previousTrial',@previousTrial, ...
+            'nextTrial',@nextTrial, ...
+            'gotoTrial',@gotoTrial, ...
+            'keyPress',@keyPress);
+        [UI.statesSection,UI.panel.states]=ce.ui.neuroscope.buildStatesSection(UI.panel.other.main,UI.settings,dataCallbacks);
+        [UI.behaviorSection,UI.panel.behavior]=ce.ui.neuroscope.buildBehaviorSection(UI.panel.other.main,UI.settings,dataCallbacks);
+
         % Time series
-        UI.panel.timeseries.table = uipanel('Parent',UI.panel.other.main,'title','Time series (*.timeseries.mat)');
+        UI.panel.timeseries.table = newTableSection('timeSeries',UI.panel.other.main,'Time series (*.timeseries.mat)',120);
         UI.table.timeseries_data = uitable(UI.panel.timeseries.table,'ColumnFormat',{'char','char','logical',{'Full trace','Window','Custom'},'char','char'},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 85 42 80 80 100},'columnname',{'','Name','Show','Range','Custom limits','Channels'},'RowName',[],'ColumnEditable',[false false true true true true],'CellEditCallback',@setTimeseriesData,'CellSelectionCallback',@table_timeseries_click);
-        UI.panel.timeseries.main = uipanel('Parent',UI.panel.other.main);
-        uicontrol('Parent',UI.panel.timeseries.main,'Style','pushbutton','Units','normalized','Position',[0.01 0.01 0.98 0.98],'String','Plot full timeseries','Callback',@plotTimeSeries,'KeyPressFcn', @keyPress,'tooltip','Show full trace in separate figure');
-        
+        [UI.timeseriesActionsSection,UI.timeseriesActions]=ce.ui.neuroscope.buildTimeseriesActions(UI.panel.other.main,UI.settings,struct('plotTimeSeries',@plotTimeSeries,'keyPress',@keyPress));
+        UI.panel.timeseries.main=UI.timeseriesActions.main;
+
         % Defining flexible panel heights
-        set(UI.panel.other.main, 'Heights', [-120 UI.eventsSection.PreferredHeight 95 140 -120 40],'MinimumHeights',[120 UI.eventsSection.PreferredHeight 100 150 120 40]);
+        set(UI.panel.other.main, 'Heights', [-120 UI.eventsSection.PreferredHeight UI.statesSection.PreferredHeight UI.behaviorSection.PreferredHeight -120 UI.timeseriesActionsSection.PreferredHeight],'MinimumHeights',[180 UI.eventsSection.PreferredHeight UI.statesSection.PreferredHeight UI.behaviorSection.PreferredHeight 120 UI.timeseriesActionsSection.PreferredHeight]);
         UI.panel.other.main1.MinimumWidths = 218;
         UI.eventsSectionBinding = ce.ui.layout.bindSection(UI.eventsSection,UI.panel.other.main,UI.panel.other.main1);
+        UI.statesSectionBinding=ce.ui.layout.bindSection(UI.statesSection,UI.panel.other.main,UI.panel.other.main1);
+        UI.behaviorSectionBinding=ce.ui.layout.bindSection(UI.behaviorSection,UI.panel.other.main,UI.panel.other.main1);
+        UI.timeseriesActionsBinding=ce.ui.layout.bindSection(UI.timeseriesActionsSection,UI.panel.other.main,UI.panel.other.main1);
         
         % % % % % % % % % % % % % % % % % % % % % %
         % 4. PANEL: Analysis
@@ -637,60 +802,34 @@ end
         % Spectrogram
         [UI.spectrogramSection,UI.panel.spectrogram]=ce.ui.neuroscope.buildSpectrogramSection(UI.panel.analysis.main,UI.settings,@toggleSpectrogram);
 
-        % Current Source Density
-        UI.panel.csd.main = uipanel('Parent',UI.panel.analysis.main,'title','Current Source Density');
-        UI.panel.csd.showCSD = uicontrol('Parent',UI.panel.csd.main,'Style', 'checkbox','String','Show Current Source Density', 'value', 0, 'Units','normalized', 'Position', [0.01 0.01 0.98 0.98],'Callback',@show_CSD,'HorizontalAlignment','left');
-        
-        % plotRMSnoiseInset
-        UI.panel.RMSnoiseInset.main = uipanel('Parent',UI.panel.analysis.main,'title','RMS noise inset');
-        UI.panel.RMSnoiseInset.showRMSnoiseInset = uicontrol('Parent',UI.panel.RMSnoiseInset.main,'Style', 'checkbox','String','Show plot inset', 'value', 0, 'Units','normalized', 'Position', [0.01 0.67 0.48 0.30],'Callback',@toggleRMSnoiseInset,'HorizontalAlignment','left');
-        UI.panel.RMSnoiseInset.filter = uicontrol('Parent',UI.panel.RMSnoiseInset.main,'Style', 'popup','String',{'No filter','Ephys filter','Custom filter'}, 'value', UI.settings.plotRMSnoise_apply_filter, 'Units','normalized', 'Position', [0.50 0.67 0.49 0.30],'Callback',@toggleRMSnoiseInset,'HorizontalAlignment','left');
-        uicontrol('Parent',UI.panel.RMSnoiseInset.main,'Style', 'text', 'String', 'Lower filter (Hz)', 'Units','normalized', 'Position', [0.0 0.35 0.5 0.26],'HorizontalAlignment','center');
-        uicontrol('Parent',UI.panel.RMSnoiseInset.main,'Style', 'text', 'String', 'Higher filter (Hz)', 'Units','normalized', 'Position', [0.5 0.35 0.5 0.26],'HorizontalAlignment','center');
-        UI.panel.RMSnoiseInset.lowerBand  = uicontrol('Parent',UI.panel.RMSnoiseInset.main,'Style', 'Edit', 'String', num2str(UI.settings.plotRMSnoise_lowerBand), 'Units','normalized', 'Position', [0.01 0.01 0.48 0.36],'Callback',@toggleRMSnoiseInset,'HorizontalAlignment','center','tooltip','Lower frequency boundary (Hz)');
-        UI.panel.RMSnoiseInset.higherBand = uicontrol('Parent',UI.panel.RMSnoiseInset.main,'Style', 'Edit', 'String', num2str(UI.settings.plotRMSnoise_higherBand), 'Units','normalized', 'Position', [0.5 0.01 0.49 0.36],'Callback',@toggleRMSnoiseInset,'HorizontalAlignment','center','tooltip','Higher frequency band (Hz)');
-        
-        % Instantaneous metrics plot
-        UI.panel.instantaneousMetrics.main = uipanel('Parent',UI.panel.analysis.main,'title','Instantaneous metrics');
-        UI.panel.instantaneousMetrics.showPower = uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'checkbox','String','Power', 'value', 0, 'Units','normalized', 'Position',   [0.01 0.67 0.32 0.30],'Callback',@toggleInstantaneousMetrics,'HorizontalAlignment','left');
-        UI.panel.instantaneousMetrics.showPhase = uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'checkbox','String','Phase', 'value', 0, 'Units','normalized', 'Position',   [0.34 0.67 0.32 0.30],'Callback',@toggleInstantaneousMetrics,'HorizontalAlignment','left');
-        UI.panel.instantaneousMetrics.showSignal = uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'checkbox','String','Signal', 'value', 0, 'Units','normalized', 'Position', [0.67 0.67 0.32 0.30],'Callback',@toggleInstantaneousMetrics,'HorizontalAlignment','left');
-        uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'text', 'String', 'Channel', 'Units','normalized', 'Position', [0.01 0.35 0.32 0.26],'HorizontalAlignment','center');
-        uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'text', 'String', 'Low freq (Hz)', 'Units','normalized', 'Position', [0.34 0.35 0.32 0.26],'HorizontalAlignment','center');
-        uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'text', 'String', 'High freq (Hz)', 'Units','normalized', 'Position', [0.67 0.35 0.32 0.26],'HorizontalAlignment','center');
-        UI.panel.instantaneousMetrics.channel    = uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'Edit', 'String', num2str(UI.settings.instantaneousMetrics.channel), 'Units','normalized', 'Position', [0.01 0.01 0.32 0.36],'Callback',@toggleInstantaneousMetrics,'HorizontalAlignment','center','tooltip','Channel');
-        UI.panel.instantaneousMetrics.lowerBand  = uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'Edit', 'String', num2str(UI.settings.instantaneousMetrics.lowerBand), 'Units','normalized', 'Position', [0.34 0.01 0.32 0.36],'Callback',@toggleInstantaneousMetrics,'HorizontalAlignment','center','tooltip','Lower frequency boundary (Hz)');
-        UI.panel.instantaneousMetrics.higherBand = uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'Edit', 'String', num2str(UI.settings.instantaneousMetrics.higherBand), 'Units','normalized', 'Position', [0.67 0.01 0.32 0.36],'Callback',@toggleInstantaneousMetrics,'HorizontalAlignment','center','tooltip','Higher frequency band (Hz)');
-        
-        % Play audio-trace when streaming ephys
-        UI.panel.audio.main = uipanel('Parent',UI.panel.analysis.main,'title','Audio playback during streaming');
-        UI.panel.audio.playAudio = uicontrol('Parent',UI.panel.audio.main,'Style', 'checkbox','String','Play audio', 'value', 0, 'Units','normalized', 'Position',   [0.01 0.64 0.48 0.34],'Callback',@togglePlayAudio,'HorizontalAlignment','left');
-        UI.panel.audio.gain = uicontrol('Parent',UI.panel.audio.main,'Style', 'popup','String',{'Gain: 1','Gain: 2','Gain: 5','Gain: 10','Gain: 20'}, 'value', UI.settings.audioGain, 'Units','normalized', 'Position', [0.5 0.64 0.49 0.34],'Callback',@togglePlayAudio,'HorizontalAlignment','left');
-        
-        uicontrol('Parent',UI.panel.audio.main,'Style', 'text', 'String', 'Left channel', 'Units','normalized', 'Position', [0.0 0.38 0.5 0.24],'HorizontalAlignment','center');
-        uicontrol('Parent',UI.panel.audio.main,'Style', 'text', 'String', 'Right channel', 'Units','normalized', 'Position', [0.5 0.38 0.5 0.24],'HorizontalAlignment','center');
-        UI.panel.audio.leftChannel  = uicontrol('Parent',UI.panel.audio.main,'Style', 'Edit', 'String', num2str(UI.settings.audioChannels(1)), 'Units','normalized', 'Position', [0.01 0 0.485 0.36],'HorizontalAlignment','center','tooltip','Left channel','Callback',@togglePlayAudio);
-        UI.panel.audio.rightChannel = uicontrol('Parent',UI.panel.audio.main,'Style', 'Edit', 'String', num2str(UI.settings.audioChannels(2)), 'Units','normalized', 'Position', [0.505 0 0.485 0.36],'HorizontalAlignment','center','tooltip','Right channel','Callback',@togglePlayAudio);
-                
-        % Defining flexible panel heights
-        set(UI.panel.analysis.main, 'Heights', [UI.spectrogramSection.PreferredHeight 60 100 100 100],'MinimumHeights',[UI.spectrogramSection.PreferredHeight 60 100 100 100]);
-        UI.panel.analysis.main1.MinimumWidths = 218;
-        UI.spectrogramSectionBinding = ce.ui.layout.bindSection(UI.spectrogramSection,UI.panel.analysis.main,UI.panel.analysis.main1);
-        
+        [UI.csdSection,UI.panel.csd]=ce.ui.neuroscope.buildCSDSection(UI.panel.analysis.main,UI.settings,@show_CSD);
+        [UI.rmsSection,UI.panel.RMSnoiseInset]=ce.ui.neuroscope.buildRMSSection(UI.panel.analysis.main,UI.settings,@toggleRMSnoiseInset);
+        [UI.instantaneousSection,UI.panel.instantaneousMetrics]=ce.ui.neuroscope.buildInstantaneousSection(UI.panel.analysis.main,UI.settings,@toggleInstantaneousMetrics);
+        [UI.audioSection,UI.panel.audio]=ce.ui.neuroscope.buildAudioSection(UI.panel.analysis.main,UI.settings,@togglePlayAudio);
+
+        % Every Analysis section measures its own contents.
+        UI.analysisSections={UI.spectrogramSection,UI.csdSection,UI.rmsSection,UI.instantaneousSection,UI.audioSection};
+        analysisHeights=cellfun(@(section) section.PreferredHeight,UI.analysisSections);
+        set(UI.panel.analysis.main,'Heights',analysisHeights,'MinimumHeights',analysisHeights);
+        UI.panel.analysis.main1.MinimumWidths=218;
+        UI.analysisSectionBindings=cell(size(UI.analysisSections));
+        for sectionIndex=1:numel(UI.analysisSections)
+            UI.analysisSectionBindings{sectionIndex}=ce.ui.layout.bindSection(UI.analysisSections{sectionIndex},UI.panel.analysis.main,UI.panel.analysis.main1);
+        end
+        UI.spectrogramSectionBinding=UI.analysisSectionBindings{1};
+
         % % % % % % % % % % % % % % % % % % % % % %
         % Lower info panel elements
-        UI.elements.lower.timeText = uicontrol('Parent',UI.panel.info,'Style', 'text', 'String', 'Time (s)', 'Units','normalized', 'Position', [0.1 0 0.1 0.8],'HorizontalAlignment','center');
-        UI.elements.lower.time = uicontrol('Parent',UI.panel.info,'Style', 'Edit', 'String', '', 'Units','normalized', 'Position', [0.15 0 0.05 1],'HorizontalAlignment','right','tooltip','Current timestamp (seconds)','Callback',@setTime);
-        uicontrol('Parent',UI.panel.info,'Style', 'text', 'String', '   Window duration (s)', 'Units','normalized', 'Position', [0.25 0 0.05 0.8],'HorizontalAlignment','center');
-        UI.elements.lower.windowsSize = uicontrol('Parent',UI.panel.info,'Style', 'Edit', 'String', UI.settings.windowDuration, 'Units','normalized', 'Position', [0.3 0 0.05 1],'HorizontalAlignment','right','tooltip','Window size (seconds)','Callback',@setWindowsSize);
-        UI.elements.lower.scalingText = uicontrol('Parent',UI.panel.info,'Style', 'text', 'String', ' Scaling ', 'Units','normalized', 'Position', [0.0 0 0.05 0.8],'HorizontalAlignment','right');
-        UI.elements.lower.scaling = uicontrol('Parent',UI.panel.info,'Style', 'Edit', 'String', num2str(UI.settings.scalingFactor), 'Units','normalized', 'Position', [0.05 0 0.05 1],'HorizontalAlignment','right','tooltip','Ephys scaling','Callback',@setScaling);
-        UI.elements.lower.performance = uicontrol('Parent',UI.panel.info,'Style', 'text', 'String', 'Performance', 'Units','normalized', 'Position', [0.25 0 0.05 0.8],'HorizontalAlignment','center','KeyPressFcn', @keyPress);
-        UI.elements.lower.slider = uicontrol(UI.panel.info,'Style','slider','Units','normalized','Position',[0.5 0 0.5 1],'Value',0, 'SliderStep', [0.0001, 0.1], 'Min', 0, 'Max', 100,'Callback',@moveSlider,'Tag','slider');
-        addlistener(UI.elements.lower.slider, 'Value', 'PostSet',@movingSlider);
-        sliderMovedManually = true;
-        set(UI.panel.info, 'Widths', [130 80 120 60 120 60 280 -1],'MinimumWidths',[130 80 120 60 60 60 250 1]); % set grid panel size
-        
+        statusCallbacks=struct('setTime',@setTime,'setWindowsSize',@setWindowsSize, ...
+            'setScaling',@setScaling,'moveSlider',@moveSlider,'keyPress',@keyPress);
+        UI.statusStrip=ce.ui.neuroscope.StatusStrip(UI.panel.center,UI.settings,statusCallbacks);
+        UI.panel.info=UI.statusStrip.Panel;
+        UI.elements.lower=UI.statusStrip.Controls;
+        addlistener(UI.elements.lower.slider,'Value','PostSet',@movingSlider);
+        sliderMovedManually=true;
+        set(UI.panel.center,'Heights',[-1 UI.statusStrip.PreferredHeight]);
+        UI.statusStripBinding=ce.ui.layout.bindSection(UI.statusStrip,UI.panel.center);
+
         % % % % % % % % % % % % % % % % % % % % % %
         % Creating plot axes
         UI.plot_axis1 = axes('Parent',UI.panel.plots,'Units','Normalize','Position',[0 0 1 1],'ButtonDownFcn',@ClickPlot,'Color',UI.settings.background,'XColor',UI.settings.primaryColor,'TickLength',[0.005, 0.001],'XMinorTick','on','XLim',[0,UI.settings.windowDuration],'YLim',[0,1],'YTickLabel',[],'Clipping','off');
@@ -2610,6 +2749,16 @@ end
         end
     end
 
+    function toggleDatasetRow(table,names,selected)
+        % Keyboard toggles use the same state transitions as table edits.
+        if isempty(names), return; end
+        row=find(strcmp(names,selected),1);
+        if isempty(row), row=1; end
+        value=~logical(table.Data{row,3});
+        table.Data{row,3}=value;
+        table.CellEditCallback(table,struct('Indices',[row 3],'EditData',value));
+    end
+
     function keyPress(~, event)
         % Handles keyboard shortcuts
         UI.settings.stream = false;
@@ -2633,9 +2782,15 @@ end
                 case 's'
                     toggleSpikes
                 case 'e'
-                    showEvents
+                    if isfield(UI.data.detectecFiles,'events')
+                        toggleDatasetRow(UI.table.events_data,UI.data.detectecFiles.events,UI.settings.eventData);
+                    end
                 case 't'
-                    showTimeSeries
+                    if isfield(UI.data.detectecFiles,'timeseries')
+                        selected=UI.settings.timeseriesData;
+                        if isfield(UI.settings,'timeserieData'), selected=UI.settings.timeserieData; end
+                        toggleDatasetRow(UI.table.timeseries_data,UI.data.detectecFiles.timeseries,selected);
+                    end
                 case 'numpad0'
                     UI.t0 = 0;
                     uiresume(UI.fig);
@@ -5294,16 +5449,16 @@ end
         end
         tableHeights_Timeseries3 = nfiles*18+30;
         
-        set(UI.panel.general.main, 'MinimumHeights',[65 UI.traceSection.PreferredHeight tableHeights_ElectrodeGroups 35 tableHeights_ChannelTags 35 50 30 tableHeights_Timeseries3]);
         ce.ui.layout.fitScrollingStack(UI.panel.general.main,UI.panel.general.main1);
         
         % Defining flexible panel heights for events and timeseries files
-        if isfield(UI.data.detectecFiles,'timeSeries') && ~isempty(data.session.timeSeries)
+        if isfield(UI.data.detectecFiles,'events')
             nfiles = numel(UI.data.detectecFiles.events);
         else
             nfiles = 0;
         end
-        tableHeights_Events = nfiles*18+50;
+        % Keep the event browser usable when measured controls fill the sidebar.
+        tableHeights_Events = max(180,nfiles*18+50);
         
         if isfield(UI.data.detectecFiles,'timeseries')
             nfiles = numel(UI.data.detectecFiles.timeseries);
@@ -5312,8 +5467,15 @@ end
         end
         tableHeights_TimeSeries = nfiles*18+30;
         
-        set(UI.panel.other.main, 'MinimumHeights',[tableHeights_Events UI.eventsSection.PreferredHeight 100 150 tableHeights_TimeSeries 40]);
         ce.ui.layout.fitScrollingStack(UI.panel.other.main,UI.panel.other.main1);
+
+        % Data-derived defaults apply only until the user chooses a height.
+        UI.tableSections.channels.setAutomaticHeight(tableHeights_ElectrodeGroups);
+        UI.tableSections.channelTags.setAutomaticHeight(tableHeights_ChannelTags);
+        UI.tableSections.rawTimeSeries.setAutomaticHeight(max(80,tableHeights_Timeseries3));
+        UI.tableSections.events.setAutomaticHeight(tableHeights_Events);
+        UI.tableSections.timeSeries.setAutomaticHeight(max(80,tableHeights_TimeSeries));
+        UI.sidebarRegistry.flush();
         
         
         % Generating epoch interval-visualization
@@ -5325,6 +5487,9 @@ end
             end
         end
         
+        UI.recordingOverview.setWindow(UI.t0,UI.settings.windowDuration,UI.t_total);
+        reloadBookmarks
+
         % Generating Probe layout visualization (Channel coordinates)
         UI.settings.chanCoordsToPlot = 1:data.session.extracellular.nChannels;
         delete(UI.chanCoordsAxes.Children)
@@ -5412,10 +5577,7 @@ end
             plotData;
             
             % Updating epoch axes
-            if ishandle(epoch_plotElements.t0)
-                delete(epoch_plotElements.t0)
-            end
-            epoch_plotElements.t0 = line(UI.epochAxes,[UI.t0,UI.t0],[0,1],'color','k', 'HitTest','off','linewidth',1);
+            UI.recordingOverview.setWindow(UI.t0,UI.settings.windowDuration,UI.t_total);
             UI.settings.stream = false;            
         end
         sliderMovedManually = true;

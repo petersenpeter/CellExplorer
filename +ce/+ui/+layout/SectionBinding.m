@@ -30,10 +30,10 @@ classdef SectionBinding < handle
             for pass=1:8
                 obj.Pending=false;
                 if ~isvalid(obj) || obj.Deleting || ~isvalid(obj.Section) || ...
-                        ~isgraphics(obj.Stack) || ~isgraphics(obj.Scroller) || ~isgraphics(obj.Section.Panel), return; end
+                        ~isgraphics(obj.Stack) || (~isempty(obj.Scroller) && ~isgraphics(obj.Scroller)) || ~isgraphics(obj.Section.Panel), return; end
                 % The figure/scroller may be deleting internal graphics before
                 % the section's destruction listener is reached.
-                parent=obj.Scroller;
+                parent=obj.Stack;
                 while isgraphics(parent) && isprop(parent,'BeingDeleted')
                     if strcmp(parent.BeingDeleted,'on'), return; end
                     parent=parent.Parent;
@@ -49,8 +49,11 @@ classdef SectionBinding < handle
                     obj.Pending=true; return
                 end
                 heights(index)=obj.Section.PreferredHeight; minimums(index)=obj.Section.PreferredHeight;
+                % Resize the viewport contents before laying out its children.
+                % A synchronous child redraw can otherwise retain positions from
+                % the old stack height when the scroll extent shrinks.
+                if ~isempty(obj.Scroller), ce.ui.layout.fitScrollingStack(obj.Stack,obj.Scroller,heights,minimums); end
                 obj.Stack.Heights=heights; obj.Stack.MinimumHeights=minimums;
-                ce.ui.layout.fitScrollingStack(obj.Stack,obj.Scroller);
                 if ~obj.Pending, break; end
             end
         end
