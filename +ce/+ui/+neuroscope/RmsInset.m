@@ -60,7 +60,9 @@ classdef RmsInset < ce.ui.neuroscope.InsetView
     methods (Access=private)
         function pick(obj,src,event)
             channel=obj.pickChannel(src,event);
-            if ~isempty(channel), obj.selectChannel(channel); end
+            if isempty(channel), return; end
+            if isequal(channel,obj.SelectedChannel), channel=[]; end
+            obj.selectChannel(channel);
         end
         function renderSelection(obj)
             set(obj.Selection,'XData',NaN,'YData',NaN); obj.Status.String='';

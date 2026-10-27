@@ -34,6 +34,9 @@ view.Table.CellSelectionCallback([],struct('Indices',[1 3])); verifyEqual(t,sele
 verifyTrue(t,contains(view.Status.String,'hidden'));
 view.MissingPoints.ButtonDownFcn(view.MissingPoints,struct('IntersectionPoint',[40 1 0]));
 verifyEqual(t,selected,3); verifyEqual(t,view.Selection.XData,40);
+view.MissingPoints.ButtonDownFcn(view.MissingPoints,struct('IntersectionPoint',[40 1 0]));
+verifyEmpty(t,selected); verifyEmpty(t,view.SelectedChannel); verifyTrue(t,isnan(view.Selection.XData));
+view.selectChannel(3,false); view.selectChannel(3,false); verifyEqual(t,view.SelectedChannel,3);
 view.Metric.Value=3; view.Metric.Callback([],[]); verifyEqual(t,view.Points.CData(:),[0;0;100]);
 verifyEqual(t,view.Axes.CLim,[0 100]);
 view.Direction.Value=1; view.Sort.Callback([],[]); verifyEqual(t,view.RowChannels,[1;2;3]);

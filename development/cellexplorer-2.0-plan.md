@@ -2298,3 +2298,31 @@ limits and scale locking are unchanged. The
 the same read-only 128-channel tutorial window as the earlier contrast preview.
 The preview was visually inspected, **371 component tests passed**, and
 `git diff --check` passed.
+
+### Channel deselection and palette controls — 27 October 2026
+
+Repeated clicks on the selected site now clear the shared selection in the
+activity map, RMS inset and channel-quality map. The linked trace highlight,
+selection rings and value messages clear together; theta/spectrogram handoff
+buttons disable. Programmatic selection, ordinary redraws and table row selection
+remain idempotent, so navigating or recoloring cannot accidentally deselect a
+channel. Empty selection notifications now propagate correctly between the views.
+
+Added **Analysis → Channel quality → Palette** with Turbo (bright), Blue-yellow
+(bright), Parula, Hot (bright) and Grayscale (bright). A shared palette catalog
+supplies labels and colors. Its dedicated callback changes the map and colorbar
+without data IO, metric computation or main trace redraw. Measurements, physical
+selection and locked limits are preserved. A choice made before showing the map
+is applied when it is created, and the choice persists during the current viewer
+session. RMS group colors remain separate. Further inset migrations remain the
+next implementation slice.
+
+Validation: **372 component tests passed**, GUI scenarios **11, 22 and 25** passed
+across the focused/final runs, and **10 MATLAB files** passed parse checks. Checks
+cover deselection propagation and disabled handoff buttons, missing-value sites,
+idempotent programmatic selection, palette changes with locked limits, retained
+measurements/graphics, and palette choice before lazy inset creation. The
+[sidebar capture](benchmarks/channel-activity-2026-10-27/palette-controls.png) was
+visually inspected; `git diff --check` passed. Temporary fixtures preserved frozen
+tutorial metadata. MATLAB R2024b Update 9/Java 11/macOS was tested; physical pointer
+gestures and other platforms remain separate checks.

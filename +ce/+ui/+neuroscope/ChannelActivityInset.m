@@ -7,6 +7,7 @@ classdef ChannelActivityInset < ce.ui.neuroscope.InsetView
         Result = []
         SelectedChannel = []
         Computations = 0
+        Palette = 1
     end
     properties (Access=private)
         Selected
@@ -26,10 +27,7 @@ classdef ChannelActivityInset < ce.ui.neuroscope.InsetView
             obj.MissingPoints=scatter(obj.Axes,NaN,NaN,44,[.65 .65 .65],'filled','MarkerEdgeColor',[.85 .9 1], ...
                 'LineWidth',.6,'ButtonDownFcn',@(src,event) obj.pick(src,event));
             obj.Selection=plot(obj.Axes,NaN,NaN,'o','Color',[1 .4 0],'MarkerSize',12,'LineWidth',2,'HitTest','off');
-            % Use turbo's brighter middle range; omit its dark blue/red ends
-            % on the black trace canvas. Measurement limits stay linear.
-            map=interp1(linspace(0,1,256),turbo(256),linspace(.15,.85,256));
-            colormap(obj.Axes,map); obj.Colorbar=colorbar(obj.Axes);
+            obj.setPalette(1); obj.Colorbar=colorbar(obj.Axes);
             obj.Colorbar.FontSize=8; obj.Colorbar.Color='w'; obj.Colorbar.Box='off';
             obj.resize(); obj.hide();
         end
@@ -82,9 +80,18 @@ classdef ChannelActivityInset < ce.ui.neuroscope.InsetView
         end
         function selectChannel(obj,ch,notify)
             if nargin<3, notify=true; end
-            if isempty(ch), obj.SelectedChannel=[]; if ~isempty(obj.Result), obj.renderSelection(); end; return; end
+            if isempty(ch)
+                obj.SelectedChannel=[];
+                if ~isempty(obj.Result), obj.renderSelection(); end
+                if notify, obj.Selected([]); end
+                return
+            end
             if isempty(obj.Result) || ~isscalar(ch) || ch<1 || ch>numel(obj.Result.values) || ch~=fix(ch), return; end
             obj.SelectedChannel=ch; obj.renderSelection(); if notify, obj.Selected(ch); end
+        end
+        function setPalette(obj,index)
+            map=ce.ui.neuroscope.activityPalette(index);
+            colormap(obj.Axes,map); obj.Palette=index;
         end
         function clear(obj)
             obj.Result=[]; obj.Key=[]; obj.XY=[]; obj.SelectedChannel=[]; obj.LockedLimits=[]; obj.LastMetric=[]; obj.hide();
@@ -93,7 +100,9 @@ classdef ChannelActivityInset < ce.ui.neuroscope.InsetView
     methods (Access=private)
         function pick(obj,src,event)
             channel=obj.pickChannel(src,event);
-            if ~isempty(channel), obj.selectChannel(channel); end
+            if isempty(channel), return; end
+            if isequal(channel,obj.SelectedChannel), channel=[]; end
+            obj.selectChannel(channel);
         end
         function renderSelection(obj)
             set(obj.Selection,'XData',NaN,'YData',NaN);

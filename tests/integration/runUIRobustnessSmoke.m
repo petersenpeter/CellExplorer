@@ -318,13 +318,15 @@ summary.sourceUnchanged=true; disp(summary);
                     controls=s.UI.qualityControls;
                     if phase==0
                         assert(isempty(s.UI.activityInset));
+                        controls.palette.Value=2; controls.palette.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(isempty(current.UI.activityInset));
                         % Updating the shared threshold works with detection off.
                         s.UI.panel.general.detectSpikes.Value=0;
                         s.UI.panel.general.detectThreshold.String='-50';
                         s.UI.panel.general.detectThreshold.Callback([],[]);
                         controls.showInset.Value=1; controls.showInset.Callback([],[]);
                         current=state(findCallback(fig,'loadFromFile')); inset=current.UI.activityInset;
-                        assert(inset.Computations==1 && inset.Result.values(7)>500);
+                        assert(inset.Computations==1 && inset.Result.values(7)>500 && inset.Palette==2);
                         assert(inset.Result.threshold==50 && strcmp(inset.Result.polarity,'negative'));
                         s.UI.panel.general.detectThreshold.String='-200'; s.UI.panel.general.detectThreshold.Callback([],[]);
                         assert(inset.Result.threshold==200 && inset.Result.values(7)==0);
@@ -341,10 +343,35 @@ summary.sourceUnchanged=true; disp(summary);
                         inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
                         current=state(findCallback(fig,'loadFromFile'));
                         assert(current.UI.channelSelection==7 && numel(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight'))==1);
+                        % A repeated map click clears all linked state, not data.
+                        inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isempty(current.UI.channelSelection) && isempty(inset.SelectedChannel));
+                        assert(isempty(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight')));
+                        assert(strcmp(controls.theta.Enable,'off') && strcmp(controls.spectrogram.Enable,'off'));
+                        inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
+                        controls.open.Callback([],[]); current=state(findCallback(fig,'loadFromFile')); view=current.UI.qualityView;
+                        assert(view.SelectedChannel==7);
+                        view.Points.ButtonDownFcn(view.Points,struct('IntersectionPoint',[200 50 0]));
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isempty(current.UI.channelSelection) && isempty(inset.SelectedChannel) && isempty(view.SelectedChannel));
+                        view.Figure.CloseRequestFcn([],[]);
+                        inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
                         controls.lockScale.Value=1; controls.lockScale.Callback([],[]);
                         assert(inset.Computations==getappdata(fig,'initialInsetComputations'));
                         setappdata(fig,'insetPoints',inset.Points); setappdata(fig,'insetLimits',inset.Axes.CLim);
+                        before=inset.Result; limits=inset.Axes.CLim;
+                        for palette=2:5
+                            controls.palette.Value=palette; controls.palette.Callback([],[]);
+                            assert(inset.Palette==palette && inset.Computations==getappdata(fig,'initialInsetComputations'));
+                            assert(isequal(inset.Result,before) && isequal(inset.Axes.CLim,limits) && inset.SelectedChannel==7);
+                        end
+                        controls.palette.Value=1; controls.palette.Callback([],[]);
                         fig.WindowState='normal'; fig.Position=[100 100 1200 850]; drawnow; capture(fig,'activity-spikes');
+                        s.UI.uitabgroup.Selection=4; settleSections(s);
+                        scroll=s.UI.panel.analysis.main1; bounds=getpixelposition(scroll);
+                        scroll.VerticalOffsets=max(0,scroll.MinimumHeights-bounds(4)); drawnow;
+                        capture(fig,'activity-controls'); s.UI.uitabgroup.Selection=1;
                         s.UI.recordingOverview.jumpTime(3); phase=1; return
                     elseif phase==1
                         inset=s.UI.activityInset;
@@ -390,6 +417,13 @@ summary.sourceUnchanged=true; disp(summary);
                         end
                         points=findall(s.UI.rmsInset.Axes,'Tag','ceRMSChannelPoints'); assert(~isempty(points));
                         target=points(1).UserData(1);
+                        if phase==6
+                            points(1).ButtonDownFcn(points(1),struct('IntersectionPoint',[points(1).XData(1) points(1).YData(1) 0]));
+                            current=state(findCallback(fig,'loadFromFile'));
+                            assert(isempty(current.UI.channelSelection) && isempty(s.UI.rmsInset.SelectedChannel));
+                            assert(isempty(s.UI.activityInset.SelectedChannel) && isempty(s.UI.rmsInset.Status.String));
+                            assert(isempty(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight')));
+                        end
                         points(1).ButtonDownFcn(points(1),struct('IntersectionPoint',[points(1).XData(1) points(1).YData(1) 0]));
                         current=state(findCallback(fig,'loadFromFile')); assert(current.UI.channelSelection==target);
                         ring=findall(s.UI.rmsInset.Axes,'Tag','ceRMSChannelSelection'); assert(numel(ring)==1);

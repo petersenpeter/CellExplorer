@@ -2161,11 +2161,23 @@ The RMS inset retains its group colors and 60%-opaque background.
 
 Click a probe site to highlight the corresponding trace. The inset, channel
 quality window and original RMS inset share physical 1-based channel selection.
+Click the selected dot again in the activity map, RMS inset or channel-quality
+map to clear the shared selection, trace highlight and selected-channel messages.
+The theta/spectrogram handoff buttons then disable. Ordinary redraws and table
+row selection still select/retain the channel; they do not toggle it off.
 Hidden channels remain hidden, with their status shown in the map. **Use for
 theta** configures the existing instantaneous view for that channel and 4–12 Hz;
 **Use for spectrogram** selects it in the spectrogram controls. **Lock color
 scale** holds the current finite range across windows, resetting when the metric
 changes or the lock is released. The two inset types are mutually exclusive.
+
+**Analysis → Channel quality → Palette** offers Turbo (bright), Blue-yellow
+(bright), Parula, Hot (bright) and Grayscale (bright). Turbo remains the default.
+Palette changes update only the map/colorbar: no data reload, activity computation
+or trace redraw is triggered, and selection plus locked color limits are retained.
+The choice stays in effect across navigation, metric changes and map hide/show
+during the current viewer session. RMS group colors are independent of this control.
+See the [palette control in the viewer](benchmarks/channel-activity-2026-10-27/palette-controls.png).
 
 The inset now inherits **General → Detect spikes (µV)** and the existing
 **Detect both polarities** setting, including edits made while trace detection is

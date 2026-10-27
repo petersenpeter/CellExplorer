@@ -943,7 +943,7 @@ end
         [UI.instantaneousSection,UI.panel.instantaneousMetrics]=ce.ui.neuroscope.buildInstantaneousSection(UI.panel.analysis.main,UI.settings,@toggleInstantaneousMetrics);
         [UI.audioSection,UI.panel.audio]=ce.ui.neuroscope.buildAudioSection(UI.panel.analysis.main,UI.settings,@togglePlayAudio);
 
-        [UI.qualitySection,UI.qualityControls]=ce.ui.neuroscope.buildQualitySection(UI.panel.analysis.main,UI.settings,@openChannelQuality,@changeChannelInset,@useActivityChannel);
+        [UI.qualitySection,UI.qualityControls]=ce.ui.neuroscope.buildQualitySection(UI.panel.analysis.main,UI.settings,@openChannelQuality,@changeChannelInset,@useActivityChannel,@changeInsetPalette);
 
         % Every Analysis section measures its own contents.
         UI.analysisSections={UI.spectrogramSection,UI.csdSection,UI.rmsSection,UI.instantaneousSection,UI.audioSection,UI.qualitySection};
@@ -1711,6 +1711,14 @@ end
         uiresume(UI.fig);
     end
 
+    function changeInsetPalette(~,~)
+        if ~isempty(UI.activityInset) && isvalid(UI.activityInset)
+            UI.activityInset.setPalette(UI.qualityControls.palette.Value);
+        end
+        % No data reload, measurement refresh or main trace redraw is needed.
+        UI.fig.CurrentAxes=UI.plot_axis1;
+    end
+
     function updateChannelInset
         if ~UI.qualityControls.showInset.Value
             if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.hide(); end
@@ -1718,6 +1726,7 @@ end
         end
         if isempty(UI.activityInset) || ~isvalid(UI.activityInset)
             UI.activityInset=ce.ui.neuroscope.ChannelActivityInset(UI.fig,UI.plot_axis1,@selectQualityChannel);
+            UI.activityInset.setPalette(UI.qualityControls.palette.Value);
         end
         if ~ephys.loaded || isempty(ephys.raw), UI.activityInset.clear(); return; end
         coordinates=struct;

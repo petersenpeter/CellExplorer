@@ -40,6 +40,9 @@ coords=struct('x',[0 nan 20 40],'y',[0 0 10 0]); x=repmat([1 2 3 4],100,1);
 inset.refresh(x,1,100,4,50,coords,[1 3],true,'test');
 verifyEqual(t,inset.Points.UserData,[1;3;4]); limits=inset.Axes.CLim;
 inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[20 10 0])); verifyEqual(t,selected,3);
+inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[20 10 0]));
+verifyEmpty(t,selected); verifyEmpty(t,inset.SelectedChannel); verifyEmpty(t,inset.Status.String); verifyTrue(t,isnan(inset.Selection.XData));
+inset.selectChannel(3,false); inset.selectChannel(3,false); verifyEqual(t,inset.SelectedChannel,3);
 inset.refresh(x,1,100,4,50,coords,1:4,true,'test'); verifyEqual(t,inset.Computations,1);
 inset.refresh(x*2,2,100,4,50,coords,1:4,true,'test'); verifyEqual(t,inset.Computations,2); verifyEqual(t,inset.Axes.CLim,limits);
 verifyEqual(t,inset.SelectedChannel,3);
@@ -62,4 +65,22 @@ both=ce.processing.channelActivity(x,sr,1,100,'both');
 verifyGreaterThan(t,negative.values,positive.values);
 verifyEqual(t,negative.values,inverted.values);
 verifyGreaterThanOrEqual(t,both.values,negative.values);
+end
+
+function testPaletteSwitchPreservesDataSelectionAndLockedScale(t)
+owner=figure('Visible','off'); cleanup=onCleanup(@() delete(owner)); %#ok<NASGU>
+inset=ce.ui.neuroscope.ChannelActivityInset(owner,axes(owner),@(~) []);
+x=repmat([1 3 8],100,1);
+inset.refresh(x,1,100,4,50,struct,1:3,true,'test'); inset.selectChannel(2);
+points=inset.Points; result=inset.Result; limits=inset.Axes.CLim; previous=colormap(inset.Axes);
+for choice=2:5
+    inset.setPalette(choice); current=colormap(inset.Axes);
+    verifyFalse(t,isequal(current,previous)); verifyEqual(t,size(current),[256 3]);
+    verifyTrue(t,all(isfinite(current(:)) & current(:)>=0 & current(:)<=1));
+    verifyEqual(t,inset.Result,result); verifyEqual(t,inset.Computations,1);
+    verifyEqual(t,inset.Axes.CLim,limits); verifyEqual(t,inset.Points,points);
+    verifyEqual(t,inset.SelectedChannel,2); previous=current;
+end
+inset.refresh(x*2,2,100,4,50,struct,1:3,true,'next');
+verifyEqual(t,inset.Axes.CLim,limits); verifyEqual(t,inset.Palette,5); verifyEqual(t,colormap(inset.Axes),previous);
 end

@@ -92,7 +92,11 @@ classdef ChannelQualityView < handle
         end
         function selectChannel(obj,channel,notify)
             if nargin<3, notify=true; end
-            if isempty(channel), obj.SelectedChannel=[]; obj.selectionStatus(); return; end
+            if isempty(channel)
+                obj.SelectedChannel=[]; obj.selectionStatus();
+                if notify, obj.Selected([]); end
+                return
+            end
             if isempty(obj.Statistics) || ~isscalar(channel) || ~ismember(channel,obj.Statistics.channel), return; end
             obj.SelectedChannel=channel; obj.selectionStatus(); if notify, obj.Selected(channel); end
         end
@@ -178,12 +182,14 @@ classdef ChannelQualityView < handle
             dx=(src.XData-point(1))/diff(obj.Axes.XLim)*bounds(3);
             dy=(src.YData-point(2))/diff(obj.Axes.YLim)*bounds(4);
             [~,index]=min(dx.^2+dy.^2);
-            obj.selectChannel(channels(index));
+            channel=channels(index);
+            if isequal(channel,obj.SelectedChannel), channel=[]; end
+            obj.selectChannel(channel);
         end
         function selectionStatus(obj)
             set(obj.Selection,'XData',NaN,'YData',NaN);
             if isempty(obj.SelectedChannel)
-                obj.Status.String='Select a channel to highlight its trace.';
+                obj.Status.String='Select a channel to highlight its trace; click its map site again to clear.';
             else
                 ch=obj.SelectedChannel;
                 set(obj.Selection,'XData',obj.Coordinates(ch,1),'YData',obj.Coordinates(ch,2));
