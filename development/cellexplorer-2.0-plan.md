@@ -2193,3 +2193,37 @@ high-rate theta stability. The full suite passed on rerun. GUI fixtures were
 temporary and used frozen tutorial metadata. MATLAB R2024b Update 9/Java 11/macOS
 was tested; other platforms, physical pointer gestures and the full scientific
 pipeline remain separate checks.
+
+### Simplified inset and shared detection settings — 27 October 2026
+
+Replaced the white native panel with transparent axes on the trace canvas and a
+black background at 60% opacity. The activity overlay now shows only its plot,
+colorbar, metric title and selected-channel message. Removed source/timing text,
+placement counts, coordinate labels/ticks and calculation notes from the overlay;
+measurement and coordinate-layout details remain in the sidebar tooltip.
+
+The RMS inset now marks the selected site with an orange ring and a concise
+channel highlight message. The channel-quality window uses the same ring color
+and message format. RMS selection and its trace highlight survive navigation even
+when the activity map and standalone quality window are closed.
+
+Removed the independent activity-map threshold. The map inherits the regular
+signed spike threshold and the Detect both polarities setting. Threshold edits
+apply even when trace spike detection is unchecked, invalidate the map cache and
+reject invalid input without changing the previous setting. The regular detector
+keeps its 500 Hz high-pass; the map keeps 300–3000 Hz filtering and 1 ms dead time.
+Sharing settings does not imply identical detection algorithms.
+
+The first transparent-axes capture exposed native-panel stacking hiding the
+overlay despite passing callback checks. Moving the overlay into the trace panel
+resolved it; final captures show the map, colorbar and selection above the traces
+with alpha blending. This was caught by visual inspection, not by numeric tests.
+
+Validation: **369 component tests passed**, GUI scenarios **11, 22 and 25**
+passed, and **7 changed MATLAB files** passed parse checks. Scenario 25 now checks
+shared threshold edits with trace detection off, invalid-input rollback, signed
+polarity changes, and RMS selection retained on navigation before another click.
+The saved compact map and RMS captures were visually inspected; `git diff --check`
+passed. Temporary fixtures used frozen tutorial metadata and preserved its
+fingerprint. Tested on MATLAB R2024b Update 9/Java 11/macOS; physical pointer
+gestures and other platforms remain outside this validation.

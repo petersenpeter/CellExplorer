@@ -318,22 +318,37 @@ summary.sourceUnchanged=true; disp(summary);
                     controls=s.UI.qualityControls;
                     if phase==0
                         assert(isempty(s.UI.activityInset));
+                        % Updating the shared threshold works with detection off.
+                        s.UI.panel.general.detectSpikes.Value=0;
+                        s.UI.panel.general.detectThreshold.String='-50';
+                        s.UI.panel.general.detectThreshold.Callback([],[]);
                         controls.showInset.Value=1; controls.showInset.Callback([],[]);
                         current=state(findCallback(fig,'loadFromFile')); inset=current.UI.activityInset;
                         assert(inset.Computations==1 && inset.Result.values(7)>500);
+                        assert(inset.Result.threshold==50 && strcmp(inset.Result.polarity,'negative'));
+                        s.UI.panel.general.detectThreshold.String='-200'; s.UI.panel.general.detectThreshold.Callback([],[]);
+                        assert(inset.Result.threshold==200 && inset.Result.values(7)==0);
+                        s.UI.panel.general.detectThreshold.String='NaN'; s.UI.panel.general.detectThreshold.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(current.UI.settings.spikesDetectionThreshold==-200 && strcmp(s.UI.panel.general.detectThreshold.String,'-200'));
+                        s.UI.panel.general.detectThreshold.String='50'; s.UI.panel.general.detectThreshold.Callback([],[]);
+                        assert(strcmp(inset.Result.polarity,'positive'));
+                        s.UI.panel.general.detectThreshold.String='-50'; s.UI.panel.general.detectThreshold.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(~current.UI.settings.detectSpikes);
+                        setappdata(fig,'initialInsetComputations',inset.Computations);
                         assert(all(inset.Result.values([1:6 8:16])==0));
                         assert(~ismember(2,inset.Points.UserData));
                         inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
                         current=state(findCallback(fig,'loadFromFile'));
                         assert(current.UI.channelSelection==7 && numel(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight'))==1);
                         controls.lockScale.Value=1; controls.lockScale.Callback([],[]);
-                        assert(inset.Computations==1);
+                        assert(inset.Computations==getappdata(fig,'initialInsetComputations'));
                         setappdata(fig,'insetPoints',inset.Points); setappdata(fig,'insetLimits',inset.Axes.CLim);
                         fig.WindowState='normal'; fig.Position=[100 100 1200 850]; drawnow; capture(fig,'activity-spikes');
                         s.UI.recordingOverview.jumpTime(3); phase=1; return
                     elseif phase==1
                         inset=s.UI.activityInset;
-                        assert(inset.Computations==2 && inset.Result.values(7)==0 && inset.SelectedChannel==7);
+                        assert(inset.Computations==getappdata(fig,'initialInsetComputations')+1 && inset.Result.values(7)==0 && inset.SelectedChannel==7);
                         assert(isequal(inset.Points,getappdata(fig,'insetPoints')) && isequal(inset.Axes.CLim,getappdata(fig,'insetLimits')));
                         controls.metric.Value=2; controls.metric.Callback([],[]);
                         [~,channel]=max(inset.Result.values); assert(channel==3);
@@ -344,7 +359,7 @@ summary.sourceUnchanged=true; disp(summary);
                         inset=s.UI.activityInset;
                         for size1={[1200 850],[900 650]}
                             fig.Position=[50 50 size1{1}]; drawnow; inset.resize();
-                            bounds=getpixelposition(s.UI.plot_axis1,true); box=inset.Panel.Position;
+                            bounds=getpixelposition(s.UI.plot_axis1,true); box=getpixelposition(inset.Panel,true);
                             assert(box(1)>=bounds(1) && box(2)>=bounds(2) && box(1)+box(3)<=bounds(1)+bounds(3));
                             capture(fig,sprintf('activity-theta-%d',size1{1}(1)));
                         end
@@ -367,13 +382,26 @@ summary.sourceUnchanged=true; disp(summary);
                         assert(controls.showInset.Value==0 && strcmp(inset.Panel.Visible,'off'));
                         phase=5; return
                     else
+                        if phase==6
+                            ring=findall(s.UI.plot_axis1,'Tag','ceRMSChannelSelection');
+                            assert(numel(ring)==1,'RMS selection must survive navigation before another click.');
+                            assert(~isempty(findall(s.UI.plot_axis1,'Tag','ceRMSChannelStatus')));
+                        end
                         points=findall(s.UI.plot_axis1,'Tag','ceRMSChannelPoints'); assert(~isempty(points));
                         target=points(1).UserData(1);
                         points(1).ButtonDownFcn(points(1),struct('IntersectionPoint',[points(1).XData(1) points(1).YData(1) 0]));
                         current=state(findCallback(fig,'loadFromFile')); assert(current.UI.channelSelection==target);
+                        ring=findall(s.UI.plot_axis1,'Tag','ceRMSChannelSelection'); assert(numel(ring)==1);
+                        assert(ring.XData==points(1).XData(1) && ring.YData==points(1).YData(1));
+                        message=findall(s.UI.plot_axis1,'Tag','ceRMSChannelStatus'); assert(contains(message.String,sprintf('Ch %d',target)));
+                        drawnow; capture(fig,'activity-rms-selected');
                         text=findall(s.UI.plot_axis1,'Type','text'); labels=get(text,'String');
                         upper=max(sqrt(mean(s.ephys.raw(:,s.UI.channelOrder).^2)));
                         assert(any(cellfun(@(label) ischar(label) && strcmp(label,[' ',num2str(upper,3),char(181),'V']),labels)));
+                        if phase==5
+                            s.UI.recordingOverview.jumpTime(4); phase=6; return
+                        end
+                        assert(~isempty(findall(s.UI.plot_axis1,'Tag','ceRMSChannelSelection')));
                         child=s.UI.activityInset; panel=child.Panel; completed=true; delete(fig);
                         assert(~isvalid(child) && ~isgraphics(panel)); return
                     end

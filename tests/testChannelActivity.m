@@ -45,8 +45,21 @@ inset.refresh(x*2,2,100,4,50,coords,1:4,true,'test'); verifyEqual(t,inset.Comput
 verifyEqual(t,inset.SelectedChannel,3);
 inset.refresh(x*2,2,100,4,50,coords,1:4,false,'test'); verifyGreaterThan(t,inset.Axes.CLim(2),limits(2));
 inset.refresh(x,3,100,4,50,struct,1:4,false,'test'); verifyEqual(t,inset.Points.UserData,(1:4)');
-verifyTrue(t,contains(inset.Axes.XLabel.String,'no coordinates'));
+verifyTrue(t,contains(inset.Panel.UserData.layout,'no coordinates'));
+verifyEqual(t,inset.Background.FaceAlpha,.6); verifyEqual(t,inset.Background.FaceColor,[0 0 0]);
+verifyEmpty(t,inset.Axes.XLabel.String); verifyEqual(t,inset.Status.String,'Ch 3: 3 | highlighted');
+inset.hide(); verifyEqual(t,char(inset.Points.Visible),'off'); verifyEqual(t,char(inset.Background.Visible),'off');
 inset.clear(); verifyEmpty(t,inset.Result); verifyEmpty(t,inset.SelectedChannel); verifyEqual(t,char(inset.Panel.Visible),'off');
 delete(trace); verifyFalse(t,isvalid(inset));
     function choose(channel), selected=channel; end
+end
+function testDetectionPolarity(t)
+sr=10000; x=zeros(sr,1); x(1000:1000:9000)=-500;
+negative=ce.processing.channelActivity(x,sr,1,100,'negative');
+positive=ce.processing.channelActivity(x,sr,1,100,'positive');
+inverted=ce.processing.channelActivity(-x,sr,1,100,'positive');
+both=ce.processing.channelActivity(x,sr,1,100,'both');
+verifyGreaterThan(t,negative.values,positive.values);
+verifyEqual(t,negative.values,inverted.values);
+verifyGreaterThanOrEqual(t,both.values,negative.values);
 end

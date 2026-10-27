@@ -130,7 +130,7 @@ UI.bookmarkStore=[];
 UI.recordingOverview=ce.ui.neuroscope.RecordingOverview(UI.epochAxes,@jumpToOverview);
 UI.overviewBinding=ce.ui.layout.bindSection(UI.recordingOverview,UI.panel.general.main,UI.panel.general.main1);
 UI.summaryJob=[]; UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
-UI.qualityView=[]; UI.activityInset=[]; UI.channelSelection=[]; UI.activityThreshold=50;
+UI.qualityView=[]; UI.activityInset=[]; UI.channelSelection=[];
 summaryOwner=UI.fig;
 summaryCleanup=onCleanup(@() ce.ui.neuroscope.SummaryJob.cancelOwner(summaryOwner)); %#ok<NASGU>
 summaryCallbacks=struct('source',@(~,~) loadSummaryCache,'build',@(~,~) buildSummary, ...
@@ -1131,6 +1131,7 @@ end
         end
         updateChannelQuality;
         updateChannelInset;
+        selectQualityChannel(UI.channelSelection);
     end
     
     function text_center(message)
@@ -1685,6 +1686,7 @@ end
         set([UI.qualityControls.theta UI.qualityControls.spectrogram],'Enable',state);
         UI.qualityControls.selected.String=label;
         if isgraphics(UI.fig), UI.fig.CurrentAxes=UI.plot_axis1; end
+        updateRmsSelection(channel);
         delete(findall(UI.plot_axis1,'Tag','ceChannelQualityHighlight'));
         if isempty(channel) || ~ephys.loaded || ~ephys.plotted || UI.settings.plotStyle==6 || ~ismember(channel,UI.channelOrder), return; end
         previous=UI.plot_axis1.Children;
@@ -1699,14 +1701,6 @@ end
     end
 
     function changeChannelInset(~,~)
-        try
-            threshold=ce.data.parseScalarInput(UI.qualityControls.threshold.String,'Spike threshold (uV)',realmin,inf,false);
-        catch exception
-            UI.qualityControls.threshold.String=num2str(UI.activityThreshold); MsgLog(exception.message,2); return
-        end
-        UI.activityThreshold=threshold;
-        UI.qualityControls.threshold.Enable='off';
-        if UI.qualityControls.metric.Value==1, UI.qualityControls.threshold.Enable='on'; end
         if UI.qualityControls.showInset.Value
             UI.settings.plotRMSnoiseInset=false; UI.panel.RMSnoiseInset.showRMSnoiseInset.Value=0;
         end
@@ -1728,15 +1722,18 @@ end
         source='Raw'; if UI.settings.plotStyle==4, source='LFP'; end
         description=sprintf('%s | %.4g-%.4g s | %g Hz',source,UI.t0,UI.t0+size(ephys.raw,1)/ephys.sr,ephys.sr);
         visible=[]; if ephys.plotted && UI.settings.plotStyle~=6, visible=UI.channelOrder; end
+        polarity='negative';
+        if UI.settings.spikesDetectionPolarity, polarity='both';
+        elseif UI.settings.spikesDetectionThreshold>0, polarity='positive'; end
         try
             UI.activityInset.refresh(ephys.raw,ephys.qualityKey,ephys.sr,UI.qualityControls.metric.Value, ...
-                UI.activityThreshold,coordinates,visible,logical(UI.qualityControls.lockScale.Value),description);
+                abs(UI.settings.spikesDetectionThreshold),coordinates,visible,logical(UI.qualityControls.lockScale.Value),description,polarity);
         catch exception
             UI.activityInset.clear(); UI.qualityControls.selected.String=['Map unavailable: ',exception.message];
             UI.qualityControls.selected.TooltipString=exception.message;
             UI.fig.CurrentAxes=UI.plot_axis1; return
         end
-        UI.qualityControls.selected.TooltipString='';
+        UI.qualityControls.selected.TooltipString=sprintf('%s\n%s\n%s',description,UI.activityInset.Result.message,UI.activityInset.Panel.UserData.layout);
         selectQualityChannel(UI.channelSelection);
         UI.fig.CurrentAxes=UI.plot_axis1;
     end
@@ -1760,6 +1757,25 @@ end
         distance=((src.XData-point(1))/diff(UI.plot_axis1.XLim)*bounds(3)).^2+ ...
             ((src.YData-point(2))/diff(UI.plot_axis1.YLim)*bounds(4)).^2;
         [~,index]=min(distance); selectQualityChannel(src.UserData(index));
+    end
+
+    function updateRmsSelection(channel)
+        delete(findall(UI.plot_axis1,'Tag','ceRMSChannelSelection'));
+        delete(findall(UI.plot_axis1,'Tag','ceRMSChannelStatus'));
+        if isempty(channel) || ~UI.settings.plotRMSnoiseInset, return; end
+        points=findall(UI.plot_axis1,'Tag','ceRMSChannelPoints');
+        for point=reshape(points,1,[])
+            index=find(point.UserData==channel,1);
+            if isempty(index), continue; end
+            line(UI.plot_axis1,point.XData(index),point.YData(index),'Marker','o', ...
+                'MarkerSize',10,'LineStyle','none','LineWidth',2,'Color',[1 .4 0], ...
+                'HitTest','off','Tag','ceRMSChannelSelection');
+            text(UI.plot_axis1,UI.settings.windowDuration-.01,.985-UI.settings.insetRelativeHeight, ...
+                sprintf('Ch %d | highlighted',channel),'Color',[1 .55 .05], ...
+                'HorizontalAlignment','right','VerticalAlignment','bottom','FontSize',9, ...
+                'HitTest','off','Tag','ceRMSChannelStatus');
+            return
+        end
     end
 
     function highlightTraces(channels,colorIn)
@@ -2812,7 +2828,7 @@ end
         ylim1 = [0,upper];
         
         % Drawing background
-        p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
+        p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor','none');
         alpha(p1,0.6);
         
         % Drawing noise curves
@@ -6457,14 +6473,19 @@ end
 
 % % Spikes functions
     function toogleDetectSpikes(~,~)
-        if UI.panel.general.detectSpikes.Value == 1
-            UI.settings.detectSpikes = true;
-            if isnumeric(str2num(UI.panel.general.detectThreshold.String)) && ~isempty(str2num(UI.panel.general.detectThreshold.String)) && ~isnan(str2num(UI.panel.general.detectThreshold.String))
-                UI.settings.spikesDetectionThreshold = str2num(UI.panel.general.detectThreshold.String);
-            end
-        else
-            UI.settings.detectSpikes = false;
+        try
+            threshold=ce.data.parseScalarInput(UI.panel.general.detectThreshold.String,'Spike threshold (uV)',-inf,inf,false);
+        catch exception
+            UI.panel.general.detectThreshold.String=num2str(UI.settings.spikesDetectionThreshold);
+            UI.panel.general.detectSpikes.Value=UI.settings.detectSpikes;
+            MsgLog(exception.message,2); return
         end
+        % The threshold is shared with the activity map, even when trace
+        % detection is unchecked. Signed threshold and both-polarity mode
+        % have the same meaning in both views; their filter bands differ.
+        UI.settings.spikesDetectionThreshold=threshold;
+        UI.settings.detectSpikes=logical(UI.panel.general.detectSpikes.Value);
+        updateChannelInset;
         initTraces
         uiresume(UI.fig);
     end

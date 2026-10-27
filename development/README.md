@@ -2139,7 +2139,13 @@ not yet adopted these contracts.
 
 In NeuroScope2, open **Analysis → Channel quality → Live channel-map inset**.
 The upper-right overlay measures the loaded time window across every physical
-file channel. The default is **Spike crossings (Hz)**; the selector also offers
+file channel. It uses a 60%-opaque black background over the traces, with only the
+plot, colorbar, metric title and selected-channel message. The source/timing text,
+coordinate ticks/labels, placement counts and calculation notes are omitted from
+the overlay; details remain in the sidebar tooltip. The original RMS inset and
+the channel-quality window use the same orange selection ring and concise channel
+message. RMS selection survives navigation. The default is **Spike crossings (Hz)**;
+the selector also offers
 theta power (4–12 Hz), spike-band RMS (300–3000 Hz), unfiltered RMS, peak-to-peak
 and missing-sample percentage. Only the selected measure is computed. Window,
 source, sample rate, gain, threshold and metric changes invalidate the cache;
@@ -2153,9 +2159,12 @@ theta** configures the existing instantaneous view for that channel and 4–12 H
 scale** holds the current finite range across windows, resetting when the metric
 changes or the lock is released. The two inset types are mutually exclusive.
 
-Detection uses a configurable positive threshold magnitude (default 50 µV),
-negative-entry crossings after third-order, zero-phase 300–3000 Hz Butterworth
-filtering, a 1 ms dead time, and exclusion of 10 ms at each window edge. Rate is
+The inset now inherits **General → Detect spikes (µV)** and the existing
+**Detect both polarities** setting, including edits made while trace detection is
+unchecked. Negative thresholds detect negative entries, positive thresholds detect
+positive entries, and both-polarity mode combines them. There is no separate map
+threshold. Detection uses third-order, zero-phase 300–3000 Hz Butterworth filtering,
+a 1 ms dead time, and exclusion of 10 ms at each window edge. Rate is
 count divided by the remaining duration. These are detected activity crossings,
 not sorted spikes or unit firing rates; noise and artifacts can contribute.
 Raw sample rate must exceed 6000 Hz and the window must exceed 20 ms. LFP data
@@ -2167,8 +2176,9 @@ cycles of the lowest band frequency are required (0.75 s for theta). Channels
 with NaN/Inf samples are unavailable for detection/spectral measures; amplitude
 quality statistics retain their finite-sample policy. Gray sites mean unavailable
 values. Channels with missing coordinates are excluded without reindexing; if
-all coordinates are absent, the map uses an explicitly labeled channel-number
-strip. Independent x/y scales keep broad, shallow probes readable.
+all coordinates are absent, the map uses a channel-number strip. Its layout and
+measurement details are available in the selected-channel sidebar tooltip.
+Independent x/y scales keep broad, shallow probes readable.
 
 The existing instantaneous filter now uses second-order sections to avoid the
 nearly singular direct-form theta filter at raw sampling rates. Filter order and
@@ -2186,18 +2196,26 @@ main trace redraw. GUI scenario 25 covers activity changes on navigation, physic
 channel selection, scale locking, resize, theta/spectrogram handoff, LFP
 unavailability, legacy RMS units/picking and owner cleanup.
 
-On the 128-channel, 20 kHz tutorial recording, median measurement times over five
+For the initial inset revision on the 128-channel, 20 kHz tutorial recording,
+median measurement times over five
 runs were **118 ms spike crossings / 30 ms theta power** for 1 s windows and
 **654 ms / 148 ms** for 10 s windows. Cached inset refreshes took 25–79 ms across
 the six modes; these include graphics updates but exclude the main trace redraw.
 See the [benchmark JSON](benchmarks/channel-activity-2026-10-27/benchmark.json),
-[spiking inset](benchmarks/channel-activity-2026-10-27/activity-spikes.png) and
-[theta inset at 900×650](benchmarks/channel-activity-2026-10-27/activity-theta-900.png).
+[simplified spiking inset](benchmarks/channel-activity-2026-10-27/compact-activity-spikes.png),
+[theta inset at 900×650](benchmarks/channel-activity-2026-10-27/compact-activity-theta-900.png)
+and [selected RMS site](benchmarks/channel-activity-2026-10-27/compact-activity-rms-selected.png).
 Captures use synthetic signals; timings use read-only tutorial samples with frozen
 metadata. The frozen metadata fingerprint and raw size/mtime were unchanged.
 
-Validation: **368 component tests**, live GUI scenarios **11, 22 and 25**, and
-**10 MATLAB parse checks** passed. Both saved layouts were visually inspected.
+Validation after simplification: **369 component tests**, live GUI scenarios
+**11, 22 and 25**, and **7 MATLAB parse checks** passed. The saved activity and RMS
+layouts were visually inspected.
 Tests used temporary fixtures with MATLAB R2024b Update 9/Java 11/macOS. Physical
 pointer gestures, other platforms and the full scientific pipeline were not
 validated by this slice.
+
+The regular detector retains its existing 500 Hz high-pass filtering; the map
+retains its 300–3000 Hz band and 1 ms dead time. Sharing threshold and polarity
+does not make the two detection algorithms identical. Invalid threshold edits
+restore the previous value and detection state.

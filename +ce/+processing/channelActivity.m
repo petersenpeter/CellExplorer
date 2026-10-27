@@ -1,19 +1,21 @@
-function result=channelActivity(samples,sr,metric,threshold)
+function result=channelActivity(samples,sr,metric,threshold,polarity)
 %CHANNELACTIVITY Current-window measurements of physical samples in microvolts.
-% Detection: negative excursions after 300-3000 Hz, third-order Butterworth
+% Detection: selected-polarity entries after 300-3000 Hz, third-order Butterworth
 % zero-phase filtering; 1 ms dead time; discard 10 ms at either window edge.
 % Power: mean-removed, periodic-Hann periodogram integrated over the band.
 % Channels containing missing values are unavailable for spectral/detection
 % measures; do not concatenate across gaps. No file IO or display scaling.
 if nargin<4, threshold=50; end
+if nargin<5, polarity='negative'; end
+polarity=validatestring(polarity,{'negative','positive','both'});
 validateattributes(samples,{'numeric'},{'2d','real'});
 validateattributes(sr,{'numeric'},{'scalar','real','finite','positive'});
-validateattributes(threshold,{'numeric'},{'scalar','real','finite','positive'});
+validateattributes(threshold,{'numeric'},{'scalar','real','finite','nonnegative'});
 labels={'Spike crossings (Hz)','Theta power (uV^2)','Spike-band RMS (uV)','RMS (uV)','Peak-to-peak (uV)','Missing (%)'};
 validateattributes(metric,{'numeric'},{'scalar','integer','>=',1,'<=',numel(labels)});
 [n,channels]=size(samples);
 result=struct('values',nan(channels,1),'label',labels{metric},'message','', ...
-    'threshold',threshold,'duration',n/sr,'usableDuration',n/sr,'metric',metric);
+    'threshold',threshold,'polarity',polarity,'duration',n/sr,'usableDuration',n/sr,'metric',metric);
 if n==0, result.message='No loaded samples.'; return; end
 if metric>=4
     stats=ce.processing.channelQuality(samples);
@@ -31,7 +33,12 @@ if metric==1
     for ch=1:channels
         x=double(samples(:,ch)); if any(~isfinite(x)), continue; end
         x=filtfilt(b,a,x-mean(x));
-        crossings=find(x(2:end)<-threshold & x(1:end-1)>=-threshold)+1;
+        negative=x(2:end)<-threshold & x(1:end-1)>=-threshold;
+        positive=x(2:end)>threshold & x(1:end-1)<=threshold;
+        if strcmp(polarity,'negative'), entries=negative;
+        elseif strcmp(polarity,'positive'), entries=positive;
+        else, entries=negative | positive; end
+        crossings=find(entries)+1;
         crossings=crossings(crossings>edge & crossings<=n-edge);
         count=0; last=-inf; deadTime=max(1,ceil(.001*sr));
         for index=reshape(crossings,1,[])
@@ -39,7 +46,7 @@ if metric==1
         end
         result.values(ch)=count/result.usableDuration;
     end
-    result.message=sprintf('300-3000 Hz; negative threshold -%g uV; 1 ms dead time; 10 ms edges omitted. Crossings, not sorted units.',threshold);
+    result.message=sprintf('300-3000 Hz; %s polarity; threshold magnitude %g uV; 1 ms dead time; 10 ms edges omitted. Crossings, not sorted units.',polarity,threshold);
 else
     if n/sr<3/band(1)
         result.message=sprintf('Use at least %.3g s (three cycles at %g Hz).',3/band(1),band(1)); return
