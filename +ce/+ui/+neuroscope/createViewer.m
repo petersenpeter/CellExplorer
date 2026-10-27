@@ -119,6 +119,8 @@ UI.recordingOverview=ce.ui.neuroscope.RecordingOverview(UI.epochAxes,@jumpToOver
 UI.overviewBinding=ce.ui.layout.bindSection(UI.recordingOverview,UI.panel.general.main,UI.panel.general.main1);
 UI.summaryJob=[]; UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
 UI.qualityView=[]; UI.activityInset=[]; UI.rmsInset=[]; UI.channelSelection=[];
+UI.spikePcaInset=[]; UI.spikeAmplitudeInset=[]; UI.spikeCountInset=[]; UI.spikeMatrixInset=[];
+UI.pcaCoefficients={[],[]};
 summaryCallbacks=struct('source',@(~,~) loadSummaryCache,'build',@(~,~) buildSummary, ...
     'cancel',@(~,~) cancelSummary,'show',@(~,~) updateSummaryPlot);
 [UI.summarySection,UI.summaryControls]=ce.ui.neuroscope.buildSummarySection(UI.panel.general.main,UI.settings,summaryCallbacks);
@@ -1031,6 +1033,9 @@ next=UI.nextViewer;
         % Generates all data plots
         UI.t0 = max([0,min([UI.t0,UI.t_total-UI.settings.windowDuration])]);
 
+        % Persistent inset axes survive trace redraws; hide disabled/stale layers.
+        hideSpikeInsets; UI.pcaCoefficients={[],[]};
+
         % Deletes existing plot data
         delete(UI.plot_axis1.Children)
         set(UI.fig,'CurrentAxes',UI.plot_axis1)
@@ -1065,6 +1070,7 @@ next=UI.nextViewer;
         % Spike data
         if UI.settings.showSpikes
             plotSpikeData(UI.t0,UI.t0+UI.settings.windowDuration,UI.settings.primaryColor,UI.plot_axis1)
+            if UI.settings.showSpikeMatrix, plotSpikeMatrix; end
         end
 
         % Spectrogram
@@ -1157,17 +1163,17 @@ next=UI.nextViewer;
 
         % Showing detected spikes in a spike-waveform-PCA plot inset
         if ephys.loaded && UI.settings.detectSpikes && ~isempty(UI.channelOrder) && UI.settings.showDetectedSpikesPCAspace
-            plotSpikesPCAspace(raster,UI.settings.primaryColor,true)
+            plotSpikesPCAspace(raster,2)
         end
 
         % Showing amplitude distribution of detected spikes in plot inset
         if ephys.loaded && UI.settings.detectSpikes && ~isempty(UI.channelOrder) && UI.settings.showDetectedSpikesAmplitudeDistribution
-            plotSpikesAmplitudeDistribution(raster,UI.settings.primaryColor,true)
+            plotSpikesAmplitudeDistribution(raster,UI.settings.primaryColor)
         end
 
         % Showing amplitude distribution of detected spikes in plot inset
         if ephys.loaded && UI.settings.detectSpikes && ~isempty(UI.channelOrder) && UI.settings.showDetectedSpikesCountAcrossChannels
-            plotSpikesCountAcrossChannels(raster,UI.settings.primaryColor,true)
+            plotSpikesCountAcrossChannels(raster)
         end
 
 
@@ -1211,6 +1217,8 @@ next=UI.nextViewer;
         ephys.traces = [];
         ephys.raw = [];
         ephys.qualityKey = [];
+        % Filtered detection data belongs only to the current window.
+        if isfield(ephys,'filt'), ephys=rmfield(ephys,'filt'); end
         if UI.settings.plotStyle == 4 % lfp file
             if UI.fid.lfp == -1
                 UI.settings.stream = false;
@@ -1733,6 +1741,7 @@ next=UI.nextViewer;
         UI.qualityControls.selected.String=label;
         if isgraphics(UI.fig), UI.fig.CurrentAxes=UI.plot_axis1; end
         if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.selectChannel(channel,false); end
+        if ~isempty(UI.spikeCountInset) && isvalid(UI.spikeCountInset), UI.spikeCountInset.selectChannel(channel,false); end
         delete(findall(UI.plot_axis1,'Tag','ceChannelQualityHighlight'));
         if isempty(channel) || ~ephys.loaded || ~ephys.plotted || UI.settings.plotStyle==6 || ~ismember(channel,UI.channelOrder), return; end
         previous=UI.plot_axis1.Children;
@@ -2074,43 +2083,39 @@ next=UI.nextViewer;
                 plotSpikeWaveforms(spikes_raster,UI.settings.primaryColor,UI.settings.spikesGroupColors);
             end
 
-            % Showing detected spikes in a spike-waveform-PCA plot inset
-            if UI.settings.showSpikesPCAspace
-                if ~UI.settings.showDetectedSpikesPCAspace
-                    drawBackground = true;
-                else
-                    drawBackground = false;
-                end
-                plotSpikesPCAspace(spikes_raster,[0.5 0.5 1],drawBackground)
+            if UI.settings.showSpikesPCAspace && ephys.loaded
+                plotSpikesPCAspace(spikes_raster,1)
             end
 
-            if UI.settings.showSpikeMatrix
-                plotSpikeMatrix
-            end
+        end
+    end
+
+    function hideSpikeInsets
+        for name={'spikePcaInset','spikeAmplitudeInset','spikeCountInset','spikeMatrixInset'}
+            view=UI.(name{1});
+            if ~isempty(view) && isvalid(view), view.hide(); end
         end
     end
 
     function plotSpikeMatrix
-        t1 = UI.t0;
-        t2 = UI.t0+UI.settings.windowDuration;
-        idx = ismember(data.spikes.spindices(:,2),UI.params.subsetTable ) & ismember(data.spikes.spindices(:,2),UI.params.subsetCellType) & ismember(data.spikes.spindices(:,2),UI.params.subsetFilter) & ismember(data.spikes.spindices(:,2),UI.params.subsetGroups)  & data.spikes.spindices(:,1) > t1 & data.spikes.spindices(:,1) < t2;
-        if any(idx)
-            abc = histcounts(data.spikes.spindices(idx,2),1:data.spikes.numcells+1);
-            plotRows = numSubplots(data.spikes.numcells);
-            cell_spikematrix = zeros(1,plotRows(1)*plotRows(2));
-            cell_spikematrix(1:data.spikes.numcells) = abc;
-            cell_spikematrix = fliplr(reshape(cell_spikematrix,plotRows(2),plotRows(1)))';
-
-            p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
-            alpha(p1,0.6);
-
-            h = imagesc(UI.plot_axis1,[0.5:plotRows(2)]/plotRows(2)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(0.995-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,[0.5:plotRows(1)]/plotRows(1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight),cell_spikematrix, 'AlphaData', .8);
-            set(h, 'AlphaData', cell_spikematrix)
-            % Drawing PCA values
-%             xlim1 = [min(abc(:,1)),max(abc(:,1))];
-%             ylim1 = [min(abc(:,2)),max(abc(:,2))];
-%             line(UI.plot_axis1,(abc(:,1)-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(abc(:,2)-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','off','Color', lineColor,'Marker','o','LineStyle','none','linewidth',2,'MarkerFaceColor',lineColor,'MarkerEdgeColor',lineColor)
+        t1=UI.t0; t2=UI.t0+UI.settings.windowDuration;
+        idx=ismember(data.spikes.spindices(:,2),UI.params.subsetTable) & ...
+            ismember(data.spikes.spindices(:,2),UI.params.subsetCellType) & ...
+            ismember(data.spikes.spindices(:,2),UI.params.subsetFilter) & ...
+            ismember(data.spikes.spindices(:,2),UI.params.subsetGroups) & ...
+            data.spikes.spindices(:,1)>t1 & data.spikes.spindices(:,1)<t2;
+        if data.spikes.numcells<1, return; end
+        counts=histcounts(data.spikes.spindices(idx,2),1:data.spikes.numcells+1);
+        plotRows=numSubplots(data.spikes.numcells);
+        matrix=zeros(1,prod(plotRows)); matrix(1:data.spikes.numcells)=counts;
+        matrix=fliplr(reshape(matrix,plotRows(2),plotRows(1)))';
+        indices=zeros(1,prod(plotRows)); indices(1:data.spikes.numcells)=1:data.spikes.numcells;
+        indices=fliplr(reshape(indices,plotRows(2),plotRows(1)))';
+        if isempty(UI.spikeMatrixInset) || ~isvalid(UI.spikeMatrixInset)
+            UI.spikeMatrixInset=ce.ui.neuroscope.SpikeMatrixInset(UI.fig,UI.plot_axis1);
         end
+        UI.spikeMatrixInset.refresh(matrix,indices,[UI.settings.insetRelativeWidth UI.settings.insetRelativeHeight]);
+        UI.fig.CurrentAxes=UI.plot_axis1;
     end
 
     function raster = plotSpikeWaveforms(raster,lineColor,plotStyle)
@@ -2340,131 +2345,50 @@ next=UI.nextViewer;
 
     end
 
-    function plotSpikesPCAspace(raster,lineColor,drawBackground)
-
-        wfWin_sec = 0.0008; % Default: 2*0.8ms window size
-        wfWin = round(wfWin_sec * ephys.sr); % Windows size in sample
-
-        raster.channel(raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec)=[];
-        raster.idx(raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec)=[];
-        raster1 = raster.idx(ismember(raster.channel,UI.channels{UI.settings.PCAspace_electrodeGroup}));
-
-        % Pulling waveforms
-        if ~isempty(raster1) && numel(raster1)>1
-            nChannels = numel(UI.channels{UI.settings.PCAspace_electrodeGroup});
-            startIndicies2 = (raster1 - wfWin)*nChannels+1;
-            stopIndicies2 = (raster1 + wfWin)*nChannels;
-            X2 = cumsum(accumarray(cumsum([1;stopIndicies2(:)-startIndicies2(:)+1]),[startIndicies2(:);0]-[0;stopIndicies2(:)]-1)+1);
-            if isfield(ephys,'filt')
-                ephys_data = ephys.filt(:,UI.channels{UI.settings.PCAspace_electrodeGroup})';
-            else
-                ephys_data = ephys.traces(:,UI.channels{UI.settings.PCAspace_electrodeGroup})';
-            end
-            wf = reshape(ephys_data(X2(1:end-1)),nChannels,(wfWin*2),[]);
-            wf2 = reshape(permute(wf,[2,1,3]),nChannels*(wfWin*2),[]);
-
-            abc = pca(wf2,'NumComponents',2);
-
-            % Drawing background
-            if drawBackground
-                p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
-                alpha(p1,0.6);
-            end
-
-            % Drawing PCA values
-            xlim1 = [min(abc(:,1)),max(abc(:,1))];
-            ylim1 = [min(abc(:,2)),max(abc(:,2))];
-            line(UI.plot_axis1,(abc(:,1)-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(abc(:,2)-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','off','Color', lineColor,'Marker','o','LineStyle','none','linewidth',2,'MarkerFaceColor',lineColor,'MarkerEdgeColor',lineColor)
+    function plotSpikesPCAspace(raster,source)
+        group=UI.settings.PCAspace_electrodeGroup;
+        if ~isscalar(group) || ~isfinite(group) || group~=fix(group) || group<1 || group>numel(UI.channels), return; end
+        samples=ephys.traces;
+        if isfield(ephys,'filt'), samples=ephys.filt; end
+        UI.pcaCoefficients{source}=ce.processing.spikeWaveformPCA(samples,raster,ephys.sr, ...
+            UI.settings.windowDuration,UI.channels{group});
+        if isempty(UI.spikePcaInset) || ~isvalid(UI.spikePcaInset)
+            UI.spikePcaInset=ce.ui.neuroscope.SpikePcaInset(UI.fig,UI.plot_axis1);
         end
+        UI.spikePcaInset.refresh(UI.pcaCoefficients,[.5 .5 1;UI.settings.primaryColor], ...
+            [UI.settings.insetRelativeWidth UI.settings.insetRelativeHeight]);
+        UI.fig.CurrentAxes=UI.plot_axis1;
     end
 
-    function plotSpikesAmplitudeDistribution(raster,lineColor,drawBackground)
-
-        spike_amplitudes = [];
-
-        wfWin_sec = UI.settings.spikeWaveformWidth;
-        wfWin = round(wfWin_sec * ephys.sr); % Windows size in sample
-
-        % Removing spikes around the borders
-        indexes = raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec;
-        raster.channel(indexes)=[];
-        raster.times(indexes)=[];
-
-        channels_with_spikes = unique(raster.channel);
-
-        for j = 1:numel(channels_with_spikes)
-            i = channels_with_spikes(j);
-            timestamps = round(raster.times(raster.channel==i) * ephys.sr);
-
-            if ~isempty(timestamps)
-                startIndicies2 = (timestamps - wfWin)+1;
-                stopIndicies2 = (timestamps + wfWin);
-                X2 = cumsum(accumarray(cumsum([1;stopIndicies2(:)-startIndicies2(:)+1]),[startIndicies2(:);0]-[0;stopIndicies2(:)]-1)+1);
-                if ~UI.settings.filterTraces
-                    ephys_data = ephys.filt(:,i)';
-                else
-                    ephys_data = ephys.traces(:,i)';
-                end
-
-                wf = reshape(double(ephys_data(X2(1:end-1))),1,(wfWin*2),[]);
-                wf2 = reshape(permute(wf,[2,1,3]),(wfWin*2),[]);
-
-                spike_amplitudes = [spike_amplitudes, max(wf2)-min(wf2)];
-            end
+    function plotSpikesAmplitudeDistribution(raster,lineColor)
+        samples=ephys.traces; units='display units';
+        if ~UI.settings.filterTraces && isfield(ephys,'filt')
+            samples=ephys.filt; units=[char(181),'V'];
         end
-
-        % Pulling waveforms
-        if ~isempty(spike_amplitudes)
-
-            [histcounts_spike_amplitudes,bins__spike_amplitudes] = histcounts(spike_amplitudes,linspace(0,ceil(max(spike_amplitudes)/10)*10,20));
-            bins__spike_amplitudes = bins__spike_amplitudes(1:end-1)+diff(bins__spike_amplitudes(1:2))/2;
-
-            % Drawing background
-            if drawBackground
-                p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
-                alpha(p1,0.6);
-            end
-
-            % Drawing histogram of spike amplitudes
-            xlim1 = [0,max(bins__spike_amplitudes)];
-            ylim1 = [0,max(histcounts_spike_amplitudes)];
-            line(UI.plot_axis1,(bins__spike_amplitudes-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(histcounts_spike_amplitudes-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','off','Color', lineColor,'Marker','.','LineStyle','-','linewidth',1.5,'MarkerFaceColor',lineColor,'MarkerEdgeColor',lineColor)
-
-            text(UI.plot_axis1,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,0.984,[' ', num2str(xlim1(1),3),char(181),'V'],'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','left','color',UI.settings.primaryColor,'FontSize',12)
-            text(UI.plot_axis1,1-0.005,0.984,[' ', num2str(xlim1(2),3),char(181),'V'],'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','right','color',UI.settings.primaryColor,'FontSize',12)
+        [counts,centers]=ce.processing.spikeAmplitudeDistribution(samples,raster,ephys.sr, ...
+            UI.settings.windowDuration,UI.settings.spikeWaveformWidth);
+        if isempty(UI.spikeAmplitudeInset) || ~isvalid(UI.spikeAmplitudeInset)
+            UI.spikeAmplitudeInset=ce.ui.neuroscope.SpikeAmplitudeInset(UI.fig,UI.plot_axis1);
         end
+        UI.spikeAmplitudeInset.refresh(counts,centers,lineColor, ...
+            [UI.settings.insetRelativeWidth UI.settings.insetRelativeHeight],units);
+        UI.fig.CurrentAxes=UI.plot_axis1;
     end
 
-    function plotSpikesCountAcrossChannels(raster,lineColor,drawBackground)
-
-        raster.count_across_channels = zeros(1,length(UI.channelOrder));
-        k_channels = 0;
-
-        for i = 1:length(UI.channelOrder)
-            raster.count_across_channels(UI.channelOrder(i)) = sum(raster.channel==UI.channelOrder(i));
+    function plotSpikesCountAcrossChannels(raster)
+        counts=zeros(1,data.session.extracellular.nChannels);
+        for channel=reshape(UI.channelOrder,1,[]), counts(channel)=sum(raster.channel==channel); end
+        groups=cell(1,numel(UI.settings.electrodeGroupsToPlot)); colors=zeros(numel(groups),3);
+        for k=1:numel(groups)
+            group=UI.settings.electrodeGroupsToPlot(k);
+            [~,ia]=intersect(UI.channelOrder,UI.channels{group},'stable');
+            groups{k}=UI.channelOrder(ia); colors(k,:)=UI.colors(group,:);
         end
-
-        % Drawing background
-        if drawBackground
-            p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
-            alpha(p1,0.6);
+        if isempty(UI.spikeCountInset) || ~isvalid(UI.spikeCountInset)
+            UI.spikeCountInset=ce.ui.neuroscope.SpikeCountInset(UI.fig,UI.plot_axis1,@selectQualityChannel);
         end
-
-        xlim1 = [0,numel([UI.channelOrder])+1];
-        ylim1 = [0,max(raster.count_across_channels)];
-
-        % Drawing spike count curves
-        for iShanks = UI.settings.electrodeGroupsToPlot
-            channels = UI.channels{iShanks};
-            [~,ia,~] = intersect(UI.channelOrder,channels,'stable');
-            channels = UI.channelOrder(ia);
-            markerColor = UI.colors(iShanks,:);
-            x_data = (1:numel(channels))+k_channels;
-            y_data = raster.count_across_channels(channels);
-            line(UI.plot_axis1,(x_data-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(y_data-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','off','Color', markerColor,'Marker','.','LineStyle','-','linewidth',1.5,'MarkerFaceColor',markerColor,'MarkerEdgeColor',markerColor)
-            k_channels = k_channels + numel(channels);
-        end
-        text(UI.plot_axis1,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,0.984,[' Max spikes: ', num2str(ylim1(2),3),'. Total: ' num2str(sum(raster.count_across_channels))],'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','left','color',UI.settings.primaryColor,'FontSize',12)
+        UI.spikeCountInset.refresh(counts,groups,colors,[UI.settings.insetRelativeWidth UI.settings.insetRelativeHeight]);
+        UI.fig.CurrentAxes=UI.plot_axis1;
     end
 
     function highlightUnits(units2plot,colorIn)
@@ -5227,20 +5151,17 @@ next=UI.nextViewer;
     end
 
     function showSpikesPCAspace(~,~)
-        numeric_gt_0 = @(n) ~isempty(n) && isnumeric(n) && (n > 0) && (n <= data.session.extracellular.nElectrodeGroups); % numeric and greater than 0 and less or equal than nElectrodes
-        if UI.panel.spikes.showSpikesPCAspace.Value == 1
-            UI.settings.showSpikesPCAspace = true;
-        else
-            UI.settings.showSpikesPCAspace = false;
-        end
-        PCA_electrodeGroup = str2num(UI.panel.spikes.PCA_electrodeGroup.String);
-        if numeric_gt_0(PCA_electrodeGroup)
-            UI.settings.PCAspace_electrodeGroup = ceil(PCA_electrodeGroup);
-            UI.panel.spikes.PCA_electrodeGroup.String = num2str(UI.settings.PCAspace_electrodeGroup);
-        else
-            UI.settings.showSpikesPCAspace = false;
-            UI.panel.spikes.showSpikesPCAspace.Value = 0;
-            MsgLog('The electrode group for the PCA space is not valid',4)
+        UI.settings.showSpikesPCAspace=logical(UI.panel.spikes.showSpikesPCAspace.Value);
+        try
+            group=ce.data.parseScalarInput(UI.panel.spikes.PCA_electrodeGroup.String, ...
+                'PCA electrode group',1,numel(UI.channels),true);
+            UI.settings.PCAspace_electrodeGroup=group;
+            UI.panel.spikes.PCA_electrodeGroup.String=num2str(group);
+        catch exception
+            UI.settings.showSpikesPCAspace=false;
+            UI.panel.spikes.showSpikesPCAspace.Value=0;
+            UI.panel.spikes.PCA_electrodeGroup.String=num2str(UI.settings.PCAspace_electrodeGroup);
+            MsgLog(exception.message,4);
         end
         initTraces
         uiresume(UI.fig);
@@ -5481,7 +5402,12 @@ next=UI.nextViewer;
     end
 
     function initData(basepath,basename)
-        UI.channelSelection=[];
+        for name={'spikePcaInset','spikeAmplitudeInset','spikeCountInset','spikeMatrixInset'}
+            view=UI.(name{1});
+            if ~isempty(view) && isvalid(view), delete(view); end
+            UI.(name{1})=[];
+        end
+        UI.pcaCoefficients={[],[]}; UI.channelSelection=[];
         if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.clear(); end
         if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.clear(); end
         UI.qualityControls.selected.String='Click a site to select a channel';

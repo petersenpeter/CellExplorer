@@ -2385,3 +2385,35 @@ the previous recording with an empty view. Initial cleanup failures and interrup
 GUI runs were resolved with focused reruns; no compiled/cross-platform claim is
 made. The agreed four-track continuation, including all four remaining inset
 migrations, is recorded near the top of `cellexplorer-2.0-plan.md`.
+
+## Remaining spike insets (27 October 2026)
+
+`ce.ui.neuroscope.SpikePcaInset`, `SpikeAmplitudeInset`, `SpikeCountInset` and
+`SpikeMatrixInset` now share `InsetView` with RMS and channel activity. Refresh
+updates existing graphics; trace redraws and trace-axis limits do not own inset
+positioning or delete the inset. The controller hides inactive layers on every
+frame and deletes the views on session reinitialization. All types retain the
+existing upper-right anchor and size settings; simultaneous inset types can still
+overlap, as before.
+
+`ce.processing.spikeWaveformPCA` preserves the legacy coefficient calculation,
+with waveform samples as observations and spikes as variables. Sorted and detected
+spikes use independent fits and per-source normalization; the inset retains raw
+coefficients for inspection. `ce.processing.spikeAmplitudeDistribution` preserves
+the peak-to-peak waveform calculation and 20 histogram edges. Units follow the
+input source: the viewer labels detection-filter samples in microvolts and scaled
+trace samples as display units. These are structural extractions with guards for
+short windows, constant data and missing components, not a change to the scientific
+PCA definition or amplitude scaling.
+
+Spike-count curves support physical channel selection and repeat-click/ring-click
+deselection. Amplitude and PCA remain nonselectable summaries. The matrix retains
+internal unit indices in `Image.UserData` and does not reinterpret them as channels
+or introduce unit-picking behavior. Its independent color scale represents counts
+in the current window, including an explicit empty-window state.
+
+`tests/testSpikeInsets.m` checks numerical references, channel identity, object
+reuse, empty/rank-deficient data, colormap isolation and cleanup. Background GUI
+scenario 34 covers the actual controls, navigation, toggles, selection, subset
+filtering, resize and raw/LFP switching. Native pointer and Retina appearance
+checks remain separate and require an explicitly requested visible run.

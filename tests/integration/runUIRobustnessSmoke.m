@@ -81,6 +81,13 @@ for scenario=scenarios
         if scenario>=9
             time=(1:n)/2000; samples=round(120*sin(2*pi*8*time+(0:15)')+30*cos(2*pi*120*time));
         end
+        if scenario==34
+            samples=zeros(16,n);
+            for channel=1:16
+                indices=round((.1:.05:2.8)*2000)+channel;
+                samples(channel,indices)=-200;
+            end
+        end
         if scenario==22, samples(3,:)=0; samples(7,:)=samples(7,:)*5; end
         if scenario==21, samples=round(samples.*repelem([1 .25 2 0],n/4)); end
         if scenario==25
@@ -106,7 +113,7 @@ for scenario=scenarios
             events=struct('timestamps',[1.9 2.1;2.9 3.1;3.9 4.1],'peaks',[2;3;4]);
             ce.io.writeMat(fullfile(folder,'synthetic.layout.events.mat'),struct('layout',events));
         end
-        if ismember(scenario,[12 21 32])
+        if ismember(scenario,[12 21 32 34])
             spikes=struct('UID',1:4,'numcells',4,'sr',2000,'shankID',1:4,'maxWaveformCh1',[1 5 9 13], ...
                 'processinginfo',struct('version',3,'function','loadSpikes'));
             spikes.times=arrayfun(@(k) ((.05:.1:5.85)+k*.01)',1:4,'UniformOutput',false);
@@ -399,7 +406,76 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==31
+                if scenario==34
+                    names={'spikePcaInset','spikeAmplitudeInset','spikeCountInset','spikeMatrixInset'};
+                    if phase==0
+                        s.UI.panel.spikes.showSpikes.Value=1; s.UI.panel.spikes.showSpikes.Callback([],[]);
+                        s.UI.panel.general.detectSpikes.Value=1;
+                        s.UI.panel.general.detectThreshold.String='-20'; s.UI.panel.general.detectThreshold.Callback([],[]);
+                        s.UI.panel.spikes.PCA_electrodeGroup.String='1 2';
+                        s.UI.panel.spikes.PCA_electrodeGroup.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(~current.UI.settings.showSpikesPCAspace);
+                        s.UI.panel.spikes.PCA_electrodeGroup.String='1';
+                        s.UI.panel.spikes.showSpikesPCAspace.Value=1; s.UI.panel.spikes.showSpikesPCAspace.Callback([],[]);
+                        s.UI.panel.spikes.showSpikeMatrix.Value=1; s.UI.panel.spikes.showSpikeMatrix.Callback([],[]);
+                        for action={'showDetectedSpikesPCAspace','showDetectedSpikesAmplitudeDistribution','showDetectedSpikesCountAcrossChannels'}
+                            callback=findCallback(fig,action{1}); callback([],[]);
+                        end
+                        s.UI.elements.lower.time.String='0'; s.UI.elements.lower.time.Callback([],[]);
+                        phase=1; return
+                    elseif phase==1
+                        for k=1:numel(names)
+                            view=s.UI.(names{k}); assert(isvalid(view) && strcmp(view.Background.Visible,'on'));
+                            transitionState.(names{k})=view;
+                        end
+                        assert(~isempty(s.UI.spikePcaInset.Coefficients{1}) && ~isempty(s.UI.spikePcaInset.Coefficients{2}));
+                        v=s.UI.spikeCountInset; counts=zeros(1,16);
+                        for channel=s.UI.channelOrder, counts(channel)=sum(s.raster.channel==channel); end
+                        assert(isequal(v.Values,counts) && sum(counts)>0);
+                        point=v.Points(1); channel=point.UserData(1);
+                        point.ButtonDownFcn(point,struct('IntersectionPoint',[point.XData(1) point.YData(1) 0]));
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(current.UI.channelSelection==channel && ~isempty(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight')));
+                        v.Selection.ButtonDownFcn([],[]); current=state(findCallback(fig,'loadFromFile')); assert(isempty(current.UI.channelSelection));
+                        idx=s.data.spikes.spindices(:,1)>s.UI.t0 & s.data.spikes.spindices(:,1)<s.UI.t0+s.UI.settings.windowDuration;
+                        counts=histcounts(s.data.spikes.spindices(idx,2),1:5);
+                        image=s.UI.spikeMatrixInset.Image; ids=image.UserData;
+                        assert(isequal(image.CData(ids>0),reshape(counts(ids(ids>0)),[],1)));
+                        s.UI.panel.general.detectThreshold.String='-1000000'; s.UI.panel.general.detectThreshold.Callback([],[]);
+                        s.UI.elements.lower.time.String='3'; s.UI.elements.lower.time.Callback([],[]);
+                        phase=2; return
+                    elseif phase==2
+                        for k=1:numel(names), assert(s.UI.(names{k})==transitionState.(names{k})); end
+                        assert(isempty(s.UI.spikePcaInset.Coefficients{2}) && ~isempty(s.UI.spikePcaInset.Coefficients{1}));
+                        assert(isempty(s.UI.spikeAmplitudeInset.Curve.XData));
+                        assert(all(s.UI.spikeCountInset.Values==0) && isequal(s.UI.spikeCountInset.Axes.YLim,[0 1]));
+                        s.UI.panel.general.detectSpikes.Value=0; s.UI.panel.general.detectThreshold.Callback([],[]);
+                        s.UI.cellSelectionControls.none.Callback(s.UI.cellSelectionControls.none,[]);
+                        phase=3; return
+                    elseif phase==3
+                        assert(~isfield(s.ephys,'filt'),'Detection samples from a previous window must not remain cached.');
+                        assert(strcmp(s.UI.spikeAmplitudeInset.Background.Visible,'off') && strcmp(s.UI.spikeCountInset.Background.Visible,'off'));
+                        assert(~any(s.UI.spikeMatrixInset.Image.CData(:)) && ~isempty(s.UI.spikeMatrixInset.Status.String));
+                        s.UI.panel.spikes.showSpikeMatrix.Value=0; s.UI.panel.spikes.showSpikeMatrix.Callback([],[]);
+                        s.UI.panel.spikes.showSpikesPCAspace.Value=0; s.UI.panel.spikes.showSpikesPCAspace.Callback([],[]);
+                        phase=4; return
+                    elseif phase==4
+                        for k=1:numel(names), assert(strcmp(s.UI.(names{k}).Background.Visible,'off')); end
+                        s.UI.cellSelectionControls.all.Callback(s.UI.cellSelectionControls.all,[]);
+                        s.UI.panel.spikes.showSpikeMatrix.Value=1; s.UI.panel.spikes.showSpikeMatrix.Callback([],[]);
+                        s.UI.panel.spikes.showSpikesPCAspace.Value=1; s.UI.panel.spikes.showSpikesPCAspace.Callback([],[]);
+                        s.UI.panel.general.plotStyle.Value=4; s.UI.panel.general.plotStyle.Callback([],[]);
+                        phase=5; return
+                    else
+                        assert(s.ephys.sr==1000 && ~isfield(s.ephys,'filt'));
+                        assert(s.UI.spikeMatrixInset==transitionState.spikeMatrixInset && s.UI.spikePcaInset==transitionState.spikePcaInset);
+                        fig.WindowState='normal'; fig.Position=[100 100 1000 700]; drawnow;
+                        for k=[1 4]
+                            v=s.UI.(names{k}); v.resize(); bounds=getpixelposition(s.UI.plot_axis1); box=getpixelposition(v.Panel);
+                            assert(box(1)>=bounds(1) && box(1)+box(3)<=bounds(1)+bounds(3));
+                        end
+                    end
+                elseif scenario==31
                     file=fullfile(folder,'synthetic.session.mat'); before=ce.pipeline.fileFingerprint(file);
                     s.UI.panel.notes.text.String='Unsaved close draft'; % Close must flush an uncommitted edit control.
                     fig.CloseRequestFcn([],[]); assert(isgraphics(fig));

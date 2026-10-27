@@ -151,10 +151,10 @@ acceptance checks, not just adding package directories or controls.
    representative reference recordings. Record remaining platform/format limits.
 4. **Finish UI/plot modernization and release preparation.** Explicitly migrate
    all four remaining NeuroScope2 insets onto the shared framework:
-   - [ ] PCA
-   - [ ] Amplitude distribution
-   - [ ] Spike count
-   - [ ] Spike matrix
+   - [x] PCA
+   - [x] Amplitude distribution
+   - [x] Spike count
+   - [x] Spike matrix
    Preserve calculations, physical channel/unit identities and existing controls;
    share positioning/lifecycle, backgrounds and selection conventions where
    applicable. Validate navigation, resize, mode changes, missing data and cleanup.
@@ -177,6 +177,43 @@ test evidence and outstanding limitations below. Do not mark a later phase done
 merely because its directories exist.
 
 ## Execution record
+
+### 2026-10-27: Remaining NeuroScope2 inset migration
+
+PCA, amplitude distribution, channel spike count and unit spike matrix now use
+`ce.ui.neuroscope.InsetView` subclasses. Their graphics persist across navigation,
+with independent axes, shared positioning, translucent backgrounds and lifecycle
+cleanup. The existing controls and relative-size preferences remain in use.
+Spike-count points carry physical channel IDs and share selection, deselection,
+trace highlighting and the selected-value message with the RMS/quality views.
+The matrix has its own count scale and preserves the original unit-index grid
+and subset/time-window rules. Empty windows now show a zero/empty state without
+reusing old data or dividing by zero. Existing insets retain their upper-right
+anchor; automatic arrangement of multiple enabled inset types is not part of this
+migration.
+
+Two waveform calculations moved into `ce.processing`. Numerical reference tests
+compare complete nondegenerate waveforms against the original calculations.
+PCA deliberately retains the legacy coefficient convention (spikes as variables),
+including separate fits and normalization for sorted and detected spikes; it is
+not redefined as a conventional waveform-score embedding. The amplitude histogram
+retains its source and scaling behavior; filtered/display-scaled data is now labeled
+as display units instead of incorrectly implying microvolts. Complete-window
+bounds, flat-signal bins and rank-deficient PCA receive explicit handling.
+
+The controller also drops the detection-filter cache when loading a new window and
+validates the PCA electrode group as a finite integer. Other controller/pipeline
+extractions and the wider four-track plan remain open; completing these four
+insets does not complete track 4 or establish release readiness.
+
+Validation: **395 component tests passed**, including eight new reference and
+inset regressions. Background GUI scenarios **12, 25, 33 and 34** passed, covering
+existing spike controls, channel activity, session handoffs and all four migrated
+insets. **Nine MATLAB parse checks** passed. All checks used the background
+launcher; no visible screenshots or native-pointer/Retina checks were performed.
+The frozen source metadata fingerprint remained unchanged; recording writes were
+confined to temporary synthetic fixtures.
+
 
 ### 2026-10-27: Background plotting verification
 
