@@ -1,4 +1,9 @@
-function generateCommonCoordinates(session)
+function ccf=generateCommonCoordinates(session,varargin)
+        p=inputParser;
+        addParameter(p,'plots',true,@islogical);
+        addParameter(p,'saveMat',true,@islogical);
+        parse(p,varargin{:});
+        plots=p.Results.plots;
         
         if ~isfield(session.extracellular,'chanCoords')
             % Generating channel coords
@@ -8,14 +13,14 @@ function generateCommonCoordinates(session)
             chanCoords = session.extracellular.chanCoords;
         end
         
-        ccf = {};
+        ccf = struct;
         ccf.x = [];
         ccf.y = [];
         ccf.z = [];
         requiredFields = {'ap','ml','depth','ap_angle','ml_angle','rotation'};
         nChannelsProcessed = 0;
         
-        figure
+        if plots, figure; end
         for i = 1:numel(session.animal.probeImplants)
             % Loading implant coordinates
             implantCoordinate = session.animal.probeImplants{i};
@@ -35,10 +40,10 @@ function generateCommonCoordinates(session)
             chanCoords1.z = chanCoords1.z(:);
             
             % Calculating the common coordinates
-            ccf1(i) = bregma_to_CCF(chanCoords1,implantCoordinate);
+            ccf1(i) = bregma_to_CCF(chanCoords1,implantCoordinate,'plots',plots);
             
             % Adding 
-            text(ccf1(i).implantVector(1,1),ccf1(i).implantVector(1,3),ccf1(i).implantVector(1,2),num2str(i),'HorizontalAlignment','center','VerticalAlignment','bottom');
+            if plots, text(ccf1(i).implantVector(1,1),ccf1(i).implantVector(1,3),ccf1(i).implantVector(1,2),num2str(i),'HorizontalAlignment','center','VerticalAlignment','bottom'); end
             
             % Combining CCFs from multiple probes
             ccf.x = [ccf.x;ccf1(i).x];
@@ -49,5 +54,5 @@ function generateCommonCoordinates(session)
         end
         
         % Saving the ccf to a basename.ccf.channelInfo.mat file
-        saveStruct(ccf,'channelInfo','session',session);
+        if p.Results.saveMat, saveStruct(ccf,'channelInfo','session',session); end
     end

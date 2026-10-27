@@ -73,3 +73,20 @@ no longer prevent the editor from opening.
 Validation: three candidate tests, background editor scenarios 1, 36, 37 and the
 new scenario 40 passed; the latter exercises failed/retried/cancelled input saves,
 text-tag preservation, bounded group edits and unchanged session-file bytes.
+
+## 5. Remaining imports and generation
+
+Merge points, XML bad channels, database refresh and generated coordinates now
+use the existing candidate validation/review transaction. Picker cancellation is
+handled before building a path; the XML picker now requests XML, not KWIK files.
+Database refresh requests `saveMat=false`, preserves local identity/custom fields,
+and waits for Apply/Save. Merge-point epochs match existing names, retaining
+annotations and tracking references. Coordinate generation checks physical channel
+coverage. Common-coordinate generation can return a candidate without plotting or
+saving; its public defaults remain compatible. Accepted common coordinates live
+in `session.extracellular.ccf`; legacy callers can still export the CCF MAT file.
+
+Validation: three import/generation tests and background scenarios 24 and 41
+passed (Cancel/Apply, malformed inputs, producer failure, epoch name matching and
+coordinate generation with no source writes). Live database service behavior was
+not exercised; no database connection or external writes were needed.

@@ -28,7 +28,7 @@ writeStub('db_is_active','function value=db_is_active; value=false; end');
 writeStub('trackGoogleAnalytics','function trackGoogleAnalytics(varargin); end');
 writeStub('msgbox','function value=msgbox(varargin); value=[]; end');
 writeStub('warndlg','function value=warndlg(varargin); disp(varargin{1}); value=[]; end');
-if any(ismember(scenarios,[35 36 37 38 39 40])), writeStub('helpdlg','function value=helpdlg(varargin); disp(varargin{1}); value=[]; end'); end
+if any(ismember(scenarios,[35 36 37 38 39 40 41])), writeStub('helpdlg','function value=helpdlg(varargin); disp(varargin{1}); value=[]; end'); end
 writeStub('uiputfile','function [file,folder]=uiputfile(varargin); file=0; folder=0; end');
 addpath(folder); cd(folder); clear gui_session NeuroScope2 uiwait; rehash;
 name=ce.io.basenameFromBasepath(source); sourceFile=fullfile(source,[name,'.session.mat']);
@@ -40,7 +40,7 @@ for scenario=scenarios
     completed=false; phase=0; metadataVisits=0;
     session=original; session.general.basePath=folder;
     if ismember(scenario,[27 28 29]), session.bookmarks=struct('name',{'First','Second'},'time',{1,2}); end
-    if ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40])
+    if ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40 41])
         session.general.duration=2; session.extracellular.nChannels=4;
         session.extracellular.sr=100; session.extracellular.nSamples=200;
         session.extracellular.precision='int16'; session.extracellular.fileName='preview.dat';
@@ -82,9 +82,9 @@ for scenario=scenarios
         session.analysisTags=struct('Code','001');
         session.timeSeries.adc=struct('nChannels',8);
     end
-    if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40])
+    if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40 41])
         file=fullfile(folder,[name,'.session.mat']);
-        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39 40]), file=fullfile(folder,'edited-metadata.mat'); end
+        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39 40 41]), file=fullfile(folder,'edited-metadata.mat'); end
         ce.io.writeMat(file,struct('session',session));
         baseline=ce.pipeline.fileFingerprint(file);
     else
@@ -224,7 +224,7 @@ for scenario=scenarios
     if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
     try
-        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39 40]), [returned,~,status]=gui_session('edited-metadata.mat');
+        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39 40 41]), [returned,~,status]=gui_session('edited-metadata.mat');
         elseif scenario<=3, [returned,~,status]=gui_session(session);
         else, NeuroScope2('basepath',folder,'basename','synthetic','layoutPreferencesFile',fullfile(folder,'layout.mat'),'sidebarExtensions',extensions); end
     catch exception
@@ -235,7 +235,7 @@ for scenario=scenarios
     if isappdata(0,'ceSwitchFile'), rmappdata(0,'ceSwitchFile'); end
     if ~isempty(failure), rethrow(failure); end
     assert(completed,'GUI test did not complete.');
-    if ismember(scenario,[1 3 23 24 27 29 35 36 37 38 39 40])
+    if ismember(scenario,[1 3 23 24 27 29 35 36 37 38 39 40 41])
         assert(status==0 && isequaln(returned,session),'Cancel/close must restore input metadata.');
     elseif scenario==28
         assert(status==1 && strcmp(returned.bookmarks(1).name,'Edited') && returned.bookmarks(1).time==2.5);
@@ -275,8 +275,10 @@ summary.sourceUnchanged=true; disp(summary);
         review=findall(0,'Type','figure','Tag','ceSessionImportReview');
         if ~isempty(review)
             table=findall(review,'Type','uitable'); assert(~isempty(table.Data));
-            assert(any(strcmp(table.Data(:,1),'general.notes')));
-            row=find(strcmp(table.Data(:,1),'general.notes'),1);
+            if scenario==24
+                assert(any(strcmp(table.Data(:,1),'general.notes')));
+                row=find(strcmp(table.Data(:,1),'general.notes'),1);
+            else, row=1; end
             table.CellSelectionCallback([],struct('Indices',[row 2]));
             capture(review,'import-review');
             action=getappdata(0,'ceAuditImportAction');
@@ -307,15 +309,29 @@ summary.sourceUnchanged=true; disp(summary);
             end
         end
         for candidate=figs(:)'
-            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
+            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40 41])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
                 fig=candidate; break
             end
         end
         if isempty(fig), error('test:MissingFigure','The GUI reached its wait boundary without a figure.'); end
         try
-            if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40])
+            if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40 41])
                 s=state(findCallback(fig,'performStructValidation'));
-                if scenario==40
+                if scenario==41
+                    before=s.session;
+                    points=struct('foldernames',{{'Second','First'}},'timestamps',[1.1 2;0 .9]);
+                    ce.io.writeMat(fullfile(folder,[name,'.MergePoints.events.mat']),struct('MergePoints',points));
+                    cb=findCallback(fig,'importEpochsIntervalsFromMergePoints');
+                    setappdata(0,'ceAuditImportAction','Cancel'); cb([],[]);
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                    setappdata(0,'ceAuditImportAction','Apply to draft'); cb([],[]);
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(strcmp(current.session.epochs{1}.name,'First') && current.session.epochs{1}.stopTime==.9);
+                    press(s.UI.tabs.chanCoords,'Generate');
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(all(isfinite(current.session.extracellular.chanCoords.x)));
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); s.UI.button.cancel.Callback([],[]);
+                elseif scenario==40
                     before=s.session;
                     s.UI.table.inputs.Data{1,1}=true;
                     dialogAction=@(child) remainingDialog(child,'inputCancel'); press(s.UI.tabs.inputs,'Edit input'); dialogAction=[];

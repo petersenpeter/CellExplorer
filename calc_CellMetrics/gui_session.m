@@ -781,7 +781,8 @@ uiwait(UI.fig)
         end
     end
 
-    function reviewMetadataImport(producer,label)
+    function applied=reviewMetadataImport(producer,label)
+        applied=false;
         before=session; parametersBefore=parameters; directoryBefore=pwd;
         directoryCleanup=onCleanup(@() cd(directoryBefore)); %#ok<NASGU>
         controls=findall(UI.fig,'Type','uicontrol'); values=cell(numel(controls),1);
@@ -801,6 +802,7 @@ uiwait(UI.fig)
             session=candidate; parameters=draftParameters;
             importSessionStruct;
             if strcmp(tabsList{UI.activeTab},'preview'), refreshSessionPreview; end
+            applied=true;
             MsgLog([label,' applied to draft. Use Save to write the session file.'],2)
         catch exception
             session=before; parameters=parametersBefore;
@@ -1082,19 +1084,8 @@ uiwait(UI.fig)
     end
     
     function importEpochsIntervalsFromMergePoints(~,~)
-        % Epochs derived from MergePoints
-        if exist(fullfile(UI.edit.basepath.String,[UI.edit.session.String,'.MergePoints.events.mat']),'file')
-            temp = load(fullfile(UI.edit.basepath.String,[UI.edit.session.String,'.MergePoints.events.mat']));
-            for i = 1:size(temp.MergePoints.foldernames,2)
-                session.epochs{i}.name = temp.MergePoints.foldernames{i};
-                session.epochs{i}.startTime = temp.MergePoints.timestamps(i,1);
-                session.epochs{i}.stopTime = temp.MergePoints.timestamps(i,2);
-            end
-            updateEpochsList
-            MsgLog('Epochs updated',2)
-        else
-            MsgLog(['No ', UI.edit.session.String,'.MergePoints.events.mat',' exist in basepath'],2)
-        end
+        file=fullfile(UI.edit.basepath.String,[UI.edit.session.String,'.MergePoints.events.mat']);
+        reviewMetadataImport(@(draft) ce.io.importMergePointEpochs(draft,file),'Merge-point epoch intervals');
     end
 
     function importFromFiles(~,~)
@@ -1426,29 +1417,26 @@ uiwait(UI.fig)
     end
     
     function success = updateFromDB
-        success = 0;
-        if enableDatabase 
-            try
-            if isfield(session.general,'entryID') && isnumeric(session.general.entryID)
-                session = db_set_session('sessionId',session.general.entryID,'changeDir',false,'saveMat',true);
-            else
-                session = db_set_session('sessionName',session.general.name,'changeDir',false,'saveMat',true);
-            end
-            if ~isempty(session)
-                if uiLoaded
-                    importSessionStruct
-                end
-                success = 1;
-            end
-            catch 
-                warning('Database tools not working');
-
-            end
+        success=0;
+        if ~enableDatabase, warning('Database tools not available'); return; end
+        if uiLoaded
+            success=reviewMetadataImport(@databaseCandidate,'Database metadata');
         else
-            warning('Database tools not available');
+            try, session=databaseCandidate(session); success=1;
+            catch exception, warning('Database metadata not loaded: %s',exception.message); end
         end
     end
-    
+
+    function candidate=databaseCandidate(draft)
+        if isfield(draft.general,'entryID') && isnumeric(draft.general.entryID) && ~isempty(draft.general.entryID)
+            loaded=db_set_session('sessionId',draft.general.entryID,'changeDir',false,'saveMat',false);
+        else
+            loaded=db_set_session('sessionName',draft.general.name,'changeDir',false,'saveMat',false);
+        end
+        assert(isstruct(loaded) && isscalar(loaded),'ce:data:DatabaseSession','Database returned no session.');
+        candidate=ce.data.mergeSessionTemplate(draft,loaded);
+    end
+
     function UIsetValue(fieldNameIn,valueIn)
         if any(strcmp(valueIn,fieldNameIn.String))
             fieldNameIn.Value = find(strcmp(valueIn,fieldNameIn.String));
@@ -3383,7 +3371,7 @@ uiwait(UI.fig)
     end
     
     function generateCommonCoordinates1
-        generateCommonCoordinates(session)
+        reviewMetadataImport(@(draft) ce.data.generatedSessionCoordinates(draft,true),'Common coordinates');
     end
     
     function importChannelMap1(~,~)
@@ -3400,21 +3388,9 @@ uiwait(UI.fig)
     end
 
     function generateChannelMap1(~,~)
-        readBackChanCoords
-        [CellExplorer_path,~,~] = fileparts(which('CellExplorer.m'));
-        if isfield(session.animal,'probes') && exist(fullfile(CellExplorer_path,'+ChanCoords',[session.animal.probeImplants{1}.probe,'.probes.chanCoords.channelInfo.mat']),'file')
-            load(fullfile(CellExplorer_path,'+ChanCoords',[session.animal.probeImplants{1}.probe,'.probes.chanCoords.channelInfo.mat']),'chanCoords');
-            session.extracellular.chanCoords = chanCoords;
-            MsgLog('Loaded predefined channel coordinates',2)
-        else
-            chanCoords = generateChanCoords(session);
-            MsgLog('Generated new channel coordinates. Check command window for details',2)
-        end
-        session.extracellular.chanCoords = chanCoords;
-        updateChanCoords;
-        plotChannelMap1
+        reviewMetadataImport(@(draft) ce.data.generatedSessionCoordinates(draft,false),'Generated channel coordinates');
     end
-    
+
     function exportChannelMap1(~,~)
         readBackChanCoords
         % Saving chanCoords to basename.chanCoords.channelInfo.mat file
@@ -3465,44 +3441,9 @@ uiwait(UI.fig)
     end
 
     function importBadChannelsFromXML(~,~)
-        [file2,basepath2] = uigetfile('*.kwik','Please select the *.kwik file');
-        xml_filepath = fullfile(basepath2,file2);
-        if ~isempty(xml_filepath) && ~isequal(xml_filepath,0)
-            sessionInfo = LoadXml(xml_filepath);
-            
-            % Removing dead channels by the skip parameter in the xml
-            order = [sessionInfo.AnatGrps.Channels];
-            skip = find([sessionInfo.AnatGrps.Skip]);
-            badChannels_skipped = order(skip)+1;
-            
-            % Removing dead channels by comparing AnatGrps to SpkGrps in the xml
-            if isfield(sessionInfo,'SpkGrps')
-                skip2 = find(~ismember([sessionInfo.AnatGrps.Channels], [sessionInfo.SpkGrps.Channels])); % finds the indices of the channels that are not part of SpkGrps
-                badChannels_synced = order(skip2)+1;
-            else
-                badChannels_synced = [];
-            end
-            
-            if isfield(session,'channelTags') && isfield(session.channelTags,'Bad')
-                session.channelTags.Bad.channels = unique([session.channelTags.Bad.channels,badChannels_skipped,badChannels_synced]);
-            else
-                session.channelTags.Bad.channels = unique([badChannels_skipped,badChannels_synced]);
-            end
-            if isempty(session.channelTags.Bad.channels)
-                session.channelTags.Bad = rmfield(session.channelTags.Bad,'channels');
-            end
-            if isfield(session.channelTags,'Bad') && isfield(session.channelTags.Bad,'channels') && ~isempty(session.channelTags.Bad.channels)
-                msgbox([num2str(length(session.channelTags.Bad.channels)),' bad channels detected (' num2str(session.channelTags.Bad.channels),')'])
-            else
-                msgbox('No bad channels detected')
-                if isfield(session.channelTags,'Bad')
-                    session.channelTags = rmfield(session.channelTags,'Bad');
-                end
-            end
-            updateTagList
-        else
-            MsgLog(['xml file not accessible: ' xml_filepath],4)
-        end
+        [file,folder]=uigetfile('*.xml','Select the session XML file');
+        if isequal(file,0) || isequal(folder,0), return; end
+        reviewMetadataImport(@(draft) ce.io.importBadChannelXML(draft,fullfile(folder,file)),'Bad channels from XML');
     end
 
     function MsgLog(message,priority)
