@@ -178,6 +178,21 @@ merely because its directories exist.
 
 ## Execution record
 
+### Ten-step implementation and release preparation — 27 October 2026
+
+The next ten steps are tracked in [their implementation record](ten-step-implementation.md),
+with one commit per step. This pass covers explicit spike/metric identities,
+NeuroScope recovery and personal preferences, remaining metadata editor
+transactions, staged import/generation, coordinate/record-order extraction,
+pipeline output ownership, measured refresh improvements, simultaneous inset
+layout/export, and cross-interface release preparation.
+
+See [release readiness](2.0-release-readiness.md) for migration and extension
+contracts, reproducible background checks and outstanding native/platform tests.
+The original broad migration inventory remains the long-term scope; completing
+this pass does not declare every entry in that inventory migrated.
+
+
 ### 2026-10-27: Typed epoch, tracking, sorting and time-series drafts
 
 The four remaining record dialogs and their inline table editors now build

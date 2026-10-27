@@ -19,3 +19,16 @@ legacy=struct('windowDuration',nan,'scalingFactor',-1,'primaryColor',[1 2 1],'st
 v=ce.ui.neuroscope.readViewerPreferences(tempname,legacy,defaults,fieldnames(defaults)');
 verifyEqual(t,v,defaults);
 end
+function testRecentHistoryMigratesWithoutChangingLegacy(t)
+folder=tempname; mkdir(folder); cleanup=onCleanup(@() rmdir(folder,'s')); %#ok<NASGU>
+legacy=fullfile(folder,'legacy.mat'); file=fullfile(folder,'personal','history.mat');
+recentSessions=struct('basepaths',{{'/old'}},'basenames',{{'old'}});
+ce.io.writeMat(legacy,struct('recentSessions',recentSessions)); hash=ce.pipeline.fileFingerprint(legacy);
+for k=1:20
+    value=ce.ui.neuroscope.recordRecentSession(file,sprintf('/recording%d',k),sprintf('name%d',k),legacy);
+end
+verifyNumElements(t,value.basepaths,15); verifyEqual(t,value.basenames{end},'name20');
+value=ce.ui.neuroscope.recordRecentSession(file,'/recording19','name19',legacy);
+verifyNumElements(t,value.basepaths,15); verifyEqual(t,value.basenames{end},'name19');
+verifyEqual(t,ce.pipeline.fileFingerprint(legacy),hash);
+end

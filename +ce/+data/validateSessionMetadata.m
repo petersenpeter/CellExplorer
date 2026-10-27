@@ -21,12 +21,14 @@ if isstruct(session) && isscalar(session)
         add('general.name','Use a session name without directory separators.');
     end
     n=get('extracellular.nChannels');
+    for coordinates={'chanCoords','ccf'}
     for axis={'x','y','z'}
-        field=['extracellular.chanCoords.',axis{1}]; value=get(field);
+        field=['extracellular.',coordinates{1},'.',axis{1}]; value=get(field);
         if ~isempty(value) && (~isnumeric(value) || ~isreal(value) || ~isvector(value) || ...
                 any(isinf(value)) || ~isequal(numel(value),n))
             add(field,'Provide one coordinate per recording channel (NaN for unknown sites), or leave empty.');
         end
+    end
     end
     scalar('extracellular.chanCoords.shankSpacing',false,true);
     scalar('extracellular.chanCoords.verticalSpacing',false,true);

@@ -1666,7 +1666,7 @@ uiwait(UI.fig)
                 tableData{fn,1} = false;
                 tableData{fn,2} = [num2str(fn),' (',num2str(length(session.extracellular.(group).channels{fn})),')'];
                 tableData{fn,3} = num2str(session.extracellular.(group).channels{fn});
-                if isfield(session.extracellular.(group),'label') && size(session.extracellular.(group).label,2)>=fn
+                if isfield(session.extracellular.(group),'label') && numel(session.extracellular.(group).label)>=fn
                     tableData{fn,4} = session.extracellular.(group).label{fn};
                 else
                     tableData{fn,4} = '';
@@ -3025,9 +3025,9 @@ uiwait(UI.fig)
             session=ce.data.reindexSessionRecords(session,group,find(~[UI.table.(group).Data{:,1}]));
             updateTagList; updateBrainRegionList;
             if strcmp(group,'electrodeGroups')
-                session.extracellular.nElectrodeGroups = size(session.extracellular.(group).channels,2);
+                session.extracellular.nElectrodeGroups = numel(session.extracellular.(group).channels);
             else
-                session.extracellular.nSpikeGroups = size(session.extracellular.(group).channels,2);
+                session.extracellular.nSpikeGroups = numel(session.extracellular.(group).channels);
             end
             updateChannelGroupsList(group)
         else
@@ -3055,14 +3055,14 @@ uiwait(UI.fig)
             else
                 initChannels = num2str(session.extracellular.(group).channels{regionIn});
             end
-            if isfield(session.extracellular.(group),'label') && size(session.extracellular.(group).label,2)>=regionIn && ~isempty(session.extracellular.(group).label{regionIn})
+            if isfield(session.extracellular.(group),'label') && numel(session.extracellular.(group).label)>=regionIn && ~isempty(session.extracellular.(group).label{regionIn})
                 initLabel = session.extracellular.(group).label{regionIn};
             else
                 initLabel = '';
             end
         else
-            if isfield(session.extracellular,'electrodeGroups') && isfield(session.extracellular.(group),'channels') 
-                initElectrodeGroups = num2str(size(session.extracellular.(group).channels,2)+1);
+            if isfield(session.extracellular,group) && isfield(session.extracellular.(group),'channels')
+                initElectrodeGroups = num2str(numel(session.extracellular.(group).channels)+1);
             else
                 initElectrodeGroups = 1;
                 % New groups are committed only by Save.

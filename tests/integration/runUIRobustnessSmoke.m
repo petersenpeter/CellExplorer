@@ -141,7 +141,7 @@ for scenario=scenarios
             events=struct('timestamps',[1.9 2.1;2.9 3.1;3.9 4.1],'peaks',[2;3;4]);
             ce.io.writeMat(fullfile(folder,'synthetic.layout.events.mat'),struct('layout',events));
         end
-        if ismember(scenario,[12 21 32 34])
+        if ismember(scenario,[12 21 32 34 42])
             spikes=struct('UID',1:4,'numcells',4,'sr',2000,'shankID',1:4,'maxWaveformCh1',[1 5 9 13], ...
                 'processinginfo',struct('version',3,'function','loadSpikes'));
             spikes.times=arrayfun(@(k) ((.05:.1:5.85)+k*.01)',1:4,'UniformOutput',false);
@@ -149,6 +149,13 @@ for scenario=scenarios
             cell_metrics=struct('UID',1:4,'general',struct('cellCount',4,'basename','synthetic'), ...
                 'firingRate',[5 15 8 20],'putativeCellType',{{'Pyramidal','Interneuron','Pyramidal','Interneuron'}}, ...
                 'brainRegion',{{'CA1','CA1','CA3','CA3'}});
+            if scenario==42
+                spikes.UID=[91 17 53 8]; spikes.cluID=[10 0 52 7]; order=[3 1 4 2];
+                cell_metrics.UID=spikes.UID(order); cell_metrics.cluID=spikes.cluID(order);
+                cell_metrics.firingRate=cell_metrics.firingRate(order);
+                cell_metrics.putativeCellType=cell_metrics.putativeCellType(order);
+                cell_metrics.brainRegion=cell_metrics.brainRegion(order);
+            end
             ce.io.writeMat(fullfile(folder,'synthetic.spikes.cellinfo.mat'),struct('spikes',spikes));
             ce.io.writeMat(fullfile(folder,'synthetic.cell_metrics.cellinfo.mat'),struct('cell_metrics',cell_metrics));
         end
@@ -205,6 +212,13 @@ for scenario=scenarios
         setappdata(0,'ceDepartureChoice','Cancel');
         writeStub('questdlg','function answer=questdlg(varargin); answer=getappdata(0,''ceDepartureChoice''); end');
         rehash;
+    end
+    if scenario==43
+        recoveryFile=fullfile(folder,'synthetic.session.mat');
+        transitionState.hash=ce.pipeline.fileFingerprint(recoveryFile);
+        recoveryDraft=session; recoveryDraft.general.notes='Recovered viewer notes';
+        journal=ce.curation.ViewerDraftJournal(folder); journal.checkpoint(recoveryFile,transitionState.hash,recoveryDraft);
+        writeStub('questdlg','function answer=questdlg(varargin); if strcmp(varargin{2},''Recover unsaved edits''), answer=''Restore''; else, answer=''Discard''; end; end'); rehash;
     end
     if scenario==33
         transitionState.candidate=fullfile(folder,'candidate'); mkdir(transitionState.candidate);
@@ -600,7 +614,31 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==34
+                if scenario==42
+                    if phase==0
+                        s.UI.panel.spikes.showSpikes.Callback([],[]);
+                        s.UI.panel.cell_metrics.useMetrics.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isequal(current.UI.metricToSpike,[3 1 4 2]));
+                        assert(isequal(current.data.cell_metrics.UID,[53 91 8 17]));
+                        s.UI.table.cells.Data(:,1)={false}; s.UI.table.cells.Data{1,1}=true;
+                        s.UI.table.cells.CellEditCallback(s.UI.table.cells,[]);
+                        phase=1; return
+                    end
+                    assert(all(s.spikes_raster.UID==3) && ~isempty(s.spikes_raster.UID));
+                    assert(isequal(s.UI.params.subsetTable,3));
+                    s.UI.menu.cellExplorer.saveCellMetrics.MenuSelectedFcn([],[]);
+                    saved=load(fullfile(folder,'synthetic.cell_metrics.cellinfo.mat'));
+                    assert(isequal(saved.cell_metrics.UID,[53 91 8 17]));
+                    completed=true; fig.CloseRequestFcn([],[]); return
+                elseif scenario==43
+                    assert(strcmp(s.data.session.general.notes,'Recovered viewer notes'));
+                    assert(~strcmp(s.UI.savedDraft.session.general.notes,'Recovered viewer notes'));
+                    assert(strcmp(transitionState.hash,ce.pipeline.fileFingerprint(recoveryFile)));
+                    completed=true; fig.CloseRequestFcn([],[]);
+                    probe=ce.curation.ViewerDraftJournal(folder); assert(isempty(probe.discover(recoveryFile)));
+                    assert(strcmp(transitionState.hash,ce.pipeline.fileFingerprint(recoveryFile))); return
+                elseif scenario==34
                     names={'spikePcaInset','spikeAmplitudeInset','spikeCountInset','spikeMatrixInset'};
                     if phase==0
                         s.UI.panel.spikes.showSpikes.Value=1; s.UI.panel.spikes.showSpikes.Callback([],[]);

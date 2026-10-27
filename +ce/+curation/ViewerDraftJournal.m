@@ -54,11 +54,12 @@ classdef ViewerDraftJournal < handle
                 candidates(end+1)=item;
             end
         end
-        function draft=restore(obj,item)
+        function draft=restore(obj,item,validator)
             assert(isempty(item.error),'ce:recovery:InvalidJournal','%s',item.error);
             ce.curation.verifyFileRevision(item.file,item.hash);
             ce.curation.verifyFileRevision(item.record.source,item.record.sourceHash);
             draft=item.record.draft;
+            if nargin>2, validator(draft); end
             obj.Receipts(end+1)=struct('file',item.file,'hash',item.hash,'source',item.record.source,'content','');
         end
         function retire(obj,source)

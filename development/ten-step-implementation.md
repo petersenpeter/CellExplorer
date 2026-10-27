@@ -164,3 +164,34 @@ Validation: 17 layout/spike-inset/activity tests and background scenarios 25 and
 34 passed. Layout tests cover one through six insets, narrow/tiny viewports,
 hide/delete/resize and registry cleanup. Export checks verify actual inset colors
 in PNG, PDF creation, unchanged live geometry and no visible export window.
+
+## 10. Cross-interface validation and release preparation
+
+The final pass verifies nonconsecutive/reordered UIDs through actual NeuroScope
+filtering and saving, plus restore/Discard across viewer sessions. Cluster IDs may
+repeat across shanks; the mapping now checks their namespace and declared sorting
+revisions. Accepted recovery drafts are validated before journal retirement.
+Returning to the saved state clears obsolete owned checkpoints. Recent-file
+history moves to personal storage with a read-only legacy fallback. Generated
+session CCF coordinates are now consumed by localization with explicit precedence.
+Remaining group-count updates use the number of groups, including column cells.
+
+Final verification on macOS ARM64 / MATLAB R2024b Update 9:
+
+- **436 component tests passed.**
+- **All 43 NeuroScope/session-editor callback scenarios passed.**
+- **40 changed MATLAB files passed parse checks.**
+- CellExplorer load/curation checks passed on 151-cell sessions and a 302-cell
+  batch, covering tables, navigation, tag filters, reinitialization, comparisons,
+  reload and file/database-selection boundaries (the latter use isolated stubs).
+- CellExplorer close/reopen recovery, Later, undo, pending-review retry, save order
+  and journal retirement passed on 151 tutorial cells.
+- Frozen session/spike/metric source files retained their SHA-256 fingerprints.
+  All routine figures were suppressed by the background launcher.
+
+[Release readiness and migration notes](2.0-release-readiness.md) document the
+remaining native pointer/Retina, Windows/Linux/other-MATLAB, live-database and full
+raw-recomputation checks. Those are not claimed as passed. The ten implementation
+steps are complete in separate commits; no push or release publication is made.
+Machine-readable evidence and tested MATLAB-file hashes are in
+`benchmarks/modernization-2026-10-27/final-validation.json`.

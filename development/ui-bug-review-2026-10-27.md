@@ -6,6 +6,13 @@ This combines source inspection with component tests and live callback tests on
 temporary fixtures. It is not a claim that every dialog, extension or acquisition
 format has been exercised. Tutorial research files were read only.
 
+The subsequent [ten-step pass](ten-step-implementation.md) added NeuroScope
+recovery, personal preferences, explicit UID/cluster/revision mapping, transactional
+remaining metadata dialogs/imports, reference-preserving extraction, stage output
+ownership, measured refresh improvements and shared inset layout/export. These
+close the earlier recovery/settings, row-join and remaining editor import findings;
+live database behavior and native/platform rendering are still unverified.
+
 ## Highest-priority remaining findings
 
 These are still open after this implementation. They take priority over further
@@ -13,11 +20,8 @@ visual redesign. Source evidence is distinguished from reproduced failures.
 
 | Priority | Interface / location | Finding and consequence | Next action |
 | --- | --- | --- | --- |
-| P0 | NeuroScope2: draft recovery and viewer settings | Normal close/switch and explicit metadata/event/metric writes are now guarded. Forced deletion/process interruption can still lose scientific drafts, and personal viewer settings remain mixed with session metadata. | Add persistent draft recovery and separate personal viewer state while retaining guarded saves and conflict handling. |
-| P1 | NeuroScope2: `toggleMetrics`, `plotSpikeData` | Source-inspection concern: metrics and spikes are joined by row indices without an explicit UID identity reconciliation at the UI boundary. Equal counts do not establish matching cell identities. The current tutorial fixtures have matching identities, so they do not test this risk. | Add reordered/missing/duplicated UID fixtures and an explicit mapping or rejection contract before enabling metric-driven coloring/filtering. |
 | P1 | NeuroScope2: low-frequency branch in trace preparation | Source-confirmed numerical concern: the existing path downsamples before filtering. Aliasing, edge effects and interpolation need numerical reference tests. This review preserves that scientific path. | Treat this as a separate scientific correction, using known frequency mixtures and boundary cases; do not mix it into layout work. |
 | P2 | NeuroScope2: remaining analysis controls | Source-confirmed: energy, detection thresholds, CSD/spectrogram and some channel/axis controls retain permissive numeric parsing. This patch hardens navigation, population rate and trace-filter input only. | Extend typed validation one analysis section at a time, with invalid-input rollback and active-stream Nyquist tests. |
-| P2 | Session editor: remaining import/generation paths | Source-confirmed: merge-point import, bad-channel XML import, coordinate generation and database refresh have not all adopted the new candidate/diff boundary. Startup template creation is a distinct path. | Convert these routes with format-specific fixtures; verify successful import, cancellation, missing fields and exceptions before claiming universal import coverage. |
 
 ## Fixed during this review
 

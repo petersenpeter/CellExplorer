@@ -236,3 +236,15 @@ function writeRaw(file,data)
 fid = fopen(file,'w'); cleanup = onCleanup(@() fclose(fid));
 fwrite(fid,data,'int16');
 end
+
+function testSessionCommonCoordinatesTakePrecedence(testCase)
+session=testCase.TestData.session;
+count=session.extracellular.nChannels;
+ccf=struct('x',ones(count,1),'y',ones(count,1)*2,'z',ones(count,1)*3);
+ce.io.writeMat(fullfile(session.general.basePath,'synthetic.ccf.channelInfo.mat'),struct('ccf',ccf));
+session.extracellular.ccf=ccf; session.extracellular.ccf.x(:)=7;
+geometry=ce.pipeline.resolveGeometry(session);
+verifyEqual(testCase,geometry.ccf.x,ones(count,1)*7);
+session.extracellular.ccf.x=1;
+verifyError(testCase,@() ce.pipeline.resolveGeometry(session),'ce:pipeline:InvalidCoordinates');
+end

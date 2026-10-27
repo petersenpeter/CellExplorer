@@ -28,7 +28,9 @@ end
 geometry.chanCoords = validateCoordinates(coordinates,{'x','y'},session.extracellular.nChannels,false);
 geometry.source = source;
 file = fullfile(basepath,[basename,'.ccf.channelInfo.mat']);
-if isfile(file)
+if isfield(session.extracellular,'ccf') && ~isempty(session.extracellular.ccf)
+    geometry.ccf=validateCoordinates(session.extracellular.ccf,{'x','y','z'},session.extracellular.nChannels,true);
+elseif isfile(file)
     data = load(file,'ccf');
     geometry.ccf = validateCoordinates(data.ccf,{'x','y','z'},session.extracellular.nChannels,true);
 end

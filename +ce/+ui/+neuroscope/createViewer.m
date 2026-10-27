@@ -5760,16 +5760,13 @@ next=UI.nextViewer;
             [CellExplorer_path,~,~] = fileparts(which('CellExplorer.m'));
             CellExplorer_path = fullfile(CellExplorer_path,'calc_CellMetrics');
         end
-        if exist(fullfile(CellExplorer_path,'data_NeuroScope2.mat'))
-            load(fullfile(CellExplorer_path,'data_NeuroScope2.mat'),'recentSessions');
-            sameSession = (ismember(recentSessions.basepaths,basepath) & ismember(recentSessions.basenames,basename));
-            recentSessions.basepaths(sameSession) = [];
-            recentSessions.basenames(sameSession) = [];
-            recentSessions.basepaths{end+1} = basepath;
-            recentSessions.basenames{end+1} = basename;
-        else
-            recentSessions.basepaths{1} = basepath;
-            recentSessions.basenames{1} = basename;
+        try
+            recentSessions=ce.ui.neuroscope.recordRecentSession( ...
+                fullfile(fileparts(layoutPreferencesFile),'NeuroScope2-recent.mat'),basepath,basename, ...
+                fullfile(CellExplorer_path,'data_NeuroScope2.mat'));
+        catch exception
+            recentSessions=struct('basepaths',{{basepath}},'basenames',{{basename}});
+            warning('NeuroScope2:RecentSessions','Recent history was not saved: %s',exception.message);
         end
         if ~verLessThan('matlab', '9.3')
             menuLabel = 'Text';
@@ -5784,9 +5781,6 @@ next=UI.nextViewer;
         end
         for i = 1:min([numel(recentSessions.basepaths),15])
             UI.menu.file.recentSessions.ops(i) = uimenu(UI.menu.file.recentSessions.main,menuLabel,fullfile(recentSessions.basepaths{end-i+1}, recentSessions.basenames{end-i+1}),menuSelectedFcn,@loadFromRecentFiles);
-        end
-        try
-            save(fullfile(CellExplorer_path,'data_NeuroScope2.mat'),'recentSessions');
         end
     end
 
@@ -6860,9 +6854,14 @@ next=UI.nextViewer;
     function openCellExplorer(~,~)
         if isfield(data,'cell_metrics')
             candidate = CellExplorer('metrics',data.cell_metrics);
-            [metricToSpike,spikeToMetric]=ce.data.spikeMetricOrder(data.spikes,candidate);
+            try
+                [metricToSpike,spikeToMetric]=ce.data.spikeMetricOrder(data.spikes,candidate);
+            catch exception
+                MsgLog(['Returned metrics not applied: ',exception.message],4); return
+            end
             data.cell_metrics=candidate;
             UI.metricToSpike=metricToSpike; UI.spikeToMetric=spikeToMetric;
+            initCellsTable; uiresume(UI.fig);
         end
     end
 
@@ -8071,9 +8070,22 @@ next=UI.nextViewer;
             choice=questdlg(sprintf('Restore unsaved draft from %s?\nSource files will not be changed.',datestr(item.record.savedAt)), ...
                 'Recover unsaved edits','Restore','Keep for later','Keep for later');
             if strcmp(choice,'Restore')
-                value=UI.journal.restore(item);
+                try
+                    value=UI.journal.restore(item,@validateRecovered);
+                catch exception
+                    warning('NeuroScope2:RecoveryRejected','Recovery retained at %s: %s',item.file,exception.message);
+                end
             end
             return
+        end
+        function validateRecovered(candidate)
+            assert(isstruct(candidate) && isscalar(candidate),'ce:recovery:InvalidDraft','Recovery needs a scalar source struct.');
+            if strcmp(file,UI.sessionFile)
+                report=ce.data.validateSessionMetadata(candidate);
+                assert(report.valid,'ce:recovery:InvalidDraft','Recovered session metadata did not pass validation.');
+            elseif endsWith(file,'.cell_metrics.cellinfo.mat')
+                ce.data.spikeMetricOrder(data.spikes,candidate);
+            end
         end
     end
 
@@ -8082,13 +8094,20 @@ next=UI.nextViewer;
         try
             if isgraphics(UI.panel.notes.text), data.session.general.notes=UI.panel.notes.text.String; end
             changes=ce.curation.neuroscopeDraftChanges(data,UI.savedDraft);
-            if changes.session, UI.journal.checkpoint(UI.sessionFile,UI.sessionRevision,data.session); end
-            for name=changes.events
-                file=fullfile(basepath,[basename,'.',name{1},'.events.mat']);
-                UI.journal.checkpoint(file,UI.eventRevisions.(name{1}),data.events.(name{1}));
+            if changes.session, UI.journal.checkpoint(UI.sessionFile,UI.sessionRevision,data.session);
+            else, retireDraft(UI.sessionFile); end
+            if isfield(data,'events')
+                for name=fieldnames(data.events)'
+                    file=fullfile(basepath,[basename,'.',name{1},'.events.mat']);
+                    if ismember(name{1},changes.events)
+                        UI.journal.checkpoint(file,UI.eventRevisions.(name{1}),data.events.(name{1}));
+                    else, retireDraft(file); end
+                end
             end
             if changes.metrics
                 UI.journal.checkpoint(fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']),UI.metricRevision,data.cell_metrics);
+            elseif isfield(data,'cell_metrics')
+                retireDraft(fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']));
             end
             UI.recoveryError='';
         catch exception
