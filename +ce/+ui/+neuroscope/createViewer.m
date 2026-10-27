@@ -1880,7 +1880,7 @@ next=UI.nextViewer;
                         UI.colors_metrics = eval([UI.settings.spikesColormap,'(',num2str(numel(putativeCellTypes)),')']);
                         k = 1;
                         for i = 1:numel(putativeCellTypes)
-                            idx2 = find(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
+                            idx2 = UI.metricToSpike(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
                             idx3 = ismember(spikes_raster.UID,idx2);
                             if any(idx3)
                                 plotBehaviorEvents(spikes_raster.x(idx3)+t1,UI.colors_metrics(i,:),'o');
@@ -1978,6 +1978,7 @@ next=UI.nextViewer;
                             [~,sortIdx] = sort(data.cell_metrics.(UI.params.sortingMetric),UI.settings.reverseSpikeSorting);
                             [~,sortIdx] = sort(sortIdx);
                         end
+                        sortIdx = sortIdx(UI.spikeToMetric);
                     else
                         sortIdx = sort(1:data.spikes.numcells,UI.settings.reverseSpikeSorting);
                     end
@@ -2020,7 +2021,7 @@ next=UI.nextViewer;
 
                 addLegend(['Cell metrics: ' UI.params.groupMetric])
                 for i = 1:numel(putativeCellTypes)
-                    idx2 = find(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
+                    idx2 = UI.metricToSpike(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
                     idx3 = ismember(data.spikes.spindices(spin_idx,2),idx2);
                     if any(idx3)
                         line(axesIn,spikes_raster.x(idx3), spikes_raster.y(idx3),'Marker',UI.settings.rasterMarker,'LineStyle','none','color',UI.colors_metrics(i,:), 'HitTest','off','linewidth',UI.settings.spikeRasterLinewidth);
@@ -2055,8 +2056,8 @@ next=UI.nextViewer;
                     if isfield(UI.groupData1,dataTypes{jjj}) && isfield(UI.groupData1.(dataTypes{jjj}),'highlight')
                         fields1 = fieldnames(UI.groupData1.(dataTypes{jjj}).highlight);
                         for jj = 1:numel(fields1)
-                            if UI.groupData1.(dataTypes{jjj}).highlight.(fields1{jj}) == 1 && ~isempty(data.cell_metrics.(dataTypes{jjj}).(fields1{jj})) && any(ismember(units2plot,data.cell_metrics.(dataTypes{jjj}).(fields1{jj})))
-                                idx_groupData1 = intersect(units2plot,data.cell_metrics.(dataTypes{jjj}).(fields1{jj}));
+                            if UI.groupData1.(dataTypes{jjj}).highlight.(fields1{jj}) == 1 && ~isempty(data.cell_metrics.(dataTypes{jjj}).(fields1{jj})) && any(ismember(units2plot,UI.metricToSpike(data.cell_metrics.(dataTypes{jjj}).(fields1{jj}))))
+                                idx_groupData1 = intersect(units2plot,UI.metricToSpike(data.cell_metrics.(dataTypes{jjj}).(fields1{jj})));
                                 uids_toHighlight = [uids_toHighlight,idx_groupData1];
                             end
                         end
@@ -2243,7 +2244,7 @@ next=UI.nextViewer;
                 putativeCellTypes = unique(data.cell_metrics.(UI.params.groupMetric));
                 UI.colors_metrics = eval([UI.settings.spikesColormap,'(',num2str(numel(putativeCellTypes)),')']);
                 for i = 1:numel(putativeCellTypes)
-                    idx2 = find(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
+                    idx2 = UI.metricToSpike(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
                     idx3 = ismember(raster.UID,idx2);
                     if any(idx3)
                         xdata = [waveforms_xdata(:,idx3);nan(1,sum(idx3))];
@@ -2265,7 +2266,7 @@ next=UI.nextViewer;
             UI.colors_metrics = eval([UI.settings.spikesColormap,'(',num2str(numel(putativeCellTypes)),')']);
 
             for i = 1:numel(putativeCellTypes)
-                idx2 = find(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
+                idx2 = UI.metricToSpike(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
                 idx3 = ismember(raster.UID,idx2);
 
                 if any(idx3)
@@ -2874,30 +2875,16 @@ next=UI.nextViewer;
                     end
                 end
                 if ~isempty(filter_neg)
-                    UI.params.subsetGroups = setdiff(UI.params.subsetGroups,filter_neg);
+                    UI.params.subsetGroups = setdiff(UI.params.subsetGroups,UI.metricToSpike(filter_neg));
                 end
                 if ~isempty(filter_pos)
-                    UI.params.subsetGroups = intersect(UI.params.subsetGroups,filter_pos);
+                    UI.params.subsetGroups = intersect(UI.params.subsetGroups,UI.metricToSpike(filter_pos));
                 end
             else
                 UI.params.subsetGroups = 1:data.spikes.numcells;
             end
         end
     end
-
-%     function openCellExplorer(~,~)
-%         % Opens CellExplorer for the current session
-%         if ~isfield(data,'cell_metrics') && exist(fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']),'file')
-%             data.cell_metrics = loadCellMetrics('basepath',basepath,'basename',basename);
-%         elseif ~exist(fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']),'file')
-%             UI.panel.cell_metrics.useMetrics.Value = 0;
-%             MsgLog('Cell_metrics does not exist',4);
-%             return
-%         end
-%         data.cell_metrics = CellExplorer('metrics',data.cell_metrics);
-%         toggleMetrics
-%         uiresume(UI.fig);
-%     end
 
     function AboutDialog(~,~)
         if ismac
@@ -4754,6 +4741,9 @@ next=UI.nextViewer;
                 UI.summaryControls.status.TooltipString=exception.message;
             end
         end
+        if ~isfield(data,'cell_metrics')
+            UI.metricToSpike=1:data.spikes.numcells; UI.spikeToMetric=UI.metricToSpike;
+        end
         UI.settings.showSpikes = ~UI.settings.showSpikes;
         if UI.settings.showSpikes
             UI.panel.spikes.showSpikes.Value = 1;
@@ -4818,8 +4808,15 @@ next=UI.nextViewer;
         if ~isfield(data,'cell_metrics') && exist(fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']),'file')
             metricsFile=fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']);
             metricsRevision=ce.pipeline.fileFingerprint(metricsFile);
-            data.cell_metrics = loadCellMetrics('basepath',basepath,'basename',basename);
-            ce.curation.verifyFileRevision(metricsFile,metricsRevision);
+            try
+                candidate = loadCellMetrics('basepath',basepath,'basename',basename);
+                ce.curation.verifyFileRevision(metricsFile,metricsRevision);
+                [UI.metricToSpike,UI.spikeToMetric]=ce.data.spikeMetricOrder(data.spikes,candidate);
+            catch exception
+                UI.panel.cell_metrics.useMetrics.Value=0;
+                MsgLog(['Metrics unavailable: ',exception.message],4); return
+            end
+            data.cell_metrics=candidate;
 
             % Initialize labels
             if ~isfield(data.cell_metrics, 'labels')
@@ -4975,7 +4972,7 @@ next=UI.nextViewer;
     end
 
     function setCellTypeSelectSubset(~,~)
-        UI.params.subsetCellType = find(ismember(data.cell_metrics.putativeCellType,UI.params.cellTypes(UI.listbox.cellTypes.Value)));
+        UI.params.subsetCellType = UI.metricToSpike(ismember(data.cell_metrics.putativeCellType,UI.params.cellTypes(UI.listbox.cellTypes.Value)));
         uiresume(UI.fig);
     end
 
@@ -4994,33 +4991,33 @@ next=UI.nextViewer;
         if isnumeric(column2)
             column2 = num2cell(column2);
         end
-        dataTable(:,2) = cellstr(num2str(UI.params.subsetTable'));
+        dataTable(:,2) = cellstr(num2str(data.cell_metrics.UID(:)));
         dataTable(:,3) = column1;
         dataTable(:,4) = column2;
         dataTable(:,1) = {false};
-        dataTable(UI.params.subsetTable,1) = {true};
+        dataTable(UI.spikeToMetric(UI.params.subsetTable),1) = {true};
         UI.table.cells.Data = dataTable;
         UI.table.cells.Enable = 'on';
     end
 
     function editCellTable(~,~)
-        UI.params.subsetTable = find([UI.table.cells.Data{:,1}]);
+        UI.params.subsetTable = UI.metricToSpike([UI.table.cells.Data{:,1}]);
     end
 
     function metricsButtons(src,~)
         switch src.String
             case 'None'
                 UI.table.cells.Data(:,1) = {false};
-                UI.params.subsetTable = find([UI.table.cells.Data{:,1}]);
+                UI.params.subsetTable = UI.metricToSpike([UI.table.cells.Data{:,1}]);
                 uiresume(UI.fig);
             case 'All'
                 UI.table.cells.Data(:,1) = {true};
-                UI.params.subsetTable = find([UI.table.cells.Data{:,1}]);
+                UI.params.subsetTable = UI.metricToSpike([UI.table.cells.Data{:,1}]);
                 uiresume(UI.fig);
             case 'Metrics'
                 if isfield(data,'cell_metrics')
                     if ~isempty(UI.selectedUnits)
-                        generate_cell_metrics_table(data.cell_metrics, UI.selectedUnits);
+                        generate_cell_metrics_table(data.cell_metrics, UI.spikeToMetric(UI.selectedUnits));
                     else
                         generate_cell_metrics_table(data.cell_metrics);
                     end
@@ -5036,7 +5033,7 @@ next=UI.nextViewer;
         end
         UI.freeText=searchText;
         UI.params.alteredCellMetrics=0;
-        UI.params.subsetFilter=selection;
+        UI.params.subsetFilter=UI.metricToSpike(selection);
         if isempty(UI.params.subsetFilter), UI.params.subsetFilter=-1; end
         MsgLog([num2str(numel(selection)),'/',num2str(data.cell_metrics.general.cellCount),' cells selected']);
         uiresume(UI.fig);
@@ -6847,7 +6844,10 @@ next=UI.nextViewer;
 
     function openCellExplorer(~,~)
         if isfield(data,'cell_metrics')
-            data.cell_metrics = CellExplorer('metrics',data.cell_metrics);
+            candidate = CellExplorer('metrics',data.cell_metrics);
+            [metricToSpike,spikeToMetric]=ce.data.spikeMetricOrder(data.spikes,candidate);
+            data.cell_metrics=candidate;
+            UI.metricToSpike=metricToSpike; UI.spikeToMetric=spikeToMetric;
         end
     end
 
