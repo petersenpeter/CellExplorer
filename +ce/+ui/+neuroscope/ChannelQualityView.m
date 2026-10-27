@@ -52,7 +52,7 @@ classdef ChannelQualityView < handle
             hold(obj.Axes,'on'); grid(obj.Axes,'on');
             obj.Points=scatter(obj.Axes,NaN,NaN,65,0,'filled','ButtonDownFcn',@(src,event) obj.pickPoint(src,event));
             obj.MissingPoints=scatter(obj.Axes,NaN,NaN,65,[.6 .6 .6],'filled','ButtonDownFcn',@(src,event) obj.pickPoint(src,event));
-            obj.Selection=plot(obj.Axes,NaN,NaN,'o','Color',[1 .4 0],'MarkerSize',13,'LineWidth',2,'HitTest','off');
+            obj.Selection=plot(obj.Axes,NaN,NaN,'o','Color',[1 .4 0],'MarkerSize',13,'LineWidth',2,'HitTest','on','PickableParts','visible','ButtonDownFcn',@(~,~) obj.selectChannel([]));
             obj.Colorbar=colorbar(obj.Axes); colormap(obj.Axes,parula(256));
             obj.Figure.SizeChangedFcn=@(~,~) obj.resize(); obj.resize();
             obj.clear('No loaded signal window.');

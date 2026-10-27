@@ -35,7 +35,8 @@ for scenario=scenarios
     fprintf('Starting UI smoke scenario %d.\n',scenario);
     completed=false; phase=0; metadataVisits=0;
     session=original; session.general.basePath=folder;
-    if ismember(scenario,[23 24])
+    if ismember(scenario,[27 28 29]), session.bookmarks=struct('name',{'First','Second'},'time',{1,2}); end
+    if ismember(scenario,[23 24 27 28 29])
         session.general.duration=2; session.extracellular.nChannels=4;
         session.extracellular.sr=100; session.extracellular.nSamples=200;
         session.extracellular.precision='int16'; session.extracellular.fileName='preview.dat';
@@ -50,9 +51,9 @@ for scenario=scenarios
         session.custom.previewSentinel=[1 nan 3];
         fid=fopen(fullfile(folder,'preview.dat'),'w'); fwrite(fid,zeros(4,200),'int16'); fclose(fid);
     end
-    if scenario<=3 || ismember(scenario,[23 24])
+    if scenario<=3 || ismember(scenario,[23 24 27 28 29])
         file=fullfile(folder,[name,'.session.mat']);
-        if ismember(scenario,[1 23 24]), file=fullfile(folder,'edited-metadata.mat'); end
+        if ismember(scenario,[1 23 24 27 28 29]), file=fullfile(folder,'edited-metadata.mat'); end
         ce.io.writeMat(file,struct('session',session));
         baseline=ce.pipeline.fileFingerprint(file);
     else
@@ -166,7 +167,7 @@ for scenario=scenarios
     if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
     try
-        if ismember(scenario,[1 23 24]), [returned,~,status]=gui_session('edited-metadata.mat');
+        if ismember(scenario,[1 23 24 27 28 29]), [returned,~,status]=gui_session('edited-metadata.mat');
         elseif scenario<=3, [returned,~,status]=gui_session(session);
         else, NeuroScope2('basepath',folder,'basename','synthetic','layoutPreferencesFile',fullfile(folder,'layout.mat'),'sidebarExtensions',extensions); end
     catch exception
@@ -175,8 +176,11 @@ for scenario=scenarios
     rmappdata(0,'ceUIRobustnessCallback');
     if ~isempty(failure), rethrow(failure); end
     assert(completed,'GUI test did not complete.');
-    if ismember(scenario,[1 3 23 24])
+    if ismember(scenario,[1 3 23 24 27 29])
         assert(status==0 && isequaln(returned,session),'Cancel/close must restore input metadata.');
+    elseif scenario==28
+        assert(status==1 && strcmp(returned.bookmarks(1).name,'Edited') && returned.bookmarks(1).time==2.5);
+        assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)));
     elseif scenario==2
         assert(status==1 && strcmp(returned.general.notes,'apply without saving'));
         assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)));
@@ -214,24 +218,63 @@ summary.sourceUnchanged=true; disp(summary);
             end
             return
         end
-        if ismember(scenario,[14 15 16 17 18 20 21 22])
+        if ismember(scenario,[14 15 16 17 18 20 21 22 30])
             for candidate=figs(:)'
                 if startsWith(candidate.Name,'Session metadata')
                     editor=state(findCallback(candidate,'performStructValidation'));
-                    metadataVisits=metadataVisits+1; editor.UI.button.cancel.Callback([],[]); return
+                    metadataVisits=metadataVisits+1;
+                    if scenario==30
+                        e=editor.UI.bookmarkEditor;
+                        if metadataVisits==1
+                            e.Add.Callback([],[]); e.Table.Data{1,2}='Applied'; e.Table.Data{1,3}=2;
+                        else
+                            e.Table.Data{1,2}='Saved edit'; editor.UI.button.save.Callback([],[]);
+                        end
+                        editor.UI.button.ok.Callback([],[]);
+                    else
+                        editor.UI.button.cancel.Callback([],[]);
+                    end
+                    return
                 end
             end
         end
         for candidate=figs(:)'
-            if ((scenario<=3 || ismember(scenario,[23 24])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
+            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
                 fig=candidate; break
             end
         end
         if isempty(fig), error('test:MissingFigure','The GUI reached its wait boundary without a figure.'); end
         try
-            if scenario<=3 || ismember(scenario,[23 24])
+            if scenario<=3 || ismember(scenario,[23 24 27 28 29])
                 s=state(findCallback(fig,'performStructValidation'));
-                if scenario==24
+                if ismember(scenario,[27 28 29])
+                    s.UI.buttons.bookmarks.Callback(s.UI.buttons.bookmarks,[]); drawnow;
+                    e=s.UI.bookmarkEditor; assert(size(e.Table.Data,1)==2);
+                    e.Table.Data{1,2}='Edited'; e.Table.Data{1,3}=2.5;
+                    e.Add.Callback([],[]); e.Table.Data{2,1}=true; e.Remove.Callback([],[]);
+                    assert(size(e.Table.Data,1)==2);
+                    e.Table.Data{2,2}='edited'; s.UI.button.save.Callback([],[]);
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)) && strcmp(e.Table.Data{2,2},'edited'));
+                    e.Table.Data{2,2}='Third'; e.Table.Data{2,3}=nan; s.UI.button.ok.Callback([],[]);
+                    assert(isgraphics(fig) && isnan(e.Table.Data{2,3}));
+                    e.Table.Data{2,3}=3; e.Table.CellEditCallback([],struct('Indices',[2 3])); capture(fig,'session-bookmarks');
+                    if scenario==28
+                        s.UI.button.ok.Callback([],[]);
+                    else
+                        if scenario==29
+                            s.UI.button.save.Callback([],[]); stored=load(file);
+                            assert(contains(e.Status.String,'Bookmarks saved'));
+                            assert(strcmp(stored.session.bookmarks(1).name,'Edited') && stored.session.bookmarks(1).time==2.5);
+                            stored.session.general.notes='External metadata'; ce.io.writeMat(file,stored);
+                            before=ce.pipeline.fileFingerprint(file); e.Table.Data{1,3}=4;
+                            s.UI.button.save.Callback([],[]);
+                            assert(strcmp(before,ce.pipeline.fileFingerprint(file)) && e.Table.Data{1,3}==4);
+                        else
+                            assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)));
+                        end
+                        s.UI.button.cancel.Callback([],[]);
+                    end
+                elseif scenario==24
                     before=s.session; s.UI.edit.notes.String='unsaved draft';
                     importAction=findCallback(fig,'importMetadataTemplate');
                     setappdata(0,'ceAuditImportAction','Cancel'); importAction([],[]);
@@ -330,7 +373,20 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==26
+                if scenario==30
+                    file=fullfile(folder,'synthetic.session.mat'); before=ce.pipeline.fileFingerprint(file);
+                    edit=findCallback(fig,'viewSessionMetaData'); edit([],[]);
+                    current=state(findCallback(fig,'loadFromFile'));
+                    assert(strcmp(before,ce.pipeline.fileFingerprint(file)) && metadataVisits==1);
+                    assert(strcmp(current.UI.bookmarkStore.Entries(1).name,'Applied'));
+                    assert(isequal(current.data.session.bookmarks,current.UI.bookmarkStore.Entries));
+                    controls=current.UI.bookmarkControls; controls.name.String='Added after Apply'; controls.add.Callback([],[]);
+                    stored=load(file); assert(strcmp(stored.session.bookmarks(1).name,'Applied') && numel(stored.session.bookmarks)==2);
+                    edit([],[]); current=state(findCallback(fig,'loadFromFile'));
+                    assert(metadataVisits==2 && strcmp(current.UI.bookmarkStore.Entries(1).name,'Saved edit'));
+                    controls.name.String='Added after Save'; controls.add.Callback([],[]);
+                    stored=load(file); assert(numel(stored.session.bookmarks)==3 && strcmp(stored.session.bookmarks(1).name,'Saved edit'));
+                elseif scenario==26
                     controls=s.UI.bookmarkControls;
                     assert(strcmp(bookmarkBaseline,ce.pipeline.fileFingerprint(bookmarkFile)), ...
                         'Opening a recording must not migrate or write bookmarks.');
@@ -394,8 +450,9 @@ summary.sourceUnchanged=true; disp(summary);
                         inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
                         current=state(findCallback(fig,'loadFromFile'));
                         assert(current.UI.channelSelection==7 && numel(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight'))==1);
-                        % A repeated map click clears all linked state, not data.
-                        inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
+                        % The topmost selection ring must receive the second physical click.
+                        assert(strcmp(inset.Selection.HitTest,'on'));
+                        inset.Selection.ButtonDownFcn([],[]);
                         current=state(findCallback(fig,'loadFromFile'));
                         assert(isempty(current.UI.channelSelection) && isempty(inset.SelectedChannel));
                         assert(isempty(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight')));
@@ -403,7 +460,7 @@ summary.sourceUnchanged=true; disp(summary);
                         inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
                         controls.open.Callback([],[]); current=state(findCallback(fig,'loadFromFile')); view=current.UI.qualityView;
                         assert(view.SelectedChannel==7);
-                        view.Points.ButtonDownFcn(view.Points,struct('IntersectionPoint',[200 50 0]));
+                        assert(strcmp(view.Selection.HitTest,'on')); view.Selection.ButtonDownFcn([],[]);
                         current=state(findCallback(fig,'loadFromFile'));
                         assert(isempty(current.UI.channelSelection) && isempty(inset.SelectedChannel) && isempty(view.SelectedChannel));
                         view.Figure.CloseRequestFcn([],[]);
@@ -469,7 +526,8 @@ summary.sourceUnchanged=true; disp(summary);
                         points=findall(s.UI.rmsInset.Axes,'Tag','ceRMSChannelPoints'); assert(~isempty(points));
                         target=points(1).UserData(1);
                         if phase==6
-                            points(1).ButtonDownFcn(points(1),struct('IntersectionPoint',[points(1).XData(1) points(1).YData(1) 0]));
+                            assert(strcmp(s.UI.rmsInset.Selection.HitTest,'on'));
+                            s.UI.rmsInset.Selection.ButtonDownFcn([],[]);
                             current=state(findCallback(fig,'loadFromFile'));
                             assert(isempty(current.UI.channelSelection) && isempty(s.UI.rmsInset.SelectedChannel));
                             assert(isempty(s.UI.activityInset.SelectedChannel) && isempty(s.UI.rmsInset.Status.String));

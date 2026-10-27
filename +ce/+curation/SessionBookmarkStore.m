@@ -32,8 +32,12 @@ classdef SessionBookmarkStore < handle
                 obj.Entries=session.bookmarks(:)'; obj.HasBookmarks=true; obj.CanImport=false;
             end
         end
-        function reload(obj)
+        function reload(obj,expectedRevision)
             [session,revision]=obj.readCurrent();
+            if nargin>1
+                assert(strcmp(revision,expectedRevision),'ce:ui:BookmarkConflict', ...
+                    'Bookmarks changed while refreshing the metadata editor result. Reload bookmarks.');
+            end
             if isfield(session,'bookmarks'), obj.validateEntries(session.bookmarks); end
             obj.BaselinePresent=isfield(session,'bookmarks');
             obj.BaselineEntries=[];
@@ -44,6 +48,10 @@ classdef SessionBookmarkStore < handle
             end
             obj.Revision=revision; obj.HasBookmarks=obj.BaselinePresent;
             obj.CanImport=~obj.HasBookmarks && ~isempty(obj.LegacyFile) && isfile(obj.LegacyFile);
+        end
+        function setDraft(obj,entries)
+            ce.data.validateBookmarks(entries);
+            obj.Entries=entries(:)'; obj.HasBookmarks=true; obj.CanImport=false;
         end
         function add(obj,name,time,varargin)
             name=obj.validName(name); validateattributes(time,{'numeric'},{'scalar','real','finite','nonnegative'});
@@ -104,14 +112,7 @@ classdef SessionBookmarkStore < handle
                 'ce:ui:InvalidBookmarkName','Use a name of 1 to 120 characters on one line.');
         end
         function validateEntries(entries)
-            assert(isstruct(entries) && isequal(sort(fieldnames(entries)),{'name';'time'}) && (isempty(entries) || isvector(entries)), ...
-                'ce:ui:InvalidBookmarks','Invalid bookmark entries.');
-            names=cell(1,numel(entries));
-            for index=1:numel(entries)
-                names{index}=lower(ce.curation.SessionBookmarkStore.validName(entries(index).name));
-                validateattributes(entries(index).time,{'numeric'},{'scalar','real','finite','nonnegative'});
-            end
-            assert(numel(unique(names))==numel(names),'ce:ui:DuplicateBookmark','Choose a different bookmark name.');
+            ce.data.validateBookmarks(entries);
         end
     end
 end

@@ -6,6 +6,10 @@ if isstruct(session) && isscalar(session)
     if ~isfield(session,'spikeSorting') || isempty(session.spikeSorting)
         checks(strcmp({checks.code},'MissingSpikeSorting'))=[];
     end
+    if isfield(session,'bookmarks')
+        try, ce.data.validateBookmarks(session.bookmarks);
+        catch exception, add('bookmarks',exception.message); end
+    end
     scalar('general.duration',false,true);
     scalar('extracellular.srLfp',false,false);
     scalar('extracellular.nSamples',true,true);

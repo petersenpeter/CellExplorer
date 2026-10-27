@@ -388,10 +388,22 @@ end
 
     function reloadBookmarks(fromDisk)
         if nargin<1, fromDisk=false; end
-        if ~fromDisk && ~isempty(UI.bookmarkStore) && strcmp(UI.bookmarkStore.File,UI.sessionFile)
-            refreshBookmarks; return
-        end
         try
+            if ~fromDisk && ~isempty(UI.bookmarkStore) && strcmp(UI.bookmarkStore.File,UI.sessionFile)
+                % A metadata editor Save establishes a new trusted baseline;
+                % Apply only replaces the local bookmark draft.
+                if ~strcmp(UI.bookmarkStore.Revision,UI.sessionRevision)
+                    currentRevision='';
+                    if isfile(UI.sessionFile), currentRevision=ce.pipeline.fileFingerprint(UI.sessionFile); end
+                    if strcmp(currentRevision,UI.sessionRevision)
+                        UI.bookmarkStore.reload(UI.sessionRevision);
+                    end
+                end
+                if isfield(data.session,'bookmarks')
+                    UI.bookmarkStore.setDraft(data.session.bookmarks);
+                end
+                refreshBookmarks; return
+            end
             directory=fullfile(fileparts(layoutPreferencesFile),'NeuroScope2-bookmarks');
             draft=data.session;
             if fromDisk && isfield(draft,'bookmarks'), draft=rmfield(draft,'bookmarks'); end

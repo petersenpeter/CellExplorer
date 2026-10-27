@@ -293,8 +293,8 @@ UI.panel.main = uipanel('Parent',UI.panel.center); % Main plot panel
 % UI.panel.bottom  = uix.HBox('Parent',UI.panel.center, 'Padding', 3); % Lower info panel
 set(UI.panel.center, 'Heights', [20 -1]); % set center panel size
 
-tabsList = {'general','epochs','animal','extracellular','spikeSorting','brainRegions','channelTags','inputs','behaviors','preview'};
-tabsList2 = {'General','Epochs','Animal subject','Extracellular','Spike sorting','Brain regions','Tags','Time series & inputs','Behavioral tracking','Preview & checks'};
+tabsList = {'general','epochs','animal','extracellular','spikeSorting','brainRegions','channelTags','inputs','behaviors','bookmarks','preview'};
+tabsList2 = {'General','Epochs','Animal subject','Extracellular','Spike sorting','Brain regions','Tags','Time series & inputs','Behavioral tracking','Bookmarks','Preview & checks'};
 if exist('parameters','var') && ~isempty(parameters)
     tabsList = ['parameters',tabsList];
     tabsList2 = ['CellExplorer',tabsList2];
@@ -313,6 +313,9 @@ UI.button.save = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position
 UI.button.cancel = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[230, 5, 100, 30],'String','Cancel','Callback',@(src,evnt)cancelMetricsWindow,'Units','normalized','Interruptible','off','tooltip',sprintf('Discard edits since opening. Files already saved are kept.'));
 
 set(UI.panel.left, 'Heights', [20,32*ones(size(tabsList)),-1,30,30,30],'MinimumHeights',[20,32*ones(size(tabsList)),5,30,30,30],'Spacing', 3);
+
+set(UI.tabs.bookmarks,'Units','normalized','Position',[0 0 1 1]);
+UI.bookmarkEditor=ce.ui.BookmarkEditor(UI.tabs.bookmarks);
 
 % Buttons
 % UI.popupmenu.log = uicontrol('Parent',UI.panel.bottom,'Style','popupmenu','String',{'Message log'},'HorizontalAlignment','left','FontSize',10,'Position',[340, 10, 270, 20],'Units','normalized');
@@ -1116,6 +1119,7 @@ uiwait(UI.fig)
     end
     
     function importSessionStruct
+        UI.bookmarkEditor.setSession(session);
         if exist('parameters','var') && ~isempty(parameters)
             for iParams = 1:length(UI.list.params)
                 UI.checkbox.params(iParams).Value = parameters.(UI.list.params{iParams});
@@ -1344,6 +1348,7 @@ uiwait(UI.fig)
         elseif startsWith(path,'brainRegions'), tab='brainRegions';
         elseif startsWith(path,'channelTags'), tab='channelTags';
         elseif startsWith(path,'timeSeries'), tab='inputs';
+        elseif startsWith(path,'bookmarks'), tab='bookmarks';
         else, tab='general'; end
         changeTab(UI.buttons.(tab),[]);
         if startsWith(path,'extracellular.chanCoords')
@@ -1469,6 +1474,7 @@ uiwait(UI.fig)
             end
             receipt = ce.curation.saveSessionMetadata(session,target,expectedHash);
             sourceFile = receipt.file; sourceHash = receipt.hash;
+            if isfield(session,'bookmarks'), UI.bookmarkEditor.Status.String='Bookmarks saved with session metadata.'; end
             MsgLog(['Session struct saved: ',receipt.file],2)
         catch exception
             session = before; parameters = parametersBefore;
@@ -1531,6 +1537,7 @@ uiwait(UI.fig)
     end
 
     function readBackFieldsUnchecked
+        session=UI.bookmarkEditor.applyTo(session);
         % Saving parameters
         if exist('parameters','var') && ~isempty(parameters)
             for iParams = 1:length(UI.list.params)

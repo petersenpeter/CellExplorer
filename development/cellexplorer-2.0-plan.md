@@ -2360,3 +2360,34 @@ scenario **26** passed again. **7 modified/new MATLAB files** passed parse check
 tutorial metadata; no research session or actual personal bookmark file was
 modified. Tested on MATLAB R2024b Update 9/Java 11/macOS. Revision checks remain
 optimistic rather than cross-process filesystem locking.
+
+
+### Bookmark editor and inset selection-ring clicks — 27 October 2026
+
+Added a Bookmarks section to `gui_session`, with an editable name/time table,
+Add bookmark and Remove checked actions. It follows the host editor's draft
+contract: Apply returns changes, Save writes guarded session metadata, and Cancel
+restores the opening draft without undoing prior saves. Shared bookmark validation
+rejects duplicate/blank names and invalid times; unsupported stored schemas remain
+intact and block saving. Viewing a session without bookmarks does not create the
+field. NeuroScope2 updates its list after metadata Apply and adopts the saved
+revision after metadata Save, preserving subsequent bookmark editing.
+
+The activity inset, RMS inset and channel-quality map now make the orange
+selection ring an explicit clickable deselection target. Previously the ring had
+HitTest disabled but was still pickable; a physical click could route to its
+ancestor instead of the underlying point. Earlier synthetic tests invoked the
+point callback directly and missed that route. The GUI harness now invokes the
+ring callbacks and checks linked selection, trace highlight and status clearing.
+
+The [bookmark editor preview](benchmarks/session-bookmarks-2026-10-27/bookmarks-editor.png)
+was visually inspected. GUI scenarios 25 and 27–30 cover ring deselection, bookmark
+validation, Apply, Save, Cancel, external-file conflicts and editing again after
+returning to NeuroScope2. Checks use synthetic data and frozen tutorial metadata.
+Native physical pointer gestures and other MATLAB/platform combinations remain
+separate manual checks.
+
+Validation: **383 component tests**, GUI scenarios **25, 27, 28, 29 and 30**,
+and **12 MATLAB parse checks** passed on MATLAB R2024b Update 9/Java 11/macOS.
+`git diff --check` passed. Research sessions and personal bookmark files were not
+modified by the checks.

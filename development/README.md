@@ -1766,6 +1766,15 @@ Bookmark-only edits can still merge over unrelated external metadata changes.
 These are optimistic checks, not a cross-process filesystem lock; a simultaneous
 write can still race between the final check and replacement.
 
+The session metadata GUI also has a **Bookmarks** section (or open with
+`gui_session(session, [], 'bookmarks')`). Edit names/times directly in the table,
+use **Add bookmark**, or check rows and use **Remove checked**. **Apply & Close**
+returns the edited session without saving; **Save** persists through the existing
+revision checks; **Cancel** discards the editor draft while retaining any file
+already saved. Invalid names, duplicates and negative/nonfinite times block
+Apply/Save and keep the table available for correction. NeuroScope2 refreshes its
+bookmark list after either Apply or Save from the metadata editor.
+
 `testSessionBookmarks` covers session persistence, relocation, legacy import,
 unrelated-field and companion-variable preservation, exact backups, conflicts,
 deleted files, invalid input and failed writes. Smoke scenario **26** checks explicit
@@ -2299,3 +2308,13 @@ graphics reuse, trace-limit independence and cleanup were checked. The
 and [activity-map capture](benchmarks/channel-activity-2026-10-27/shared-activity-theta-900.png)
 were visually inspected. Validation used temporary fixtures on MATLAB R2024b
 Update 9/Java 11/macOS; physical gestures and other platforms remain separate.
+
+
+### Inset deselection follow-up (27 October 2026)
+
+Click the orange selection ring or the selected dot again to clear the channel
+highlight. The RMS inset, activity inset and channel-quality map now have an
+explicit ring callback: HitTest-off rings previously intercepted the hit without
+forwarding it to the point underneath. GUI scenario 25 exercises that route and
+checks clearing across the linked views. The session GUI's new Bookmarks section
+is shown in the [editor preview](benchmarks/session-bookmarks-2026-10-27/bookmarks-editor.png).

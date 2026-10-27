@@ -16,7 +16,7 @@ classdef RmsInset < ce.ui.neuroscope.InsetView
             obj@ce.ui.neuroscope.InsetView(owner,traceAxes,'ceRMSInset');
             obj.Selected=selected;
             obj.Selection=line(obj.Axes,NaN,NaN,'Marker','o','MarkerSize',10,'LineStyle','none', ...
-                'LineWidth',2,'Color',[1 .4 0],'HitTest','off','Tag','ceRMSChannelSelection');
+                'LineWidth',2,'Color',[1 .4 0],'HitTest','on','PickableParts','visible','ButtonDownFcn',@(~,~) obj.selectChannel([]),'Tag','ceRMSChannelSelection');
             obj.Status.Tag='ceRMSChannelStatus'; obj.Status.Position=[.97 .04 0];
             obj.Status.HorizontalAlignment='right';
             obj.UpperLabel=text(obj.Panel,.03,.97,'','Color','w','FontWeight','bold','FontSize',12, ...

@@ -26,7 +26,7 @@ classdef ChannelActivityInset < ce.ui.neuroscope.InsetView
                 'LineWidth',.6,'ButtonDownFcn',@(src,event) obj.pick(src,event));
             obj.MissingPoints=scatter(obj.Axes,NaN,NaN,44,[.65 .65 .65],'filled','MarkerEdgeColor',[.85 .9 1], ...
                 'LineWidth',.6,'ButtonDownFcn',@(src,event) obj.pick(src,event));
-            obj.Selection=plot(obj.Axes,NaN,NaN,'o','Color',[1 .4 0],'MarkerSize',12,'LineWidth',2,'HitTest','off');
+            obj.Selection=plot(obj.Axes,NaN,NaN,'o','Color',[1 .4 0],'MarkerSize',12,'LineWidth',2,'HitTest','on','PickableParts','visible','ButtonDownFcn',@(~,~) obj.selectChannel([]));
             obj.setPalette(1); obj.Colorbar=colorbar(obj.Axes);
             obj.Colorbar.FontSize=8; obj.Colorbar.Color='w'; obj.Colorbar.Box='off';
             obj.resize(); obj.hide();
