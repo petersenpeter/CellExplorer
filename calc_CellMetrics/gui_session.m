@@ -1379,11 +1379,20 @@ uiwait(UI.fig)
             end
         end
         if strcmp(tab,'epochs'), selectPreviewRow(UI.table.epochs,path); end
+        if startsWith(path,'brainRegions.'), selectPreviewAnnotation(UI.table.brainRegion,path); end
+        if startsWith(path,'channelTags.'), selectPreviewAnnotation(UI.table.tags,path); end
         field=regexp(path,'[^.]+$','match','once');
         if strcmp(path,'general.name'), field='session';
         elseif strcmp(path,'general.basePath'), field='basepath';
         elseif startsWith(path,'extracellular.chanCoords.'), field=['chanCoords_',field]; end
         if isfield(UI.edit,field), uicontrol(UI.edit.(field)); end
+    end
+
+    function selectPreviewAnnotation(table,path)
+        parts=strsplit(path,'.');
+        if numel(parts)<2 || isempty(table.Data), return; end
+        row=find(strcmp(table.Data(:,2),parts{2}),1);
+        if ~isempty(row), table.Data(:,1)={false}; table.Data{row,1}=true; end
     end
 
     function selectPreviewRow(table,path)

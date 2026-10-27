@@ -2064,3 +2064,33 @@ This completes the initial session-editor preview slice, not the overall UI
 modernization. Follow-up work includes region/bad-channel overlays and clearer
 import/template differences before applying changes. Remaining CellExplorer
 single-cell/custom renderers and comparison backgrounds also remain open.
+
+### Session preview region and bad-channel overlays (2026-10-27)
+
+Implemented region/tag selection in the probe preview and a persistent optional
+red-ring overlay for `channelTags.Bad`. Explicit physical channel assignments and
+electrode-group assignments are combined without discarding overlapping region
+memberships. Unknown coordinates remain unplaced and are counted explicitly.
+Malformed metadata remains visible in validation; invalid indices never index
+the plot. Clicking a highlighted site or Bad ring selects the corresponding
+region/tag editor row. Selection survives refresh by annotation path, rather than
+by dropdown index. The existing group views remain available.
+
+Validation: **355 component tests passed**, including three new annotation tests.
+Live scenarios **23, 1, 2 and 3** passed map navigation, overlay state, draft/custom
+field preservation and existing persistence behavior. Five modified MATLAB files
+passed the parse check; `git diff --check` passed. The [default-size overlay](benchmarks/session-preview-2026-10-27/overlay-780.png)
+and [enlarged overlay](benchmarks/session-preview-2026-10-27/overlay-980.png)
+were visually inspected. Fixtures were temporary and tutorial metadata remained
+unchanged. Verification used MATLAB R2024b Update 9/Java 11/macOS; other platforms,
+physical gestures and full scientific pipeline validation remain separate.
+
+The next slice is staged import/template review. Inspection found that
+`loadSessionTemplate` currently takes its general-field values from the current
+session rather than the selected template, and uses an unconditional `rmfield`
+list. Address that bug together with explicit overwrite behavior, a comparison
+against current unsaved edits, preservation of session identity/custom fields,
+and cancellation/failure tests. Imported candidates should be reviewed before
+changing the draft, with saving still an explicit editor action. Startup template
+creation and menu-driven imports need separate coverage. This change does not yet
+alter those import paths.

@@ -3,7 +3,8 @@ function preview=sessionPreview(session)
 report=ce.data.validateSessionMetadata(session); checks=report.checks;
 preview=struct('report',report,'summary','','rawFile','','fileBytes',[], ...
     'duration',[],'channels',[],'probe',struct('ids',[],'x',[],'y',[]), ...
-    'groups',{{{}, {}}},'epochs',struct('row',{},'name',{},'start',{},'stop',{},'overlap',{}));
+    'groups',{{{}, {}}},'annotations',struct('name',{},'path',{},'channels',{}), ...
+    'badChannels',[],'epochs',struct('row',{},'name',{},'start',{},'stop',{},'overlap',{}));
 n=get('extracellular.nChannels'); sr=get('extracellular.sr'); samples=get('extracellular.nSamples');
 duration=get('general.duration'); precision=get('extracellular.precision');
 if scalar(duration) && duration>=0, preview.duration=duration; end
@@ -21,6 +22,25 @@ for k=1:2
     names={'electrodeGroups','spikeGroups'}; groups=get(['extracellular.',names{k},'.channels']);
     if isnumeric(groups), groups=num2cell(groups,2); end
     if iscell(groups), preview.groups{k}=groups; end
+end
+% An annotation is the union of explicit physical channels and referenced
+% electrode groups. Retain overlapping memberships rather than picking one.
+for container={'brainRegions','channelTags'}
+    entries=get(container{1});
+    if ~isstruct(entries) || ~isscalar(entries), continue; end
+    for field=fieldnames(entries)'
+        entry=entries.(field{1}); channels=[];
+        if ~isstruct(entry) || ~isscalar(entry), continue; end
+        if isfield(entry,'channels'), channels=indices(entry.channels,preview.channels); end
+        if isfield(entry,'electrodeGroups')
+            for group=indices(entry.electrodeGroups,numel(preview.groups{1}))
+                channels=[channels,indices(preview.groups{1}{group},preview.channels)]; %#ok<AGROW>
+            end
+        end
+        channels=unique(channels);
+        preview.annotations(end+1)=struct('name',field{1},'path',[container{1},'.',field{1}],'channels',channels);
+        if strcmp(container{1},'channelTags') && strcmp(field{1},'Bad'), preview.badChannels=channels; end
+    end
 end
 epochs=get('epochs');
 if iscell(epochs)
@@ -96,6 +116,12 @@ preview.report=ce.data.validationReport(checks);
     function add(code,path,severity,message)
         checks(end+1)=struct('code',code,'path',path,'severity',severity,'message',message);
     end
+end
+function values=indices(values,limit)
+% Invalid entries remain in the validation report, but cannot index the map.
+if isempty(limit) || ~isnumeric(values) || ~isreal(values), values=[]; return; end
+values=reshape(values,1,[]);
+values=unique(values(isfinite(values) & values==fix(values) & values>=1 & values<=limit));
 end
 function yes=scalar(value)
 yes=isnumeric(value) && isreal(value) && isscalar(value) && isfinite(value);

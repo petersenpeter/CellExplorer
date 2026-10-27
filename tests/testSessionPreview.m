@@ -57,3 +57,46 @@ view.Issues.CellSelectionCallback([],struct('Indices',[1 2])); verifyEqual(t,sel
 delete(parent); verifyFalse(t,isvalid(view));
     function navigate(path), selected=path; end
 end
+function testAnnotationsResolveGroupsWithoutLosingOverlapsOrUnknownSites(t)
+s=t.TestData.session;
+s.brainRegions=struct('CA1',struct('channels',[2 3],'electrodeGroups',1), ...
+    'CA3',struct('electrodeGroups',2));
+s.channelTags=struct('Bad',struct('channels',3,'electrodeGroups',2),'Reference',struct('channels',1));
+before=s; p=ce.data.sessionPreview(s);
+verifyTrue(t,p.report.valid); verifyEqual(t,p.annotations(1).channels,[1 2 3]);
+verifyEqual(t,p.annotations(2).channels,[2 4]); verifyEqual(t,p.badChannels,[2 3 4]);
+verifyEqual(t,p.annotations(4).path,'channelTags.Reference'); verifyEqual(t,s,before);
+verifyTrue(t,ismember(2,p.annotations(1).channels) && ismember(2,p.annotations(2).channels));
+verifyFalse(t,ismember(2,p.probe.ids));
+end
+function testMalformedAnnotationsRetainErrorsAndSafeMapIndices(t)
+s=t.TestData.session;
+s.brainRegions=struct('Broken',struct('channels',[0 2 5 nan],'electrodeGroups',[0 1 3 nan]),'NotStruct',{{1}});
+s.channelTags.Bad=struct('channels','2','electrodeGroups',2);
+p=ce.data.sessionPreview(s); verifyFalse(t,p.report.valid);
+verifyEqual(t,p.annotations(1).channels,[1 2 3]); verifyEqual(t,p.badChannels,[2 4]);
+verifyTrue(t,all(ismember({'brainRegions.Broken.channels','brainRegions.Broken.electrodeGroups','channelTags.Bad.channels'},{p.report.errors.path})));
+s.extracellular.nChannels=nan; p=ce.data.sessionPreview(s);
+verifyEmpty(t,p.badChannels); verifyEmpty(t,p.annotations(1).channels);
+end
+function testAnnotationSelectionBadRingsAndRefreshIdentity(t)
+s=t.TestData.session; s.brainRegions.CA1=struct('channels',[2 3]);
+s.channelTags.Bad=struct('channels',4,'electrodeGroups',2);
+t.TestData.figure=figure('Visible','off','Position',[100 100 850 650]); parent=uipanel('Parent',t.TestData.figure);
+selected=''; view=ce.ui.SessionPreview(parent,@(~,~) [],@navigate); view.update(ce.data.sessionPreview(s),'test.mat');
+verifyEqual(t,view.BadSites.UserData,4); verifyTrue(t,contains(view.ShowBad.TooltipString,'1 without finite coordinates'));
+view.Groups.Value=3; view.Groups.Callback([],[]);
+verifyEqual(t,view.Probe.CData,[.7 .7 .7;.1 .45 .8;.7 .7 .7]);
+view.Probe.ButtonDownFcn([],struct('IntersectionPoint',[10 0 0])); verifyEqual(t,selected,'brainRegions.CA1');
+view.Probe.ButtonDownFcn([],struct('IntersectionPoint',[0 0 0])); verifyEqual(t,selected,'extracellular.chanCoords');
+view.BadSites.ButtonDownFcn([],[]); verifyEqual(t,selected,'channelTags.Bad');
+view.Groups.Value=4; view.Groups.Callback([],[]);
+s.brainRegions.CA3=struct('channels',1); view.update(ce.data.sessionPreview(s),'test.mat');
+verifyEqual(t,view.Groups.Value,5); verifyTrue(t,contains(view.Groups.String{5},'Tag: Bad'));
+view.ShowBad.Value=0; view.ShowBad.Callback([],[]); verifyEmpty(t,view.BadSites);
+view.update(ce.data.sessionPreview(s),'test.mat'); verifyEqual(t,view.ShowBad.Value,0);
+s.channelTags=struct; view.update(ce.data.sessionPreview(s),'test.mat'); verifyEqual(t,view.Groups.Value,1);
+view.invalid(MException('test:Invalid','extracellular.sr: invalid number')); verifyEmpty(t,view.BadSites);
+verifyEqual(t,numel(view.Groups.String),2);
+    function navigate(path), selected=path; end
+end

@@ -2071,5 +2071,38 @@ Metadata fingerprints and raw-file size/mtime remained unchanged. See the
 
 These measurements use MATLAB R2024b Update 9/Java 11/macOS. Physical gestures,
 other platforms and full scientific pipeline validation remain separate checks.
-Region/bad-channel overlays, import/template diffs and richer inline editing are
-follow-up work; this page completes the initial preview slice.
+Import/template diffs and richer inline editing remain follow-up work. Region
+and bad-channel overlays are described below.
+
+### Region and channel-tag overlays
+
+The preview selector now includes each brain region and channel tag alongside
+electrode/spike groups. Selecting an annotation highlights its channels in blue;
+other placed sites remain gray. Membership is the union of explicit `channels`
+and channels in referenced `electrodeGroups`. Regions can overlap without one
+assignment hiding another: each remains independently selectable. Counts include
+assigned channels without coordinates; the plot heading reports placed/assigned
+counts. Invalid indices stay in the validation report and cannot index the map.
+
+**Bad: red rings** overlays `channelTags.Bad` on every coloring mode, including
+group-derived assignments. It reflects stored draft tags, not an automatic quality
+classification. Its tooltip reports how many tagged channels lack coordinates.
+Clicking a ring selects the Bad row in the Tags editor. Clicking a highlighted
+region/tag site selects its corresponding editor row; other sites open channel
+coordinates. Refresh preserves the selected annotation by name/path, even if
+other entries are added or reordered. Removing that annotation falls back to
+electrode groups. The Bad overlay toggle survives ordinary refresh.
+
+See the [default-size overlay preview](benchmarks/session-preview-2026-10-27/overlay-780.png)
+and [enlarged preview](benchmarks/session-preview-2026-10-27/overlay-980.png).
+Import/template change review remains the next editor slice.
+
+Validation: **355 component tests passed**, including annotation union, overlap,
+missing-coordinate, malformed-index and refresh-identity cases. Live scenarios
+**23, 1, 2 and 3** passed, including map-to-region/tag navigation, overlay toggling,
+unsaved/custom-field preservation and existing Save/Apply/Cancel behavior. The
+two captured layouts were visually inspected. Five modified MATLAB files passed
+the parse check and `git diff --check` passed. Tests used temporary fixtures and
+the tutorial metadata fingerprint remained unchanged. These checks used MATLAB
+R2024b Update 9/Java 11/macOS; physical pointer gestures, other platforms and full
+scientific pipeline validation remain separate.
