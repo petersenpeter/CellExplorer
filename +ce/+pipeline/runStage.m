@@ -17,7 +17,7 @@ try
     signature.parameterHash = ce.pipeline.fingerprint(settings);
     signature.environment = ce.pipeline.environment;
     signature.environmentHash = ce.pipeline.fingerprint(signature.environment);
-    dependencies = [definition.dependencies, {'ce.pipeline.runStage','ce.pipeline.fingerprint','ce.pipeline.outputSnapshot','ce.pipeline.withRandomSeed'}];
+    dependencies = [definition.dependencies, {'ce.pipeline.runStage','ce.pipeline.fingerprint','ce.pipeline.outputSnapshot','ce.pipeline.withRandomSeed','ce.pipeline.validateStagePatch'}];
     implementation = struct();
     for index = 1:numel(dependencies)
         file = which(dependencies{index});
@@ -75,6 +75,7 @@ try
     if ~all([required.present]) || ~all([produced.present])
         error('ce:pipeline:MissingStageOutput','Stage %s did not produce all required outputs.',definition.name);
     end
+    ce.pipeline.validateStagePatch(patch,definition.outputs,metrics);
     signature.outputHash = ce.pipeline.fingerprint(ce.pipeline.outputSnapshot(candidate,definition.outputs));
     signature.createdAt = now;
     signature.repositoryRevision = ce.pipeline.repositoryRevision;

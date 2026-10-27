@@ -108,3 +108,22 @@ Validation: six reindex/import tests and background scenarios 37, 40, 41 passed,
 including the real group-move callback. Seven implemented coordinate layouts
 match commit `8202f46` exactly. The legacy advertised `poly4` option has no formula
 implementation and still raises an error; no new geometry formula was invented.
+
+## 7. Pipeline ownership and reference verification
+
+A computed stage patch is now checked against its declared outputs before commit.
+Undeclared fields cannot overwrite curation/custom data; failures return the
+original metrics. Empty containers cannot erase an undeclared scalar value.
+Implementation fingerprints include this guard. New regression tests cover
+undeclared annotation writes, missing implementation dependencies and resolution
+of all stage dependencies, including the extracted coordinate implementation.
+`runModernizationReference` provides a repeatable isolated tutorial pipeline check.
+
+Validation: **427 component tests passed**. Frozen tutorial data passed the core
+run (151 cells), theta run (two units with synthetic LFP) and ACG run (two units),
+including cache reuse/invalidation and failure preservation. Seven coordinate
+layouts were also compared exactly with their pre-extraction source in step 6;
+theta/core component reference tests remain in the full suite. The tutorial runner
+records `baselineCompared=false`: it did not compare the complete pipeline against
+an old executable or recompute all raw-recording waveforms.
+Results: `benchmarks/modernization-2026-10-27/reference-validation.json`.

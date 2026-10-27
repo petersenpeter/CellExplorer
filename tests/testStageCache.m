@@ -86,6 +86,45 @@ verifyFalse(testCase,isfield(metrics.acg,'optional'));
 verifyEqual(testCase,metrics.acg.unrelated,42);
 end
 
+function testUndeclaredAnnotationOverwriteIsRejected(testCase)
+[definition,inputs,settings]=fixture;
+initial=struct('labels',{{'reviewed'}},'general',struct('custom',71));
+patch=compute; patch.labels={'erased'};
+[after,result]=ce.pipeline.runStage(initial,definition,inputs,settings,@() patch,true);
+verifyEqual(testCase,result.error.identifier,'ce:pipeline:UndeclaredOutput');
+verifyEqual(testCase,after,initial);
+patch=compute; patch.general.custom=42;
+[after,result]=ce.pipeline.runStage(initial,definition,inputs,settings,@() patch,true);
+verifyEqual(testCase,result.error.identifier,'ce:pipeline:UndeclaredOutput');
+verifyEqual(testCase,after,initial);
+end
+
+function testMissingDependencyCannotReuseOrEraseResults(testCase)
+[definition,inputs,settings]=fixture;
+[initial,result]=ce.pipeline.runStage(struct,definition,inputs,settings,@compute);
+assertEqual(testCase,result.status,'completed');
+definition.dependencies={'ceMissingImplementationForTest'};
+[after,result]=ce.pipeline.runStage(initial,definition,inputs,settings,@compute);
+verifyEqual(testCase,result.status,'failed');
+verifyEqual(testCase,result.error.identifier,'ce:pipeline:MissingImplementation');
+verifyEqual(testCase,after,initial);
+end
+
+function testEveryStageDependencyResolves(testCase)
+names={'spike_import','cell_class_import','other_metrics','deepSuperficial','theta_signal', ...
+    'theta_metrics','spatial_metrics','psth_metrics','event_metrics','manipulation_metrics', ...
+    'state_metrics','monosynaptic_detection','monosynaptic_metrics','waveform_extraction', ...
+    'waveform_localization','waveform_shape','acg_metrics'};
+for name=names
+    definition=ce.pipeline.stageDefinition(name{1},'phy');
+    for dependency=definition.dependencies
+        verifyTrue(testCase,isfile(which(dependency{1})),[name{1},': ',dependency{1}]);
+    end
+end
+localization=ce.pipeline.stageDefinition('waveform_localization');
+verifyTrue(testCase,ismember('ce.processing.generateChannelCoordinates',localization.dependencies));
+end
+
 function [definition,inputs,settings] = fixture
 definition = struct('name','example','version',1, ...
     'outputs',{{'acg.value','acg.optional'}},'requiredOutputs',{{'acg.value'}},'dependencies',{{}});

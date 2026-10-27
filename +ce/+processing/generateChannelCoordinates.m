@@ -182,4 +182,3 @@ chanCoords.source = source;
 chanCoords.layout = layout;
 chanCoords.shankSpacing = shankSpacing;
 chanCoords.verticalSpacing = verticalSpacing;
-
