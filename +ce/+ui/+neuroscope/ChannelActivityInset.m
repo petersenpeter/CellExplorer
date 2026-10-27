@@ -20,10 +20,16 @@ classdef ChannelActivityInset < ce.ui.neuroscope.InsetView
         function obj=ChannelActivityInset(owner,traceAxes,selected)
             obj@ce.ui.neuroscope.InsetView(owner,traceAxes,'ceChannelActivityInset');
             obj.Selected=selected;
-            obj.Points=scatter(obj.Axes,NaN,NaN,28,0,'filled','ButtonDownFcn',@(src,event) obj.pick(src,event));
-            obj.MissingPoints=scatter(obj.Axes,NaN,NaN,28,[.65 .65 .65],'filled','ButtonDownFcn',@(src,event) obj.pick(src,event));
-            obj.Selection=plot(obj.Axes,NaN,NaN,'o','Color',[1 .4 0],'MarkerSize',10,'LineWidth',2,'HitTest','off');
-            colormap(obj.Axes,parula(256)); obj.Colorbar=colorbar(obj.Axes);
+            obj.Background.FaceAlpha=.8;
+            obj.Points=scatter(obj.Axes,NaN,NaN,44,0,'filled','MarkerEdgeColor',[.85 .9 1], ...
+                'LineWidth',.6,'ButtonDownFcn',@(src,event) obj.pick(src,event));
+            obj.MissingPoints=scatter(obj.Axes,NaN,NaN,44,[.65 .65 .65],'filled','MarkerEdgeColor',[.85 .9 1], ...
+                'LineWidth',.6,'ButtonDownFcn',@(src,event) obj.pick(src,event));
+            obj.Selection=plot(obj.Axes,NaN,NaN,'o','Color',[1 .4 0],'MarkerSize',12,'LineWidth',2,'HitTest','off');
+            % Bright blue through cyan/green to yellow: avoid near-black low
+            % values on the dark trace canvas. Measurement limits stay linear.
+            map=interp1([0 .4 .7 1],[.12 .62 .95;.12 .85 .8;.6 .9 .45;1 .95 .15],linspace(0,1,256));
+            colormap(obj.Axes,map); obj.Colorbar=colorbar(obj.Axes);
             obj.Colorbar.FontSize=8; obj.Colorbar.Color='w'; obj.Colorbar.Box='off';
             obj.resize(); obj.hide();
         end

@@ -2271,3 +2271,21 @@ inspected and `git diff --check` passed. Fixtures were temporary and retained th
 frozen metadata fingerprint. MATLAB R2024b Update 9/Java 11/macOS was tested;
 physical mouse gestures, other platforms and full scientific pipeline validation
 remain separate.
+
+### Activity-map contrast — 27 October 2026
+
+Brightened the activity-map scale from blue through cyan/green to yellow, removing
+the dark low-end purple that blended into the trace canvas. Enlarged sites from
+28 to 44 points squared, added a thin light edge, enlarged the selection ring,
+and increased this inset's black backdrop from 60% to 80% opacity. RMS group colors
+and backdrop are unchanged. Measurement values, linear color limits and scale
+locking are unchanged.
+
+The [128-channel contrast preview](benchmarks/channel-activity-2026-10-27/contrast-128-channel.png)
+uses a standalone view over read-only tutorial samples, with frozen metadata and
+a 100 µV detection threshold. It was visually inspected at recording-like density;
+the raw file's size/mtime remained unchanged. This supplements the synthetic
+full-viewer GUI capture.
+
+Validation: **371 component tests** and GUI scenario **25** passed; the dense
+128-channel preview was visually inspected and `git diff --check` passed.

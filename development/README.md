@@ -2139,7 +2139,7 @@ not yet adopted these contracts.
 
 In NeuroScope2, open **Analysis → Channel quality → Live channel-map inset**.
 The upper-right overlay measures the loaded time window across every physical
-file channel. It uses a 60%-opaque black background over the traces, with only the
+file channel. It uses an 80%-opaque black background over the traces, with only the
 plot, colorbar, metric title and selected-channel message. The source/timing text,
 coordinate ticks/labels, placement counts and calculation notes are omitted from
 the overlay; details remain in the sidebar tooltip. The original RMS inset and
@@ -2152,6 +2152,11 @@ theta power (4–12 Hz), spike-band RMS (300–3000 Hz), unfiltered RMS, peak-to
 and missing-sample percentage. Only the selected measure is computed. Window,
 source, sample rate, gain, threshold and metric changes invalidate the cache;
 selection and layout changes reuse its values. No recording-wide scan is needed.
+
+The activity map uses a bright blue–cyan–green–yellow scale and slightly larger
+points with a thin light outline, keeping low-activity sites visible over dark,
+dense traces. Color limits remain linear and the scale-lock behavior is unchanged.
+The RMS inset retains its group colors and 60%-opaque background.
 
 Click a probe site to highlight the corresponding trace. The inset, channel
 quality window and original RMS inset share physical 1-based channel selection.
