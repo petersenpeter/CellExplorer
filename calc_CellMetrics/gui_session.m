@@ -1740,8 +1740,10 @@ uiwait(UI.fig)
                 if isfield(session.epochs{fn},'manipulation') && ~isempty(session.epochs{fn}.manipulation)
                     tableData{fn,8} = session.epochs{fn}.manipulation;
                 end
-                if isfield(session.epochs{fn},'stimuli') && ~isempty(session.epochs{fn}.stimuli)
-                    tableData{fn,9} = session.epochs{fn}.stimuli;
+                if isfield(session.epochs{fn},'stimuli')
+                    tableData{fn,9}=session.epochs{fn}.stimuli;
+                elseif isfield(session.epochs{fn},'stimulus')
+                    tableData{fn,9}=session.epochs{fn}.stimulus;
                 end
 
                 if isfield(session.epochs{fn},'notes') && ~isempty(session.epochs{fn}.notes)
@@ -2313,7 +2315,9 @@ uiwait(UI.fig)
         end
     end
 
-    function addEpoch(epochIn)
+    function addEpoch(epochIn,duplicate)
+        originalRecord=struct;
+        if exist('epochIn','var'), originalRecord=session.epochs{epochIn}; end
         % Add new epoch to session struct
         if exist('epochIn','var')
             % name
@@ -2373,29 +2377,32 @@ uiwait(UI.fig)
             end
         end
         
+        if exist('duplicate','var') && duplicate
+            epochIn=numel(session.epochs)+1; InitName=[InitName,'_duplicated'];
+        end
         % Opens dialog
         UI.dialog.epochs = dialog('Position', [300, 300, 500, 250],'Name','Epoch','WindowStyle','modal'); movegui(UI.dialog.epochs,'center')
         
         uicontrol('Parent',UI.dialog.epochs,'Style', 'text', 'String', 'Name', 'Position', [10, 223, 230, 20],'HorizontalAlignment','left');
-        epochsName = uicontrol('Parent',UI.dialog.epochs,'Style', 'Edit', 'String', InitName, 'Position', [10, 200, 230, 25],'HorizontalAlignment','left');
+        epochsName = uicontrol('Tag','ceRecord_name','Parent',UI.dialog.epochs,'Style', 'Edit', 'String', InitName, 'Position', [10, 200, 230, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.epochs,'Style', 'text', 'String', 'Paradigm', 'Position', [250, 223, 240, 20],'HorizontalAlignment','left');
-        epochsParadigm = uicontrol('Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initParadigm, 'Position', [250, 200, 240, 25],'HorizontalAlignment','left');
+        epochsParadigm = uicontrol('Tag','ceRecord_behavioralParadigm','Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initParadigm, 'Position', [250, 200, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.epochs,'Style', 'text', 'String', 'Environment', 'Position', [10, 173, 230, 20],'HorizontalAlignment','left');
-        epochsEnvironment = uicontrol('Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initEnvironment, 'Position', [10, 150, 230, 25],'HorizontalAlignment','left');
+        epochsEnvironment = uicontrol('Tag','ceRecord_environment','Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initEnvironment, 'Position', [10, 150, 230, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.epochs,'Style', 'text', 'String', 'Manipulation', 'Position', [250, 173, 240, 20],'HorizontalAlignment','left');
-        epochsManipulation = uicontrol('Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initManipulation, 'Position', [250, 150, 240, 25],'HorizontalAlignment','left');
+        epochsManipulation = uicontrol('Tag','ceRecord_manipulation','Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initManipulation, 'Position', [250, 150, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.epochs,'Style', 'text', 'String', 'Start time (sec)', 'Position', [10, 123, 230, 20],'HorizontalAlignment','left');
-        epochsStartTime = uicontrol('Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initStartTime, 'Position', [10, 100, 230, 25],'HorizontalAlignment','left');
+        epochsStartTime = uicontrol('Tag','ceRecord_startTime','Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initStartTime, 'Position', [10, 100, 230, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.epochs,'Style', 'text', 'String', 'Stop time (sec)', 'Position', [250, 123, 240, 20],'HorizontalAlignment','left');
-        epochsStopTime = uicontrol('Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initStopTime, 'Position', [250, 100, 240, 25],'HorizontalAlignment','left');
+        epochsStopTime = uicontrol('Tag','ceRecord_stopTime','Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initStopTime, 'Position', [250, 100, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.epochs,'Style', 'text', 'String', 'Notes', 'Position', [10, 73, 440, 20],'HorizontalAlignment','left');
-        epochsNotes = uicontrol('Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initNotes, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
+        epochsNotes = uicontrol('Tag','ceRecord_notes','Parent',UI.dialog.epochs,'Style', 'Edit', 'String', initNotes, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.epochs,'Style','pushbutton','Position',[10, 10, 230, 30],'String','Save epoch','Callback',@(src,evnt)CloseEpochs_dialog);
         uicontrol('Parent',UI.dialog.epochs,'Style','pushbutton','Position',[250, 10, 240, 30],'String','Cancel','Callback',@(src,evnt)CancelEpochs_dialog);
@@ -2404,32 +2411,21 @@ uiwait(UI.fig)
         uiwait(UI.dialog.epochs);
         
         function CloseEpochs_dialog
-            if ~strcmp(epochsName.String,'')
-                SelectedEpoch = epochIn;
-                if ~isempty(epochsName.String)
-                    session.epochs{SelectedEpoch}.name = epochsName.String;
-                end
-                if ~isempty(epochsParadigm.String)
-                    session.epochs{SelectedEpoch}.behavioralParadigm = epochsParadigm.String;
-                end                
-                if ~isempty(epochsEnvironment.String)
-                    session.epochs{SelectedEpoch}.environment = epochsEnvironment.String;
-                end
-                if ~isempty(epochsManipulation.String)
-                    session.epochs{SelectedEpoch}.manipulation = epochsManipulation.String;
-                end
-                if ~isempty(epochsStartTime.String)
-                    session.epochs{SelectedEpoch}.startTime = str2double(epochsStartTime.String);
-                end
-                if ~isempty(epochsStopTime.String)
-                    session.epochs{SelectedEpoch}.stopTime = str2double(epochsStopTime.String);
-                end
-                if ~isempty(epochsNotes.String)
-                    session.epochs{SelectedEpoch}.notes = epochsNotes.String;
-                end
+            try
+                values=struct;
+                values.name=epochsName.String;
+                values.behavioralParadigm=epochsParadigm.String;
+                values.environment=epochsEnvironment.String;
+                values.manipulation=epochsManipulation.String;
+                values.startTime=epochsStartTime.String;
+                values.stopTime=epochsStopTime.String;
+                values.notes=epochsNotes.String;
+                candidate=readSessionRecord('epoch',originalRecord,values);
+                commitSessionRecord('epochs',epochIn,candidate,@updateEpochsList);
+            catch exception
+                helpdlg(exception.message,'Metadata not applied'); return
             end
             delete(UI.dialog.epochs);
-            updateEpochsList;
         end
         
         function CancelEpochs_dialog
@@ -2451,10 +2447,7 @@ uiwait(UI.fig)
         % Selected epoch is parsed to the addEpoch dialog for edits,
         if ~isempty(UI.table.epochs.Data) && ~isempty(find([UI.table.epochs.Data{:,1}], 1)) && sum([UI.table.epochs.Data{:,1}]) == 1
             fieldtoedit = find([UI.table.epochs.Data{:,1}]);
-            session.epochs{end+1} = session.epochs{fieldtoedit};
-            session.epochs{end}.name = [session.epochs{fieldtoedit}.name,'_duplicated'];
-            updateEpochsList
-            addEpoch(length(session.epochs));
+            addEpoch(fieldtoedit,true);
         else
             helpdlg('Please select the epoch to duplicate','Error')
         end
@@ -2478,7 +2471,9 @@ uiwait(UI.fig)
         end
     end
 
-    function addBehavior(behaviorIn)
+    function addBehavior(behaviorIn,duplicate)
+        originalRecord=struct;
+        if exist('behaviorIn','var'), originalRecord=session.behavioralTracking{behaviorIn}; end
         % Add new behavior to session struct
         if exist('behaviorIn','var')
             % filenames
@@ -2497,7 +2492,7 @@ uiwait(UI.fig)
             if isfield(session.behavioralTracking{behaviorIn},'epoch')
                 initEpoch = session.behavioralTracking{behaviorIn}.epoch;
             else
-                initEpoch = 1;
+                initEpoch = [];
             end
             % type
             if isfield(session.behavioralTracking{behaviorIn},'type')
@@ -2520,7 +2515,7 @@ uiwait(UI.fig)
         else
             InitFilenames = '';
             initEquipment = '';
-            initEpoch = 1;
+            initEpoch = [];
             initType = '';
             initFramerate = '';
             initNotes = '';
@@ -2531,28 +2526,46 @@ uiwait(UI.fig)
             end
         end
         
+        if exist('duplicate','var') && duplicate
+            behaviorIn=numel(session.behavioralTracking)+1; InitFilenames=[InitFilenames,'_duplicated'];
+        end
         % Opens dialog
         UI.dialog.behaviors = dialog('Position', [300, 300, 500, 200],'Name','Behavior','WindowStyle','modal'); movegui(UI.dialog.behaviors,'center')
         
         uicontrol('Parent',UI.dialog.behaviors,'Style', 'text', 'String', 'File names', 'Position', [10, 173, 230, 20],'HorizontalAlignment','left');
-        behaviorsFileNames = uicontrol('Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', InitFilenames, 'Position', [10, 150, 230, 25],'HorizontalAlignment','left');
+        behaviorsFileNames = uicontrol('Tag','ceRecord_filenames','Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', InitFilenames, 'Position', [10, 150, 230, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.behaviors,'Style', 'text', 'String', 'Equipment', 'Position', [250, 173, 240, 20],'HorizontalAlignment','left');
-        behaviorsEquipment = uicontrol('Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', initEquipment, 'Position', [250, 150, 240, 25],'HorizontalAlignment','left');
+        behaviorsEquipment = uicontrol('Tag','ceRecord_equipment','Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', initEquipment, 'Position', [250, 150, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.behaviors,'Style', 'text', 'String', 'Epoch', 'Position', [10, 123, 230, 20],'HorizontalAlignment','left');
-        epochList = strcat(cellfun(@num2str,num2cell(1:length(session.epochs)),'un',0),{': '}, cellfun(@(x) x.name,session.epochs,'UniformOutput',false));
-        
-        behaviorsEpoch = uicontrol('Parent',UI.dialog.behaviors,'Style', 'popup', 'String', epochList, 'Position', [10, 100, 230, 25],'HorizontalAlignment','left');
-        behaviorsEpoch.Value = initEpoch;
+        epochList={'(unassigned)'}; epochValues={[]};
+        if isfield(session,'epochs')
+            for k=1:numel(session.epochs)
+                epochList{end+1}=sprintf('%d: %s',k,session.epochs{k}.name);
+                epochValues{end+1}=k;
+            end
+        end
+        epochChoice=1;
+        if ~isempty(initEpoch)
+            if isnumeric(initEpoch) && isscalar(initEpoch) && isfinite(initEpoch) && initEpoch==fix(initEpoch) && initEpoch>=1 && initEpoch<numel(epochValues)
+                epochChoice=initEpoch+1;
+            else
+                epochList{end+1}='Invalid saved epoch (choose an entry)';
+                epochValues{end+1}=initEpoch; epochChoice=numel(epochValues);
+            end
+        end
+        behaviorsEpoch = uicontrol('Tag','ceRecord_epoch','Parent',UI.dialog.behaviors,'Style','popup', ...
+            'String',epochList,'Position',[10 100 230 25],'HorizontalAlignment','left', ...
+            'Value',epochChoice,'UserData',epochValues);
         uicontrol('Parent',UI.dialog.behaviors,'Style', 'text', 'String', 'Type', 'Position', [250, 123, 240, 20],'HorizontalAlignment','left');
-        behaviorsType = uicontrol('Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', initType, 'Position', [250, 100, 240, 25],'HorizontalAlignment','left');
+        behaviorsType = uicontrol('Tag','ceRecord_type','Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', initType, 'Position', [250, 100, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.behaviors,'Style', 'text', 'String', 'Frame rate', 'Position', [10, 73, 230, 20],'HorizontalAlignment','left');
-        behaviorsFramerate = uicontrol('Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', initFramerate, 'Position', [10, 50, 230, 25],'HorizontalAlignment','left');
+        behaviorsFramerate = uicontrol('Tag','ceRecord_framerate','Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', initFramerate, 'Position', [10, 50, 230, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.behaviors,'Style', 'text', 'String', 'Notes', 'Position', [250, 73, 240, 20],'HorizontalAlignment','left');
-        behaviorsNotes = uicontrol('Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', initNotes, 'Position', [250, 50, 240, 25],'HorizontalAlignment','left');
+        behaviorsNotes = uicontrol('Tag','ceRecord_notes','Parent',UI.dialog.behaviors,'Style', 'Edit', 'String', initNotes, 'Position', [250, 50, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.behaviors,'Style','pushbutton','Position',[10, 10, 230, 30],'String','Save behavior','Callback',@(src,evnt)CloseBehaviors_dialog);
         uicontrol('Parent',UI.dialog.behaviors,'Style','pushbutton','Position',[250, 10, 240, 30],'String','Cancel','Callback',@(src,evnt)CancelBehaviors_dialog);
@@ -2561,29 +2574,20 @@ uiwait(UI.fig)
         uiwait(UI.dialog.behaviors);
         
         function CloseBehaviors_dialog
-            if ~strcmp(behaviorsFileNames.String,'')
-                SelectedBehavior = behaviorIn;
-                if ~isempty(behaviorsFileNames.String)
-                    session.behavioralTracking{SelectedBehavior}.filenames = behaviorsFileNames.String;
-                end
-                if ~isempty(behaviorsEquipment.String)
-                    session.behavioralTracking{SelectedBehavior}.equipment = behaviorsEquipment.String;
-                end                
-                if ~isempty(behaviorsEpoch.String)
-                    session.behavioralTracking{SelectedBehavior}.epoch = behaviorsEpoch.Value;
-                end
-                if ~isempty(behaviorsType.String)
-                    session.behavioralTracking{SelectedBehavior}.type = behaviorsType.String;
-                end
-                if ~isempty(behaviorsFramerate.String)
-                    session.behavioralTracking{SelectedBehavior}.framerate = str2double(behaviorsFramerate.String);
-                end
-                if ~isempty(behaviorsNotes.String)
-                    session.behavioralTracking{SelectedBehavior}.notes = behaviorsNotes.String;
-                end
+            try
+                values=struct;
+                values.filenames=behaviorsFileNames.String;
+                values.equipment=behaviorsEquipment.String;
+                values.epoch=behaviorsEpoch.UserData{behaviorsEpoch.Value};
+                values.type=behaviorsType.String;
+                values.framerate=behaviorsFramerate.String;
+                values.notes=behaviorsNotes.String;
+                candidate=readSessionRecord('tracking',originalRecord,values);
+                commitSessionRecord('behavioralTracking',behaviorIn,candidate,@updateBehaviorsList);
+            catch exception
+                helpdlg(exception.message,'Metadata not applied'); return
             end
             delete(UI.dialog.behaviors);
-            updateBehaviorsList;
         end
         
         function CancelBehaviors_dialog
@@ -2605,10 +2609,7 @@ uiwait(UI.fig)
         % Selected behavior is parsed to the addBehavior dialog for edits,
         if ~isempty(UI.table.behaviors.Data) && ~isempty(find([UI.table.behaviors.Data{:,1}], 1)) && sum([UI.table.behaviors.Data{:,1}]) == 1
             fieldtoedit = find([UI.table.behaviors.Data{:,1}]);
-            session.behavioralTracking{end+1} = session.behavioralTracking{fieldtoedit};
-            session.behavioralTracking{end}.filenames = [session.behavioralTracking{fieldtoedit}.filenames,'_duplicated'];
-            updateBehaviorsList;
-            addBehavior(length(session.behavioralTracking));
+            addBehavior(fieldtoedit,true);
         else
             helpdlg('Please select the tracking to duplicate','Error')
         end
@@ -2658,6 +2659,8 @@ uiwait(UI.fig)
     end
 
     function addSpikeSorting(behaviorIn)
+        originalRecord=struct;
+        if exist('behaviorIn','var'), originalRecord=session.spikeSorting{behaviorIn}; end
         % Add new behavior to session struct
         if exist('behaviorIn','var')
             % method
@@ -2730,30 +2733,30 @@ uiwait(UI.fig)
         UI.dialog.spikeSorting = dialog('Position', [300, 300, 500, 375],'Name','Spike sorting','WindowStyle','modal'); movegui(UI.dialog.spikeSorting,'center')
         
         uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'text', 'String', 'Sorting method', 'Position', [10, 348, 230, 20],'HorizontalAlignment','left');
-        spikeSortingMethod = uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'popup', 'String', UI.list.sortingMethod, 'Position', [10, 325, 230, 25],'HorizontalAlignment','left');
-        UIsetValue(spikeSortingMethod,InitMethod)
+        spikeSortingMethod = uicontrol('Tag','ceRecord_method','Parent',UI.dialog.spikeSorting,'Style', 'popup', 'String', UI.list.sortingMethod, 'Position', [10, 325, 230, 25],'HorizontalAlignment','left');
+        setRecordPopupValue(spikeSortingMethod,InitMethod)
         
         uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'text', 'String', 'Sorting format', 'Position', [250 348, 240, 20],'HorizontalAlignment','left');
-        spikeSortinFormat = uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'popup', 'String', UI.list.sortingFormat, 'Position', [250, 325, 240, 25],'HorizontalAlignment','left');
-        UIsetValue(spikeSortinFormat,initFormat) 
+        spikeSortinFormat = uicontrol('Tag','ceRecord_format','Parent',UI.dialog.spikeSorting,'Style', 'popup', 'String', UI.list.sortingFormat, 'Position', [250, 325, 240, 25],'HorizontalAlignment','left');
+        setRecordPopupValue(spikeSortinFormat,initFormat)
         
         uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'text', 'String', 'Relative path', 'Position', [10, 298, 480, 20],'HorizontalAlignment','left');
-        spikeSortingRelativePath = uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'Edit', 'String', initRelativePath, 'Position', [10, 275, 480, 25],'HorizontalAlignment','left');
+        spikeSortingRelativePath = uicontrol('Tag','ceRecord_relativePath','Parent',UI.dialog.spikeSorting,'Style', 'Edit', 'String', initRelativePath, 'Position', [10, 275, 480, 25],'HorizontalAlignment','left');
 
         uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'text', 'String', 'Channels', 'Position', [10, 248, 240, 20],'HorizontalAlignment','left');
-        spikeSortingChannels = uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'Edit', 'String', initChannels, 'Position', [10, 125, 480, 125],'HorizontalAlignment','left','Min',1,'Max',10);
+        spikeSortingChannels = uicontrol('Tag','ceRecord_channels','Parent',UI.dialog.spikeSorting,'Style', 'Edit', 'String', initChannels, 'Position', [10, 125, 480, 125],'HorizontalAlignment','left','Min',1,'Max',10);
         
         uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'text', 'String', 'Spike sorter', 'Position', [10, 98, 230, 20],'HorizontalAlignment','left');
-        spikeSortingSpikeSorter = uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'Edit', 'String', initSpikeSorter, 'Position', [10, 75, 230, 25],'HorizontalAlignment','left');
+        spikeSortingSpikeSorter = uicontrol('Tag','ceRecord_spikeSorter','Parent',UI.dialog.spikeSorting,'Style', 'Edit', 'String', initSpikeSorter, 'Position', [10, 75, 230, 25],'HorizontalAlignment','left');
                 
         uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'text', 'String', 'Notes', 'Position', [250, 98, 240, 20],'HorizontalAlignment','left');
-        spikeSortingNotes = uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'Edit', 'String', initNotes, 'Position', [250, 75, 240, 25],'HorizontalAlignment','left');
+        spikeSortingNotes = uicontrol('Tag','ceRecord_notes','Parent',UI.dialog.spikeSorting,'Style', 'Edit', 'String', initNotes, 'Position', [250, 75, 240, 25],'HorizontalAlignment','left');
         
 %         uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'text', 'String', 'Manually curated', 'Position', [10, 75, 230, 20],'HorizontalAlignment','left');
-        spikeSortingManuallyCurated = uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'checkbox','String','Manually curated', 'value', initManuallyCurated, 'Position', [10, 50, 230, 25],'HorizontalAlignment','left');
+        spikeSortingManuallyCurated = uicontrol('Tag','ceRecord_manuallyCurated','Parent',UI.dialog.spikeSorting,'Style', 'checkbox','String','Manually curated', 'value', initManuallyCurated, 'Position', [10, 50, 230, 25],'HorizontalAlignment','left');
         
 %         uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'text', 'String', 'Cell metrics', 'Position', [250, 75, 240, 20],'HorizontalAlignment','left');
-        spikeSortingCellMetrics = uicontrol('Parent',UI.dialog.spikeSorting,'Style', 'checkbox','String','Cell metrics', 'value', initCellMetrics, 'Position', [250, 50, 240, 25],'HorizontalAlignment','left');
+        spikeSortingCellMetrics = uicontrol('Tag','ceRecord_cellMetrics','Parent',UI.dialog.spikeSorting,'Style', 'checkbox','String','Cell metrics', 'value', initCellMetrics, 'Position', [250, 50, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.spikeSorting,'Style','pushbutton','Position',[10, 10, 230, 30],'String','Save sorting','Callback',@(src,evnt)CloseSorting_dialog);
         uicontrol('Parent',UI.dialog.spikeSorting,'Style','pushbutton','Position',[250, 10, 240, 30],'String','Cancel','Callback',@(src,evnt)CancelSorting_dialog);
@@ -2762,26 +2765,22 @@ uiwait(UI.fig)
         uiwait(UI.dialog.spikeSorting);
         
         function CloseSorting_dialog
-            if strcmp(spikeSortingRelativePath.String,'') || isempty(regexp(spikeSortingRelativePath.String, '[/\*:?"<>|]', 'once'))
-                SelectedBehavior = behaviorIn;
-                session.spikeSorting{SelectedBehavior}.method = spikeSortingMethod.String{spikeSortingMethod.Value};               
-                session.spikeSorting{SelectedBehavior}.format = spikeSortinFormat.String{spikeSortinFormat.Value};               
-                session.spikeSorting{SelectedBehavior}.relativePath = spikeSortingRelativePath.String;
-                
-                if ~isempty(spikeSortingChannels.String)
-                    session.spikeSorting{SelectedBehavior}.channels = str2double(spikeSortingChannels.String);
-                else
-                    session.spikeSorting{SelectedBehavior}.channels = [];
-                end
-                session.spikeSorting{SelectedBehavior}.spikeSorter = spikeSortingSpikeSorter.String;
-                session.spikeSorting{SelectedBehavior}.notes = spikeSortingNotes.String;
-                session.spikeSorting{SelectedBehavior}.cellMetrics = spikeSortingCellMetrics.Value;
-                session.spikeSorting{SelectedBehavior}.manuallyCurated = spikeSortingManuallyCurated.Value;
-                delete(UI.dialog.spikeSorting);
-                updateSpikeSortingList;
-            else
-                helpdlg('Please format the relative path correctly','Error')
+            try
+                values=struct;
+                values.method=spikeSortingMethod.String{spikeSortingMethod.Value};
+                values.format=spikeSortinFormat.String{spikeSortinFormat.Value};
+                values.relativePath=spikeSortingRelativePath.String;
+                values.channels=spikeSortingChannels.String;
+                values.spikeSorter=spikeSortingSpikeSorter.String;
+                values.notes=spikeSortingNotes.String;
+                values.cellMetrics=spikeSortingCellMetrics.Value;
+                values.manuallyCurated=spikeSortingManuallyCurated.Value;
+                candidate=readSessionRecord('sorting',originalRecord,values);
+                commitSessionRecord('spikeSorting',behaviorIn,candidate,@updateSpikeSortingList);
+            catch exception
+                helpdlg(exception.message,'Metadata not applied'); return
             end
+            delete(UI.dialog.spikeSorting);
         end
         
         function CancelSorting_dialog
@@ -2895,6 +2894,8 @@ uiwait(UI.fig)
     end
 
     function addTimeSeries(behaviorIn)
+        originalRecord=struct;
+        if exist('behaviorIn','var'), originalRecord=session.timeSeries.(behaviorIn); end
         % Add new behavior to session struct
         if exist('behaviorIn','var')
             % method
@@ -2959,31 +2960,32 @@ uiwait(UI.fig)
         UI.dialog.timeSeries = dialog('Position', [300, 300, 500, 255],'Name','Time serie','WindowStyle','modal'); movegui(UI.dialog.timeSeries,'center')
         
         uicontrol('Parent',UI.dialog.timeSeries,'Style', 'text', 'String', 'File name', 'Position', [10, 225, 230, 20],'HorizontalAlignment','left');
-        timeSeriesFileName = uicontrol('Parent',UI.dialog.timeSeries,'Style', 'edit', 'String', InitFileName, 'Position', [10, 200, 230, 25],'HorizontalAlignment','left');
+        timeSeriesFileName = uicontrol('Tag','ceRecord_fileName','Parent',UI.dialog.timeSeries,'Style', 'edit', 'String', InitFileName, 'Position', [10, 200, 230, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.timeSeries,'Style', 'text', 'String', 'Type (tag name)', 'Position', [250, 225, 240, 20],'HorizontalAlignment','left');
-        timeSeriesType = uicontrol('Parent',UI.dialog.timeSeries,'Style', 'popup', 'String', UI.list.inputsType, 'Position', [250, 200, 240, 25],'HorizontalAlignment','left');
-        UIsetValue(timeSeriesType,initType) 
+        timeSeriesType = uicontrol('Tag','ceRecord_seriesType','Parent',UI.dialog.timeSeries,'Style', 'popup', 'String', UI.list.inputsType, 'Position', [250, 200, 240, 25],'HorizontalAlignment','left');
+        setRecordPopupValue(timeSeriesType,initType)
         if exist('behaviorIn','var')
             timeSeriesType.Enable = 'off';
         end
         uicontrol('Parent',UI.dialog.timeSeries,'Style', 'text', 'String', 'Precision', 'Position', [10, 173, 230, 20],'HorizontalAlignment','left');
-        timeSeriesPrecision = uicontrol('Parent',UI.dialog.timeSeries,'Style', 'popup', 'String', UI.list.precision,'Value',initPrecision_value, 'Position', [10, 150, 230, 25],'HorizontalAlignment','left');
+        timeSeriesPrecision = uicontrol('Tag','ceRecord_precision','Parent',UI.dialog.timeSeries,'Style', 'popup', 'String', UI.list.precision,'Value',initPrecision_value, 'Position', [10, 150, 230, 25],'HorizontalAlignment','left');
+        if isfield(originalRecord,'precision'), setRecordPopupValue(timeSeriesPrecision,originalRecord.precision); end
 
         uicontrol('Parent',UI.dialog.timeSeries,'Style', 'text', 'String', 'nChannels', 'Position', [250, 173, 240, 20],'HorizontalAlignment','left');
-        timeSeriesnChannels = uicontrol('Parent',UI.dialog.timeSeries,'Style', 'Edit', 'String', initnChannels, 'Position', [250, 150, 240, 25],'HorizontalAlignment','left');
+        timeSeriesnChannels = uicontrol('Tag','ceRecord_nChannels','Parent',UI.dialog.timeSeries,'Style', 'Edit', 'String', initnChannels, 'Position', [250, 150, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.timeSeries,'Style', 'text', 'String', 'Sample rate', 'Position', [10, 123, 230, 20],'HorizontalAlignment','left');
-        timeSeriesSr = uicontrol('Parent',UI.dialog.timeSeries,'Style', 'Edit', 'String', initSr, 'Position', [10, 100, 230, 25],'HorizontalAlignment','left');
+        timeSeriesSr = uicontrol('Tag','ceRecord_sr','Parent',UI.dialog.timeSeries,'Style', 'Edit', 'String', initSr, 'Position', [10, 100, 230, 25],'HorizontalAlignment','left');
                 
         uicontrol('Parent',UI.dialog.timeSeries,'Style', 'text', 'String', 'nSamples', 'Position', [250, 123, 240, 20],'HorizontalAlignment','left');
-        timeSeriesnSamples = uicontrol('Parent',UI.dialog.timeSeries,'Style', 'Edit', 'String', initnSamples, 'Position', [250, 100, 240, 25],'HorizontalAlignment','left');
+        timeSeriesnSamples = uicontrol('Tag','ceRecord_nSamples','Parent',UI.dialog.timeSeries,'Style', 'Edit', 'String', initnSamples, 'Position', [250, 100, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.timeSeries,'Style', 'text', 'String', 'Least significant bit', 'Position', [10, 73, 230, 20],'HorizontalAlignment','left');
-        timeSeriesLeastSignificantBit = uicontrol('Parent',UI.dialog.timeSeries,'Style', 'Edit','String',initLeastSignificantBit, 'Position', [10, 50, 230, 25],'HorizontalAlignment','left');
+        timeSeriesLeastSignificantBit = uicontrol('Tag','ceRecord_leastSignificantBit','Parent',UI.dialog.timeSeries,'Style', 'Edit','String',initLeastSignificantBit, 'Position', [10, 50, 230, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.timeSeries,'Style', 'text', 'String', 'Equipment', 'Position', [250, 73, 240, 20],'HorizontalAlignment','left');
-        timeSerieEquipment = uicontrol('Parent',UI.dialog.timeSeries,'Style', 'edit','String',initEquipment, 'Position', [250, 50, 240, 25],'HorizontalAlignment','left');
+        timeSerieEquipment = uicontrol('Tag','ceRecord_equipment','Parent',UI.dialog.timeSeries,'Style', 'edit','String',initEquipment, 'Position', [250, 50, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.timeSeries,'Style','pushbutton','Position',[10, 10, 230, 30],'String','Save time serie','Callback',@(src,evnt)CloseTimeSeries_dialog);
         uicontrol('Parent',UI.dialog.timeSeries,'Style','pushbutton','Position',[250, 10, 240, 30],'String','Cancel','Callback',@(src,evnt)CancelTimeSeries_dialog);
@@ -2992,36 +2994,27 @@ uiwait(UI.fig)
         uiwait(UI.dialog.timeSeries);
         
         function CloseTimeSeries_dialog
-            if isvarname(timeSeriesType.String{timeSeriesType.Value})
-                SelectedBehavior = timeSeriesType.String{timeSeriesType.Value};
-                session.timeSeries.(SelectedBehavior).fileName = timeSeriesFileName.String;             
-                session.timeSeries.(SelectedBehavior).precision = timeSeriesPrecision.String{timeSeriesPrecision.Value};
-                if ~isempty(timeSeriesnChannels.String)
-                    session.timeSeries.(SelectedBehavior).nChannels = str2double(timeSeriesnChannels.String);
-                else
-                    session.timeSeries.(SelectedBehavior).nChannels = [];
+            try
+                values=struct;
+                values.fileName=timeSeriesFileName.String;
+                values.precision=timeSeriesPrecision.String{timeSeriesPrecision.Value};
+                values.nChannels=timeSeriesnChannels.String;
+                values.sr=timeSeriesSr.String;
+                values.nSamples=timeSeriesnSamples.String;
+                values.leastSignificantBit=timeSeriesLeastSignificantBit.String;
+                values.equipment=timeSerieEquipment.String;
+                if exist('behaviorIn','var'), name=behaviorIn;
+                else, name=timeSeriesType.String{timeSeriesType.Value}; end
+                if ~isvarname(name), error('ce:ui:TimeSeriesName','Choose a valid time-series name.'); end
+                if ~exist('behaviorIn','var') && isfield(session,'timeSeries') && isfield(session.timeSeries,name)
+                    error('ce:ui:TimeSeriesExists','This time series already exists. Use Edit to change it.');
                 end
-                if ~isempty(timeSeriesSr.String)
-                    session.timeSeries.(SelectedBehavior).sr = str2double(timeSeriesSr.String);
-                else
-                    session.timeSeries.(SelectedBehavior).sr = [];
-                end
-                if ~isempty(timeSeriesnSamples.String)
-                    session.timeSeries.(SelectedBehavior).nSamples = str2double(timeSeriesnSamples.String);
-                else
-                    session.timeSeries.(SelectedBehavior).nSamples = [];
-                end
-                if ~isempty(timeSeriesLeastSignificantBit.String)
-                    session.timeSeries.(SelectedBehavior).leastSignificantBit = str2double(timeSeriesLeastSignificantBit.String);
-                else
-                    session.timeSeries.(SelectedBehavior).leastSignificantBit = [];
-                end
-                session.timeSeries.(SelectedBehavior).equipment = timeSerieEquipment.String;
-                delete(UI.dialog.timeSeries);
-                updateTimeSeriesList;
-            else
-                helpdlg('Please provide a filename','Error')
+                candidate=readSessionRecord('timeSeries',originalRecord,values);
+                commitSessionRecord('timeSeries',name,candidate,@updateTimeSeriesList);
+            catch exception
+                helpdlg(exception.message,'Metadata not applied'); return
             end
+            delete(UI.dialog.timeSeries);
         end
 
         function CancelTimeSeries_dialog
@@ -3159,44 +3152,67 @@ uiwait(UI.fig)
         end
     end
     
-    function editEpochsTableData(src,evnt)
-        % {'','','Name','Start time','Stop time','Paradigm','Environment','Manipulations','Stimuli','Notes'}
-        edit_group = evnt.Indices(1,1);
-        if evnt.Indices(1,2)==3
-            session.epochs{edit_group}.name = evnt.NewData;
-        elseif evnt.Indices(1,2)==4
-            try
-                newNumber = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-                if isnumeric(newNumber) && numel(newNumber)==1
-                    session.epochs{edit_group}.startTime = newNumber;
-                end
-            catch
-                helpdlg('Start time not formatted correctly','Error')
-            end
-            updateEpochsList
-        elseif evnt.Indices(1,2)==5
-            try
-                newNumber = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-                if isnumeric(newNumber) && numel(newNumber)==1
-                    session.epochs{edit_group}.stopTime = newNumber;
-                end
-            catch
-                helpdlg('Stop time not formatted correctly','Error')
-            end
-            updateEpochsList
-        elseif evnt.Indices(1,2)==6
-            session.epochs{edit_group}.behavioralParadigm = evnt.NewData;
-        elseif evnt.Indices(1,2)==7
-            session.epochs{edit_group}.environment = evnt.NewData;
-        elseif evnt.Indices(1,2)==8
-            session.epochs{edit_group}.manipulation = evnt.NewData;
-        elseif evnt.Indices(1,2)==9
-            session.epochs{edit_group}.stimulus = evnt.NewData;
-        elseif evnt.Indices(1,2)==10
-            session.epochs{edit_group}.notes = evnt.NewData;
+    function setRecordPopupValue(control,value)
+        % Saved identifiers must not silently fall back to the first built-in choice.
+        if isempty(value), value=''; end
+        if isstring(value) && isscalar(value), value=char(value); end
+        choices=cellstr(control.String); index=find(strcmp(choices,value),1);
+        if isempty(index), choices{end+1}=value; control.String=choices; index=numel(choices); end
+        control.Value=index;
+    end
+
+    function candidate=readSessionRecord(kind,original,values)
+        context=struct('nEpochs',0);
+        if isfield(session,'epochs'), context.nEpochs=numel(session.epochs); end
+        if strcmp(kind,'sorting')
+            context.nChannels=ce.data.parseScalarInput(UI.edit.nChannels.String,'nChannels',1,inf,true);
+        end
+        candidate=ce.data.sessionRecordCandidate(kind,original,values,context);
+    end
+
+    function commitSessionRecord(collection,key,candidate,refresh)
+        existed=isfield(session,collection); before=[];
+        if existed, before=session.(collection); end
+        try
+            if isnumeric(key), session.(collection){key}=candidate;
+            else, session.(collection).(key)=candidate; end
+            refresh();
+        catch exception
+            if existed, session.(collection)=before;
+            else, session=rmfield(session,collection); end
+            try, refresh(); catch, end
+            rethrow(exception)
         end
     end
-        
+
+    function editSessionRecordTable(src,evnt,kind,collection,names,refresh)
+        column=evnt.Indices(2); if column>numel(names) || isempty(names{column}), return; end
+        key=evnt.Indices(1);
+        if strcmp(kind,'timeSeries'), key=src.Data{key,2}; original=session.(collection).(key);
+        else, original=session.(collection){key}; end
+        values=struct;
+        hasRaw=(isstruct(evnt) && isfield(evnt,'EditData')) || (isobject(evnt) && isprop(evnt,'EditData'));
+        numericFields={'startTime','stopTime','framerate','epoch','channels','sr','nChannels','nSamples','leastSignificantBit'};
+        if hasRaw && ismember(names{column},numericFields)
+            % Raw text distinguishes an intentional clear from a failed native
+            % table conversion (whose NewData can be NaN or empty).
+            values.(names{column})=evnt.EditData;
+        elseif (isstruct(evnt) && isfield(evnt,'NewData')) || (isobject(evnt) && isprop(evnt,'NewData'))
+            values.(names{column})=evnt.NewData;
+        else, values.(names{column})=evnt.EditData; end
+        try
+            candidate=readSessionRecord(kind,original,values);
+            commitSessionRecord(collection,key,candidate,refresh);
+        catch exception
+            refresh(); helpdlg(exception.message,'Metadata not applied');
+        end
+    end
+
+    function editEpochsTableData(src,evnt)
+        editSessionRecordTable(src,evnt,'epoch','epochs', ...
+            {'','','name','startTime','stopTime','behavioralParadigm','environment','manipulation','stimuli','notes'},@updateEpochsList);
+    end
+
     function editElectrodeTableData(src,evnt)
         edit_group = evnt.Indices(1,1);
         if evnt.Indices(1,2)==3
@@ -3212,29 +3228,8 @@ uiwait(UI.fig)
     end    
     
     function editSpikeSortingTableData(src,evnt)
-        edit_group = evnt.Indices(1,1);
-        if evnt.Indices(1,2)==2
-            session.spikeSorting{edit_group}.method = evnt.NewData;
-        elseif evnt.Indices(1,2)==3
-            session.spikeSorting{edit_group}.format = evnt.NewData;
-        elseif evnt.Indices(1,2)==4
-            session.spikeSorting{edit_group}.relativePath = evnt.NewData;
-        elseif evnt.Indices(1,2)==5
-            try
-                session.spikeSorting{edit_group}.channels = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Channels not formatted correctly','Error')
-            end
-            updateSpikeSortingList
-        elseif evnt.Indices(1,2)==6
-            session.spikeSorting{edit_group}.spikeSorter = evnt.NewData;
-        elseif evnt.Indices(1,2)==7   
-            session.spikeSorting{edit_group}.notes = evnt.NewData;
-        elseif evnt.Indices(1,2)==8  
-            session.spikeSorting{edit_group}.cellMetrics = evnt.NewData;
-        elseif evnt.Indices(1,2)==9
-            session.spikeSorting{edit_group}.manuallyCurated = evnt.NewData;    
-        end
+        editSessionRecordTable(src,evnt,'sorting','spikeSorting', ...
+            {'','method','format','relativePath','channels','spikeSorter','notes','cellMetrics','manuallyCurated'},@updateSpikeSortingList);
     end
     
     function candidate=readChannelAssignment(original,values)
@@ -3308,75 +3303,13 @@ uiwait(UI.fig)
     end
     
     function editTimeSeriesTableData(src,evnt)
-        edit_group = evnt.Indices(1,1);
-        timeSeries = src.Data{edit_group,2};
-        if evnt.Indices(1,2)==3
-            session.timeSeries.(timeSeries).fileName = evnt.EditData;
-        elseif evnt.Indices(1,2)==4
-            session.timeSeries.(timeSeries).precision = evnt.EditData;
-        elseif evnt.Indices(1,2)==5
-            try
-                session.timeSeries.(timeSeries).nChannels = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('nChannels not formatted correctly. Must be numeric','Error')
-            end
-            updateTimeSeriesList
-        elseif evnt.Indices(1,2)==6
-            try
-                session.timeSeries.(timeSeries).sr = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Sampling rate not formatted correctly. Must be numeric','Error')
-            end
-            updateTimeSeriesList
-        elseif evnt.Indices(1,2)==7
-            try
-                session.timeSeries.(timeSeries).nSamples = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('nSamples not formatted correctly. Must be numeric','Error')
-            end
-            updateTimeSeriesList
-        elseif evnt.Indices(1,2)==8
-            try
-                session.timeSeries.(timeSeries).leastSignificantBit = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Least significant bit not formatted correctly. Must be numeric','Error')
-            end
-            updateTimeSeriesList
-        elseif evnt.Indices(1,2)==9
-            session.timeSeries.(timeSeries).equipment = evnt.EditData;
-        end
+        editSessionRecordTable(src,evnt,'timeSeries','timeSeries', ...
+            {'','','fileName','precision','nChannels','sr','nSamples','leastSignificantBit','equipment'},@updateTimeSeriesList);
     end
     
     function editBehaviorTableData(src,evnt)
-        edit_group = evnt.Indices(1,1);
-        if evnt.Indices(1,2)==2
-            session.behavioralTracking{edit_group}.filenames = evnt.EditData;
-        elseif evnt.Indices(1,2)==3
-            session.behavioralTracking{edit_group}.equipment = evnt.EditData;
-        elseif evnt.Indices(1,2)==4
-            try
-                epoch = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-                if epoch>0 & epoch<=numel(session.epochs)
-                    session.behavioralTracking{edit_group}.epoch = epoch;
-                else
-                    helpdlg('Epoch not formatted correctly. Must be numeric and exist','Error')
-                end
-            catch
-                helpdlg('Epoch not formatted correctly. Must be numeric and exist','Error')
-            end
-            updateBehaviorsList
-        elseif evnt.Indices(1,2)==5
-            session.behavioralTracking{edit_group}.type = evnt.EditData;
-        elseif evnt.Indices(1,2)==6
-            try
-                session.behavioralTracking{edit_group}.framerate = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Framerate not formatted correctly. Must be numeric','Error')
-            end
-            updateBehaviorsList
-        elseif evnt.Indices(1,2)==7
-            session.behavioralTracking{edit_group}.notes = evnt.EditData;
-        end
+        editSessionRecordTable(src,evnt,'tracking','behavioralTracking', ...
+            {'','filenames','equipment','epoch','type','framerate','notes'},@updateBehaviorsList);
     end
     
     function validateElectrodeGroup(~,~)

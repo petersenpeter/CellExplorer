@@ -28,7 +28,7 @@ writeStub('db_is_active','function value=db_is_active; value=false; end');
 writeStub('trackGoogleAnalytics','function trackGoogleAnalytics(varargin); end');
 writeStub('msgbox','function value=msgbox(varargin); value=[]; end');
 writeStub('warndlg','function value=warndlg(varargin); disp(varargin{1}); value=[]; end');
-if any(ismember(scenarios,[35 36])), writeStub('helpdlg','function value=helpdlg(varargin); disp(varargin{1}); value=[]; end'); end
+if any(ismember(scenarios,[35 36 37 38 39])), writeStub('helpdlg','function value=helpdlg(varargin); disp(varargin{1}); value=[]; end'); end
 writeStub('uiputfile','function [file,folder]=uiputfile(varargin); file=0; folder=0; end');
 addpath(folder); cd(folder); clear gui_session NeuroScope2 uiwait; rehash;
 name=ce.io.basenameFromBasepath(source); sourceFile=fullfile(source,[name,'.session.mat']);
@@ -40,7 +40,7 @@ for scenario=scenarios
     completed=false; phase=0; metadataVisits=0;
     session=original; session.general.basePath=folder;
     if ismember(scenario,[27 28 29]), session.bookmarks=struct('name',{'First','Second'},'time',{1,2}); end
-    if ismember(scenario,[23 24 27 28 29 35 36])
+    if ismember(scenario,[23 24 27 28 29 35 36 37 38 39])
         session.general.duration=2; session.extracellular.nChannels=4;
         session.extracellular.sr=100; session.extracellular.nSamples=200;
         session.extracellular.precision='int16'; session.extracellular.fileName='preview.dat';
@@ -61,9 +61,25 @@ for scenario=scenarios
         session.channelTags=struct('Theta',struct('channels',1,'electrodeGroups',1,'customSentinel',55));
         session.brainRegions=struct('CA1',struct('channels',1,'electrodeGroups',1,'notes','keep','customSentinel',66));
     end
-    if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36])
+    if ismember(scenario,[37 38 39])
+        session.epochs{1}.notes='old'; session.epochs{1}.customSentinel=71;
+        session.epochs{1}.stimulus='old stimulus';
+        session.behavioralTracking={struct('filenames','old.csv','equipment','camera','epoch',1,'type','position', ...
+            'framerate',30,'notes','old','customSentinel',72)};
+        session.spikeSorting={struct('method','KiloSort','format','Phy','channels',[1 2], ...
+            'relativePath','phy','spikeSorter','tester','notes','old','cellMetrics',0,'manuallyCurated',0,'customSentinel',73)};
+        session.timeSeries=struct('adc',struct('fileName','old.adc','precision','int16','sr',2000,'nChannels',2, ...
+            'nSamples',100,'leastSignificantBit',.195,'equipment','old','customSentinel',74));
+        if scenario==38, session.epochs={}; session.behavioralTracking{1}.epoch=[]; end
+        if scenario==39
+            session.timeSeries.customStream=session.timeSeries.adc;
+            session.timeSeries.customStream.precision='unsupported';
+            session.spikeSorting{1}.method='Lab custom sorter'; session.spikeSorting{1}.format='Custom files';
+        end
+    end
+    if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39])
         file=fullfile(folder,[name,'.session.mat']);
-        if ismember(scenario,[1 23 24 27 28 29 35 36]), file=fullfile(folder,'edited-metadata.mat'); end
+        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39]), file=fullfile(folder,'edited-metadata.mat'); end
         ce.io.writeMat(file,struct('session',session));
         baseline=ce.pipeline.fileFingerprint(file);
     else
@@ -203,7 +219,7 @@ for scenario=scenarios
     if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
     try
-        if ismember(scenario,[1 23 24 27 28 29 35 36]), [returned,~,status]=gui_session('edited-metadata.mat');
+        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39]), [returned,~,status]=gui_session('edited-metadata.mat');
         elseif scenario<=3, [returned,~,status]=gui_session(session);
         else, NeuroScope2('basepath',folder,'basename','synthetic','layoutPreferencesFile',fullfile(folder,'layout.mat'),'sidebarExtensions',extensions); end
     catch exception
@@ -214,7 +230,7 @@ for scenario=scenarios
     if isappdata(0,'ceSwitchFile'), rmappdata(0,'ceSwitchFile'); end
     if ~isempty(failure), rethrow(failure); end
     assert(completed,'GUI test did not complete.');
-    if ismember(scenario,[1 3 23 24 27 29 35 36])
+    if ismember(scenario,[1 3 23 24 27 29 35 36 37 38 39])
         assert(status==0 && isequaln(returned,session),'Cancel/close must restore input metadata.');
     elseif scenario==28
         assert(status==1 && strcmp(returned.bookmarks(1).name,'Edited') && returned.bookmarks(1).time==2.5);
@@ -244,7 +260,10 @@ summary.sourceUnchanged=true; disp(summary);
     function exercise(~,~)
         if completed, return; end
         if ~isempty(dialogAction)
-            child=[findall(0,'Type','figure','Name','Channel tag'); findall(0,'Type','figure','Name','Brain region')];
+            child=gobjects(0);
+            for title={'Channel tag','Brain region','Epoch','Behavior','Spike sorting','Time serie'}
+                child=[child;findall(0,'Type','figure','Name',title{1})]; %#ok<AGROW>
+            end
             if ~isempty(child), dialogAction(child(1)); return; end
         end
         figs=findall(0,'Type','figure'); fig=[];
@@ -283,15 +302,83 @@ summary.sourceUnchanged=true; disp(summary);
             end
         end
         for candidate=figs(:)'
-            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
+            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
                 fig=candidate; break
             end
         end
         if isempty(fig), error('test:MissingFigure','The GUI reached its wait boundary without a figure.'); end
         try
-            if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36])
+            if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39])
                 s=state(findCallback(fig,'performStructValidation'));
-                if scenario==35
+                if scenario==39
+                    before=s.session;
+                    row=find(strcmp(s.UI.table.timeSeries.Data(:,2),'customStream'),1);
+                    s.UI.table.timeSeries.Data{row,1}=true;
+                    dialogAction=@(child) recordDialog(child,'timeSeries','repairPrecision'); press(s.UI.tabs.inputs,'Edit time serie'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation'));
+                    expected=before.timeSeries; expected.customStream.precision='int16';
+                    assert(isequaln(current.session.timeSeries,expected),'Editing a custom stream must retain its identity and other streams.');
+                    s.UI.table.spikeSorting.Data{1,1}=true;
+                    dialogAction=@(child) recordDialog(child,'sorting','preserveChoices'); press(s.UI.tabs.spikeSorting,'Edit sorting'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(isequaln(current.session.spikeSorting,before.spikeSorting),'Custom sorting choices must not default to a built-in format.');
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); s.UI.button.cancel.Callback([],[]);
+                elseif scenario==37
+                    kinds={'epoch','tracking','sorting','timeSeries'};
+                    collections={'epochs','behavioralTracking','spikeSorting','timeSeries'};
+                    tables={s.UI.table.epochs,s.UI.table.behaviors,s.UI.table.spikeSorting,s.UI.table.timeSeries};
+                    tabs={s.UI.tabs.epochs,s.UI.tabs.behaviors,s.UI.tabs.spikeSorting,s.UI.tabs.inputs};
+                    editLabels={'Edit','Edit tracking','Edit sorting','Edit time serie'};
+                    badColumns=[5 6 5 6]; badValues={'-1','-1','5','0'};
+                    clearColumns=[4 4 5 7];
+                    for k=1:4
+                        for action={'invalidCancel','invalidClose','save'}
+                            tables{k}.Data{1,1}=true;
+                            current=state(findCallback(fig,'performStructValidation')); before=current.session;
+                            dialogAction=@(child) recordDialog(child,kinds{k},action{1}); press(tabs{k},editLabels{k}); dialogAction=[];
+                            current=state(findCallback(fig,'performStructValidation'));
+                            if ~strcmp(action{1},'save'), assert(isequaln(current.session,before)); end
+                        end
+                        record=firstRecord(current.session,collections{k}); assert(record.customSentinel==70+k);
+                        if k==1, assert(record.startTime==0 && record.stopTime==1 && isempty(record.notes));
+                        elseif k==2, assert(isempty(record.epoch) && isempty(record.framerate) && isempty(record.equipment));
+                        elseif k==3, assert(isequal(record.channels,[4 2]) && strcmp(record.relativePath,'group/phy2') && record.manuallyCurated==1);
+                        else, assert(record.sr==1000 && record.nSamples==0 && record.leastSignificantBit==0 && isempty(record.equipment)); end
+                        before=current.session;
+                        tables{k}.CellEditCallback(tables{k},struct('Indices',[1 badColumns(k)],'NewData',nan,'EditData',badValues{k}));
+                        current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                        tables{k}.CellEditCallback(tables{k},struct('Indices',[1 clearColumns(k)],'NewData',nan,'EditData',''));
+                        current=state(findCallback(fig,'performStructValidation')); record=firstRecord(current.session,collections{k});
+                        fields={'startTime','epoch','channels','nSamples'}; assert(isempty(record.(fields{k})));
+                    end
+                    s.UI.table.epochs.CellEditCallback(s.UI.table.epochs,struct('Indices',[1 9],'NewData','new stimulus','EditData','new stimulus'));
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(strcmp(current.session.epochs{1}.stimuli,'new stimulus') && strcmp(s.UI.table.epochs.Data{1,9},'new stimulus'));
+                    for k=1:2
+                        duplicateLabels={'Duplicate','Duplicate tracking'};
+                        for action={'duplicateCancel','duplicateSave'}
+                            tables{k}.Data(:,1)={false}; tables{k}.Data{1,1}=true;
+                            current=state(findCallback(fig,'performStructValidation')); before=current.session;
+                            dialogAction=@(child) recordDialog(child,kinds{k},action{1}); press(tabs{k},duplicateLabels{k}); dialogAction=[];
+                            current=state(findCallback(fig,'performStructValidation'));
+                            if strcmp(action{1},'duplicateCancel'), assert(isequaln(current.session,before));
+                            else
+                                records=current.session.(collections{k}); assert(numel(records)==numel(before.(collections{k}))+1 && records{end}.customSentinel==70+k);
+                            end
+                        end
+                    end
+                    before=current.session;
+                    dialogAction=@(child) recordDialog(child,'timeSeries','collision'); press(s.UI.tabs.inputs,'Add time serie'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); s.UI.button.cancel.Callback([],[]);
+                elseif scenario==38
+                    s.UI.table.behaviors.Data{1,1}=true;
+                    dialogAction=@(child) recordDialog(child,'tracking','noEpoch'); press(s.UI.tabs.behaviors,'Edit tracking'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(isempty(current.session.epochs) && isempty(current.session.behavioralTracking{1}.epoch));
+                    assert(current.session.behavioralTracking{1}.framerate==15);
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); s.UI.button.cancel.Callback([],[]);
+                elseif scenario==35
                     before=s.session; table=s.UI.table.surgeries; table.Data{1,1}=true;
                     edit=findall(fig,'Style','pushbutton','Tag','surgeries','String','Edit');
                     add=findall(fig,'Style','pushbutton','Tag','surgeries','String','Add');
@@ -1570,6 +1657,58 @@ summary.sourceUnchanged=true; disp(summary);
         if numel(button)>1, button=button(contains(get(button,'Tooltip'),'channel tag')); end
         assert(isscalar(button),'Expected one button: %s',label); button.Callback(button,[]);
     end
+    function record=firstRecord(value,collection)
+        if strcmp(collection,'timeSeries'), record=value.timeSeries.adc;
+        else, record=value.(collection){1}; end
+    end
+    function recordDialog(child,kind,action)
+        kinds={'epoch','tracking','sorting','timeSeries'}; k=find(strcmp(kinds,kind),1);
+        labels={'Save epoch','Save behavior','Save sorting','Save time serie'}; label=labels{k};
+        if strcmp(action,'repairPrecision')
+            control=findall(child,'Tag','ceRecord_seriesType'); assert(strcmp(control.String{control.Value},'customStream'));
+            control=findall(child,'Tag','ceRecord_precision'); assert(strcmp(control.String{control.Value},'unsupported'));
+            press(child,label); assert(isgraphics(child));
+            control.Value=find(strcmp(control.String,'int16'),1); press(child,label); assert(~isgraphics(child)); return
+        end
+        if strcmp(action,'preserveChoices')
+            control=findall(child,'Tag','ceRecord_method'); assert(strcmp(control.String{control.Value},'Lab custom sorter'));
+            control=findall(child,'Tag','ceRecord_format'); assert(strcmp(control.String{control.Value},'Custom files'));
+            press(child,label); assert(~isgraphics(child)); return
+        end
+        if strcmp(action,'duplicateCancel'), press(child,'Cancel'); return; end
+        if strcmp(action,'duplicateSave'), press(child,label); assert(~isgraphics(child)); return; end
+        if strcmp(action,'collision')
+            press(child,label); assert(isgraphics(child)); press(child,'Cancel'); return
+        end
+        if strcmp(action,'noEpoch')
+            control=findall(child,'Tag','ceRecord_epoch'); assert(numel(control.String)==1 && control.Value==1);
+            set(findall(child,'Tag','ceRecord_framerate'),'String','15'); press(child,label); assert(~isgraphics(child)); return
+        end
+        early={'name','filenames','relativePath','fileName'}; late={'stopTime','framerate','channels','sr'};
+        bad={'-1','NaN','5','0'};
+        set(findall(child,'Tag',['ceRecord_',early{k}]),'String','changed');
+        set(findall(child,'Tag',['ceRecord_',late{k}]),'String',bad{k});
+        press(child,label); assert(isgraphics(child));
+        assert(strcmp(get(findall(child,'Tag',['ceRecord_',early{k}]),'String'),'changed'));
+        if strcmp(action,'invalidCancel'), press(child,'Cancel'); return; end
+        if strcmp(action,'invalidClose'), close(child); return; end
+        switch kind
+            case 'epoch'
+                set(findall(child,'Tag','ceRecord_startTime'),'String','0'); set(findall(child,'Tag','ceRecord_stopTime'),'String','1');
+                set(findall(child,'Tag','ceRecord_notes'),'String','');
+            case 'tracking'
+                set(findall(child,'Tag','ceRecord_framerate'),'String',''); set(findall(child,'Tag','ceRecord_equipment'),'String','');
+                set(findall(child,'Tag','ceRecord_epoch'),'Value',1);
+            case 'sorting'
+                set(findall(child,'Tag','ceRecord_channels'),'String','4 2'); set(findall(child,'Tag','ceRecord_relativePath'),'String','group/phy2');
+                set(findall(child,'Tag','ceRecord_manuallyCurated'),'Value',1);
+            case 'timeSeries'
+                set(findall(child,'Tag','ceRecord_sr'),'String','1000'); set(findall(child,'Tag','ceRecord_nSamples'),'String','0');
+                set(findall(child,'Tag','ceRecord_leastSignificantBit'),'String','0'); set(findall(child,'Tag','ceRecord_equipment'),'String','');
+        end
+        press(child,label); assert(~isgraphics(child));
+    end
+
     function assignmentDialog(child,action)
         channels=findall(child,'Tag','ceAssignmentChannels'); groups=findall(child,'Tag','ceAssignmentGroups');
         channels.String='4 2'; groups.String='2';

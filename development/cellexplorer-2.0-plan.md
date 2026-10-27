@@ -178,6 +178,40 @@ merely because its directories exist.
 
 ## Execution record
 
+### 2026-10-27: Typed epoch, tracking, sorting and time-series drafts
+
+The four remaining record dialogs and their inline table editors now build
+`ce.data.sessionRecordCandidate` values before changing the session draft. Finite
+scalar/count/rate contracts and epoch interval/reference checks reject invalid
+input locally; optional empty fields clear existing values. Sorting channel lists
+use physical indices and literal ranges instead of converting an entire list with
+`str2double`. Custom fields remain. Table refresh failures roll back only the
+affected collection, preserving unrelated drafts. No session file is written by
+these dialogs; parent Save/Apply remains the persistence boundary.
+
+Epoch and tracking duplication now stages a record until Save, so Cancel/window
+close leaves no duplicate behind. Tracking can be explicitly unassigned and works
+with no epochs. New time-series tags cannot silently overwrite existing streams.
+The Stimuli table column now edits the `stimuli` field it displays, while retaining
+a display fallback for the legacy singular field. This completes the identified
+epoch/behavior/time-series subdialog P2 work, with input/analysis-tag/electrode
+dialogs, remaining imports and the broader NeuroScope2/pipeline backlog still open.
+
+Custom stream tags and sorter method/format names now remain selectable instead
+of falling back to the first built-in entry. Editing a stream commits to its
+original key. Unsupported saved precision stays visible and must be corrected
+explicitly, rather than being silently converted to a default. Scenario 39 covers
+these identity-preservation cases alongside an unrelated stream that must remain
+unchanged.
+
+Validation: **408 component tests passed** and background GUI scenarios **1, 24,
+35, 36, 37, 38 and 39** passed across focused runs. **Four MATLAB parse checks**
+passed, including the final dialog changes. Tests used frozen source metadata and
+temporary fixtures; source fingerprints were unchanged. The earlier test launch
+blocked by approval-review usage limits never ran; the normal background launcher
+worked after the user resumed. No visible/native-pointer/Retina checks were run.
+
+
 ### 2026-10-27: Session metadata dialog transactions
 
 Animal-metadata Add/Edit now builds a validated record before changing the parent

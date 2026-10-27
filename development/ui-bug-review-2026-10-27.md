@@ -13,11 +13,9 @@ visual redesign. Source evidence is distinguished from reproduced failures.
 
 | Priority | Interface / location | Finding and consequence | Next action |
 | --- | --- | --- | --- |
-| P0 | NeuroScope2: `initUI`, closing block, `saveSessionMetadata`, `saveEvent`, `saveCellMetrics` | Source-confirmed: `saveMetadata` defaults to true; closing writes session metadata and viewer settings. Explicit metadata/event/metric saves use generic `saveStruct`, without the revision captured when editing began. A concurrent writer can be overwritten; ordinary browsing can rewrite scientific metadata. These routes were **not** made transactional in this patch. | Separate personal viewer state from session data. Track dirty scientific drafts and their revisions, prompt on close/switch, and use guarded writes with conflict/recovery tests. Do not merely disable saving and silently lose existing edits. |
-| P1 | NeuroScope2: `loadFromFolder`, `loadFromFile`, `loadFromRecentFiles` | Source-confirmed: the current `data` is cleared and basepath/basename changed before the candidate initializes. An unavailable/corrupt destination can leave the current view unusable and discard in-memory edits. | Prepare data/readers/display off to the side, then commit the switch; restore the previous view on failure. Add missing-file and malformed-session switch fixtures. |
+| P0 | NeuroScope2: draft recovery and viewer settings | Normal close/switch and explicit metadata/event/metric writes are now guarded. Forced deletion/process interruption can still lose scientific drafts, and personal viewer settings remain mixed with session metadata. | Add persistent draft recovery and separate personal viewer state while retaining guarded saves and conflict handling. |
 | P1 | NeuroScope2: `toggleMetrics`, `plotSpikeData` | Source-inspection concern: metrics and spikes are joined by row indices without an explicit UID identity reconciliation at the UI boundary. Equal counts do not establish matching cell identities. The current tutorial fixtures have matching identities, so they do not test this risk. | Add reordered/missing/duplicated UID fixtures and an explicit mapping or rejection contract before enabling metric-driven coloring/filtering. |
 | P1 | NeuroScope2: low-frequency branch in trace preparation | Source-confirmed numerical concern: the existing path downsamples before filtering. Aliasing, edge effects and interpolation need numerical reference tests. This review preserves that scientific path. | Treat this as a separate scientific correction, using known frequency mixtures and boundary cases; do not mix it into layout work. |
-| P2 | Session editor: epoch/behavior/time-series subdialogs | Source-confirmed: several subdialogs use `str2double` without field-level validation; some only assign nonempty text, preventing an existing value from being cleared. Main Save/Apply validation protects covered scalar fields, but errors arrive late and not all optional metadata has equivalent checks. | Apply the same candidate-record pattern and explicit numeric contracts to each subdialog. Preserve optional empty values deliberately. |
 | P2 | NeuroScope2: remaining analysis controls | Source-confirmed: energy, detection thresholds, CSD/spectrogram and some channel/axis controls retain permissive numeric parsing. This patch hardens navigation, population rate and trace-filter input only. | Extend typed validation one analysis section at a time, with invalid-input rollback and active-stream Nyquist tests. |
 | P2 | Session editor: remaining import/generation paths | Source-confirmed: merge-point import, bad-channel XML import, coordinate generation and database refresh have not all adopted the new candidate/diff boundary. Startup template creation is a distinct path. | Convert these routes with format-specific fixtures; verify successful import, cancellation, missing fields and exceptions before claiming universal import coverage. |
 
@@ -123,7 +121,7 @@ the compatible public entry point.
 
 1. NeuroScope2 persistent draft recovery and personal viewer-state separation.
 2. Explicit spike/metric identity mapping and remaining transition edge cases.
-3. Remaining epoch/behavior/sorting/time-series subdialog candidates and staged imports.
+3. Remaining input/analysis-tag/electrode dialogs and staged imports.
 4. Remaining analysis-input validation, then separate numerical filter tests.
 5. Resume plotting/performance work with these data-integrity checks in place.
 
@@ -148,3 +146,29 @@ are preserved. Channel bounds use the currently typed `nChannels` value.
 These changes do not cover the remaining epoch, behavior, sorting, input,
 analysis-tag and time-series dialogs or arbitrary external database models.
 Parent Save/Apply validation and guarded disk writes remain separate boundaries.
+
+## Epoch, tracking, sorting and time-series follow-up (27 October 2026)
+
+The remaining record dialogs now use `ce.data.sessionRecordCandidate` before
+changing the parent draft. Epoch times must be finite nonnegative scalars with
+start before stop when both are provided. Tracking frame rate must be positive;
+its epoch is an explicit existing index or unassigned. Sorting channels retain
+physical-ID order and accept literal lists/ranges; time-series rates, counts,
+precision and scaling follow their typed contracts. Optional empty fields clear
+previous values. Custom fields survive, and direct table edits use the same
+validation, including raw numeric text to distinguish clearing from invalid input.
+
+Epoch/tracking duplicates stay local until Save succeeds. Cancel and window close
+therefore do not leave an extra record. Adding a time series with an existing tag
+is rejected instead of silently replacing it. The epoch Stimuli column now writes
+the same `stimuli` field it displays, with a read fallback for legacy `stimulus`.
+The four dialogs preserve existing parent/file save boundaries; no record dialog
+writes the session file. Input, analysis-tag and electrode-group dialogs, remaining
+imports, forced-deletion recovery and spike/metric identity mapping remain open.
+
+Final review also identified silent dropdown fallback for custom stream tags and
+sorter method/format names. Those values now remain in the dropdown and edited
+streams keep their original struct key. Unsupported precision is retained for
+explicit correction. Validation: **408 component tests**, **seven background GUI
+scenarios (1, 24, 35–39)** and **four MATLAB parse checks** passed. Research files
+were not test write targets; frozen source fingerprints remained unchanged.

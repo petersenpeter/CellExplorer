@@ -117,7 +117,7 @@ calc_CellMetrics/get_bad_channels.m,+ce/+data,public-or-external-use-review,plan
 calc_CellMetrics/get_channels_with_tag.m,+ce/+data,public-or-external-use-review,planned,Review callers and compatibility before moving.
 calc_CellMetrics/gui_DeepSuperficial.m,+ce/+ui,public-or-external-use-review,planned,Review callers and compatibility before moving.
 calc_CellMetrics/gui_MonoSyn.m,+ce/+ui,public-or-external-use-review,planned,Legacy GUI retained unchanged; pipeline invokes ce.ui.reviewMonoSyn with a struct and persists separately.
-calc_CellMetrics/gui_session.m,+ce/+data and +ce/+ui,public-entry-point,partially-extracted,Animal-record and channel/region assignment candidates extracted into ce.data; parent GUI and resource/model lookup remain at the public path. Other metadata subdialogs still require extraction and validation.
+calc_CellMetrics/gui_session.m,+ce/+data and +ce/+ui,public-entry-point,partially-extracted,Animal and channel/region candidates plus epoch/tracking/sorting/time-series record contracts extracted into ce.data; parent GUI and resource/model lookup remain at the public path. Input/analysis-tag/electrode dialogs and remaining imports still require review.
 calc_CellMetrics/gui_supplementaryPlot.m,+ce/+ui,public-or-external-use-review,planned,Review callers and compatibility before moving.
 calc_CellMetrics/import_xml2session.m,+ce/+io,public-or-external-use-review,planned,Review callers and compatibility before moving.
 calc_CellMetrics/introPopUpCellExplorer.m,+ce/+ui,public-or-external-use-review,planned,Review callers and compatibility before moving.

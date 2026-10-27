@@ -2438,3 +2438,34 @@ Background smoke scenarios 35 and 36 exercise late-field failure, retry, Cancel,
 window close, a failed Add, custom-field preservation, optional clears, invalid
 table edits and preservation of unrelated parent edits. They work on temporary
 session files and confirm that child-dialog saves affect the draft only.
+
+## Typed session records (27 October 2026)
+
+`ce.data.sessionRecordCandidate(kind,original,values,context)` validates the editor's
+`epoch`, `tracking`, `sorting` and `timeSeries` records without GUI or file access.
+Only supplied fields change; custom fields survive. Dialogs supply all displayed
+fields, whereas inline table edits supply one. Empty optional text/numbers clear
+previous values. Nonempty epoch times obey `0 <= startTime < stopTime`; nonempty
+rates are positive, counts are integers, and time-series `leastSignificantBit`
+permits zero, matching the existing metadata validator. Sorting channel lists use
+1-based physical IDs bounded by `context.nChannels`. Tracking references an epoch
+in `context.nEpochs` or explicitly leaves that association empty.
+
+The session GUI commits a candidate and refreshes its table as one operation,
+restoring the previous collection if refreshing fails. Duplicating an epoch or
+tracking entry opens a candidate without adding a record until Save. A new time
+series cannot replace an existing tag implicitly. The Stimuli table column writes
+`stimuli`; existing `stimulus` values remain readable as a fallback when that field
+is absent. No scientific calculations, public GUI signature or file format changed.
+
+Background smoke scenarios 37–38 cover rejected/valid saves, Cancel/window close,
+inline numeric validation and clearing, custom fields, successful/canceled
+duplicates, an existing stream-tag collision, and tracking without epochs. The
+component tests also cover reversed epoch intervals, unsupported numeric shapes,
+nonfinite values, physical channel lists and optional clears.
+
+Scenario 39 covers custom stream tags and sorter names that are absent from the
+built-in dropdown lists. The editor retains those choices and commits an edited
+stream to its original key. An unsupported saved precision is shown unchanged and
+rejected on Save until explicitly corrected; it is not silently replaced by the
+first supported option.
