@@ -90,9 +90,11 @@ classdef ChannelQualityView < handle
             set(obj.MissingPoints,'XData',NaN,'YData',NaN,'UserData',[]);
             set(obj.Selection,'XData',NaN,'YData',NaN); title(obj.Axes,'No signal');
         end
-        function selectChannel(obj,channel)
+        function selectChannel(obj,channel,notify)
+            if nargin<3, notify=true; end
+            if isempty(channel), obj.SelectedChannel=[]; obj.selectionStatus(); return; end
             if isempty(obj.Statistics) || ~isscalar(channel) || ~ismember(channel,obj.Statistics.channel), return; end
-            obj.SelectedChannel=channel; obj.selectionStatus(); obj.Selected(channel);
+            obj.SelectedChannel=channel; obj.selectionStatus(); if notify, obj.Selected(channel); end
         end
         function delete(obj)
             if obj.Deleting, return; end

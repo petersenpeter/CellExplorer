@@ -2145,3 +2145,51 @@ copy and passed its integrity check. No whole-turn unchanged-source claim is mad
 Verification used MATLAB R2024b Update 9/Java 11/macOS. Hardware, other platforms,
 physical pointer gestures, all acquisition formats and full scientific-pipeline
 validation remain separate.
+
+### Live channel activity inset — 27 October 2026
+
+Implemented the requested current-window activity map in NeuroScope2's upper-right
+trace area. The user's selected default is detected spike-band activity on every
+physical channel. Analysis → Channel quality now offers the opt-in overlay,
+six measures, threshold control, color-scale lock and selected-channel handoff
+to theta/instantaneous and spectrogram views. Probe sites and the original RMS
+inset select the same physical channel as the channel-quality window and trace
+highlight. Resize/navigation reuse the overlay graphics; unchanged windows reuse
+measurements. Missing coordinates preserve channel identity, and unavailable
+measurements appear gray rather than as zero activity.
+
+The numerical component defines negative 300–3000 Hz threshold-entry crossings
+(default magnitude 50 µV), 1 ms dead time and 10 ms excluded at each window edge.
+Theta power and spike-band RMS use integrated Hann spectra. The
+[implementation notes](README.md#live-channel-activity-inset) record formulas,
+minimum window/sample-rate requirements, missing-data behavior and selection
+semantics. These detection rates are activity indicators, not sorted-unit rates.
+
+The new theta handoff exposed a nearly singular direct-form filter at raw sample
+rates. The instantaneous view now uses second-order sections with unchanged order
+and cutoffs. Tests compare steady-state response and bounded theta output at
+10/20/30 kHz; finite-window endpoint transients can differ. This is a numerical
+fix, not a claim of bitwise equivalence. Corrected the old unfiltered RMS inset's
+extra display-gain division as a separate units bug.
+
+The read-only 128-channel, 20 kHz benchmark measured median spike/theta computation
+of **118/30 ms** for 1 s and **654/148 ms** for 10 s, excluding file IO and main
+trace redraw. Cached overlay refreshes took **25–79 ms**. The frozen metadata
+fingerprint and raw-file size/mtime remained unchanged; no live session metadata
+was rewritten. [Results and screenshots](benchmarks/channel-activity-2026-10-27/)
+are retained outside the public documentation website.
+
+This completes the live inset slice. The earlier UI audit's persistence,
+transactional session switching and spike/metric identity work remains open;
+this addition does not mark the wider modernization plan complete.
+
+Validation: **368 component tests passed**, live GUI scenarios **11, 22 and 25**
+passed, and **10 modified/new MATLAB files** passed parse checks. Both saved inset
+layouts were visually inspected; `git diff --check` passed. An initial filter
+reference test incorrectly assumed identical endpoint transients for direct-form
+and SOS filtering. Inspection of MATLAB's implementation confirmed per-section
+initialization; the test now checks steady-state equivalence and separately checks
+high-rate theta stability. The full suite passed on rerun. GUI fixtures were
+temporary and used frozen tutorial metadata. MATLAB R2024b Update 9/Java 11/macOS
+was tested; other platforms, physical pointer gestures and the full scientific
+pipeline remain separate checks.

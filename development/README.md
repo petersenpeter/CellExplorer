@@ -2134,3 +2134,70 @@ fractional indices, invalid numbers and partial multi-field edits. Epoch-file
 durations use declared sample precision and require complete nonempty frames.
 The review document lists remaining import paths and analysis controls that have
 not yet adopted these contracts.
+
+## Live channel activity inset
+
+In NeuroScope2, open **Analysis → Channel quality → Live channel-map inset**.
+The upper-right overlay measures the loaded time window across every physical
+file channel. The default is **Spike crossings (Hz)**; the selector also offers
+theta power (4–12 Hz), spike-band RMS (300–3000 Hz), unfiltered RMS, peak-to-peak
+and missing-sample percentage. Only the selected measure is computed. Window,
+source, sample rate, gain, threshold and metric changes invalidate the cache;
+selection and layout changes reuse its values. No recording-wide scan is needed.
+
+Click a probe site to highlight the corresponding trace. The inset, channel
+quality window and original RMS inset share physical 1-based channel selection.
+Hidden channels remain hidden, with their status shown in the map. **Use for
+theta** configures the existing instantaneous view for that channel and 4–12 Hz;
+**Use for spectrogram** selects it in the spectrogram controls. **Lock color
+scale** holds the current finite range across windows, resetting when the metric
+changes or the lock is released. The two inset types are mutually exclusive.
+
+Detection uses a configurable positive threshold magnitude (default 50 µV),
+negative-entry crossings after third-order, zero-phase 300–3000 Hz Butterworth
+filtering, a 1 ms dead time, and exclusion of 10 ms at each window edge. Rate is
+count divided by the remaining duration. These are detected activity crossings,
+not sorted spikes or unit firing rates; noise and artifacts can contribute.
+Raw sample rate must exceed 6000 Hz and the window must exceed 20 ms. LFP data
+with an unsuitable sample rate show unavailable values rather than zero activity.
+
+Theta power and spike-band RMS use a mean-removed, periodic-Hann, one-sided
+periodogram integrated over their respective frequency bins. At least three
+cycles of the lowest band frequency are required (0.75 s for theta). Channels
+with NaN/Inf samples are unavailable for detection/spectral measures; amplitude
+quality statistics retain their finite-sample policy. Gray sites mean unavailable
+values. Channels with missing coordinates are excluded without reindexing; if
+all coordinates are absent, the map uses an explicitly labeled channel-number
+strip. Independent x/y scales keep broad, shallow probes readable.
+
+The existing instantaneous filter now uses second-order sections to avoid the
+nearly singular direct-form theta filter at raw sampling rates. Filter order and
+cutoffs are unchanged, but MATLAB's per-section endpoint initialization changes
+finite-window edge transients. The inset's Hann power estimate and the
+instantaneous view's Hilbert amplitude are distinct measurements. The original
+unfiltered RMS inset also now uses already-calibrated µV data directly, fixing
+its previous dependence on trace display scaling.
+
+The opt-in `tests/integration/benchmarkChannelActivity.m` accepts an explicit
+metadata file (including a frozen copy), raw file and output directory. It reads
+1 s and 10 s windows, times all six measurements and cached inset refreshes, and
+checks metadata fingerprints and raw size/mtime. Timings exclude disk IO and the
+main trace redraw. GUI scenario 25 covers activity changes on navigation, physical
+channel selection, scale locking, resize, theta/spectrogram handoff, LFP
+unavailability, legacy RMS units/picking and owner cleanup.
+
+On the 128-channel, 20 kHz tutorial recording, median measurement times over five
+runs were **118 ms spike crossings / 30 ms theta power** for 1 s windows and
+**654 ms / 148 ms** for 10 s windows. Cached inset refreshes took 25–79 ms across
+the six modes; these include graphics updates but exclude the main trace redraw.
+See the [benchmark JSON](benchmarks/channel-activity-2026-10-27/benchmark.json),
+[spiking inset](benchmarks/channel-activity-2026-10-27/activity-spikes.png) and
+[theta inset at 900×650](benchmarks/channel-activity-2026-10-27/activity-theta-900.png).
+Captures use synthetic signals; timings use read-only tutorial samples with frozen
+metadata. The frozen metadata fingerprint and raw size/mtime were unchanged.
+
+Validation: **368 component tests**, live GUI scenarios **11, 22 and 25**, and
+**10 MATLAB parse checks** passed. Both saved layouts were visually inspected.
+Tests used temporary fixtures with MATLAB R2024b Update 9/Java 11/macOS. Physical
+pointer gestures, other platforms and the full scientific pipeline were not
+validated by this slice.

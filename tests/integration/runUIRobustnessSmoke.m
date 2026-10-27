@@ -78,8 +78,17 @@ for scenario=scenarios
         end
         if scenario==22, samples(3,:)=0; samples(7,:)=samples(7,:)*5; end
         if scenario==21, samples=round(samples.*repelem([1 .25 2 0],n/4)); end
+        if scenario==25
+            session.extracellular.sr=10000; session.extracellular.nSamples=60000;
+            n=60000; time=(0:n-1)/10000;
+            samples=round(repmat(12*sin(2*pi*8*time),16,1));
+            samples(3,:)=round(48*sin(2*pi*8*time));
+            samples(7,:)=samples(7,:)+round(100*sin(2*pi*1000*time).*(time<3));
+            session.extracellular.chanCoords.x(2)=nan;
+        end
         fid=fopen(fullfile(folder,'synthetic.dat'),'w'); fwrite(fid,samples,session.extracellular.precision); fclose(fid);
-        fid=fopen(fullfile(folder,'synthetic.lfp'),'w'); fwrite(fid,samples(:,1:2:end),'int16'); fclose(fid);
+        step=2; if scenario==25, step=10; end
+        fid=fopen(fullfile(folder,'synthetic.lfp'),'w'); fwrite(fid,samples(:,1:step:end),'int16'); fclose(fid);
         ce.io.writeMat(fullfile(folder,'synthetic.session.mat'),struct('session',session));
         if scenario==10
             events=struct('timestamps',[1.9 2.1;2.9 3.1;3.9 4.1],'peaks',[2;3;4]);
@@ -305,7 +314,70 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==22
+                if scenario==25
+                    controls=s.UI.qualityControls;
+                    if phase==0
+                        assert(isempty(s.UI.activityInset));
+                        controls.showInset.Value=1; controls.showInset.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); inset=current.UI.activityInset;
+                        assert(inset.Computations==1 && inset.Result.values(7)>500);
+                        assert(all(inset.Result.values([1:6 8:16])==0));
+                        assert(~ismember(2,inset.Points.UserData));
+                        inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[200 50 0]));
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(current.UI.channelSelection==7 && numel(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight'))==1);
+                        controls.lockScale.Value=1; controls.lockScale.Callback([],[]);
+                        assert(inset.Computations==1);
+                        setappdata(fig,'insetPoints',inset.Points); setappdata(fig,'insetLimits',inset.Axes.CLim);
+                        fig.WindowState='normal'; fig.Position=[100 100 1200 850]; drawnow; capture(fig,'activity-spikes');
+                        s.UI.recordingOverview.jumpTime(3); phase=1; return
+                    elseif phase==1
+                        inset=s.UI.activityInset;
+                        assert(inset.Computations==2 && inset.Result.values(7)==0 && inset.SelectedChannel==7);
+                        assert(isequal(inset.Points,getappdata(fig,'insetPoints')) && isequal(inset.Axes.CLim,getappdata(fig,'insetLimits')));
+                        controls.metric.Value=2; controls.metric.Callback([],[]);
+                        [~,channel]=max(inset.Result.values); assert(channel==3);
+                        inset.Points.ButtonDownFcn(inset.Points,struct('IntersectionPoint',[0 50 0]));
+                        controls.theta.Callback([],[]); phase=2; return
+                    elseif phase==2
+                        assert(s.UI.settings.instantaneousMetrics.channel==3 && s.UI.settings.instantaneousMetrics.show);
+                        inset=s.UI.activityInset;
+                        for size1={[1200 850],[900 650]}
+                            fig.Position=[50 50 size1{1}]; drawnow; inset.resize();
+                            bounds=getpixelposition(s.UI.plot_axis1,true); box=inset.Panel.Position;
+                            assert(box(1)>=bounds(1) && box(2)>=bounds(2) && box(1)+box(3)<=bounds(1)+bounds(3));
+                            capture(fig,sprintf('activity-theta-%d',size1{1}(1)));
+                        end
+                        s.UI.panel.spectrogram.freq_high.String='120'; controls.spectrogram.Callback([],[]);
+                        phase=3; return
+                    elseif phase==3
+                        assert(s.UI.settings.spectrogram.channel==3 && s.UI.settings.spectrogram.show);
+                        s.UI.panel.instantaneousMetrics.showPower.Value=0; s.UI.panel.instantaneousMetrics.showPower.Callback([],[]);
+                        s.UI.panel.spectrogram.showSpectrogram.Value=0; s.UI.panel.spectrogram.showSpectrogram.Callback([],[]);
+                        s.UI.panel.general.plotStyle.Value=4; s.UI.panel.general.plotStyle.Callback([],[]);
+                        phase=4; return
+                    elseif phase==4
+                        assert(s.ephys.sr==1000); inset=s.UI.activityInset;
+                        controls.metric.Value=1; controls.metric.Callback([],[]);
+                        assert(all(isnan(inset.Result.values)) && contains(inset.Result.message,'6000'));
+                        controls.metric.Value=5; controls.metric.Callback([],[]);
+                        assert(all(isfinite(inset.Result.values)));
+                        s.UI.panel.RMSnoiseInset.showRMSnoiseInset.Value=1; s.UI.panel.RMSnoiseInset.filter.Value=1;
+                        s.UI.panel.RMSnoiseInset.showRMSnoiseInset.Callback([],[]);
+                        assert(controls.showInset.Value==0 && strcmp(inset.Panel.Visible,'off'));
+                        phase=5; return
+                    else
+                        points=findall(s.UI.plot_axis1,'Tag','ceRMSChannelPoints'); assert(~isempty(points));
+                        target=points(1).UserData(1);
+                        points(1).ButtonDownFcn(points(1),struct('IntersectionPoint',[points(1).XData(1) points(1).YData(1) 0]));
+                        current=state(findCallback(fig,'loadFromFile')); assert(current.UI.channelSelection==target);
+                        text=findall(s.UI.plot_axis1,'Type','text'); labels=get(text,'String');
+                        upper=max(sqrt(mean(s.ephys.raw(:,s.UI.channelOrder).^2)));
+                        assert(any(cellfun(@(label) ischar(label) && strcmp(label,[' ',num2str(upper,3),char(181),'V']),labels)));
+                        child=s.UI.activityInset; panel=child.Panel; completed=true; delete(fig);
+                        assert(~isvalid(child) && ~isgraphics(panel)); return
+                    end
+                elseif scenario==22
                     if phase==0
                         assert(isempty(s.UI.qualityView),'Quality computation must be opt-in.');
                         s.UI.qualityControls.open.Callback([],[]);

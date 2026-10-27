@@ -130,7 +130,7 @@ UI.bookmarkStore=[];
 UI.recordingOverview=ce.ui.neuroscope.RecordingOverview(UI.epochAxes,@jumpToOverview);
 UI.overviewBinding=ce.ui.layout.bindSection(UI.recordingOverview,UI.panel.general.main,UI.panel.general.main1);
 UI.summaryJob=[]; UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
-UI.qualityView=[];
+UI.qualityView=[]; UI.activityInset=[]; UI.channelSelection=[]; UI.activityThreshold=50;
 summaryOwner=UI.fig;
 summaryCleanup=onCleanup(@() ce.ui.neuroscope.SummaryJob.cancelOwner(summaryOwner)); %#ok<NASGU>
 summaryCallbacks=struct('source',@(~,~) loadSummaryCache,'build',@(~,~) buildSummary, ...
@@ -943,7 +943,7 @@ end
         [UI.instantaneousSection,UI.panel.instantaneousMetrics]=ce.ui.neuroscope.buildInstantaneousSection(UI.panel.analysis.main,UI.settings,@toggleInstantaneousMetrics);
         [UI.audioSection,UI.panel.audio]=ce.ui.neuroscope.buildAudioSection(UI.panel.analysis.main,UI.settings,@togglePlayAudio);
 
-        [UI.qualitySection,UI.qualityControls]=ce.ui.neuroscope.buildQualitySection(UI.panel.analysis.main,UI.settings,@openChannelQuality);
+        [UI.qualitySection,UI.qualityControls]=ce.ui.neuroscope.buildQualitySection(UI.panel.analysis.main,UI.settings,@openChannelQuality,@changeChannelInset,@useActivityChannel);
 
         % Every Analysis section measures its own contents.
         UI.analysisSections={UI.spectrogramSection,UI.csdSection,UI.rmsSection,UI.instantaneousSection,UI.audioSection,UI.qualitySection};
@@ -1130,6 +1130,7 @@ end
         	text(1/400,0.005,UI.legend,'FontWeight', 'Bold','BackgroundColor',UI.settings.textBackground,'VerticalAlignment', 'bottom','Units','normalized','HorizontalAlignment','left','HitTest','off','Interpreter','tex')
         end
         updateChannelQuality;
+        updateChannelInset;
     end
     
     function text_center(message)
@@ -1672,10 +1673,18 @@ end
         visible=[];
         if ephys.plotted && UI.settings.plotStyle~=6, visible=UI.channelOrder; end
         UI.qualityView.refresh(ephys.raw,ephys.qualityKey,info,coordinates,visible);
-        selectQualityChannel(UI.qualityView.SelectedChannel);
+        selectQualityChannel(UI.channelSelection);
     end
 
     function selectQualityChannel(channel)
+        UI.channelSelection=channel;
+        if ~isempty(UI.qualityView) && isvalid(UI.qualityView), UI.qualityView.selectChannel(channel,false); end
+        if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.selectChannel(channel,false); end
+        state='off'; label='Click a site to select a channel';
+        if ~isempty(channel), state='on'; label=sprintf('Selected physical channel: %d',channel); end
+        set([UI.qualityControls.theta UI.qualityControls.spectrogram],'Enable',state);
+        UI.qualityControls.selected.String=label;
+        if isgraphics(UI.fig), UI.fig.CurrentAxes=UI.plot_axis1; end
         delete(findall(UI.plot_axis1,'Tag','ceChannelQualityHighlight'));
         if isempty(channel) || ~ephys.loaded || ~ephys.plotted || UI.settings.plotStyle==6 || ~ismember(channel,UI.channelOrder), return; end
         previous=UI.plot_axis1.Children;
@@ -1687,6 +1696,70 @@ end
         end
         created=setdiff(UI.plot_axis1.Children,previous);
         set(created,'Tag','ceChannelQualityHighlight');
+    end
+
+    function changeChannelInset(~,~)
+        try
+            threshold=ce.data.parseScalarInput(UI.qualityControls.threshold.String,'Spike threshold (uV)',realmin,inf,false);
+        catch exception
+            UI.qualityControls.threshold.String=num2str(UI.activityThreshold); MsgLog(exception.message,2); return
+        end
+        UI.activityThreshold=threshold;
+        UI.qualityControls.threshold.Enable='off';
+        if UI.qualityControls.metric.Value==1, UI.qualityControls.threshold.Enable='on'; end
+        if UI.qualityControls.showInset.Value
+            UI.settings.plotRMSnoiseInset=false; UI.panel.RMSnoiseInset.showRMSnoiseInset.Value=0;
+        end
+        updateChannelInset;
+        uiresume(UI.fig);
+    end
+
+    function updateChannelInset
+        if ~UI.qualityControls.showInset.Value
+            if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.hide(); end
+            return
+        end
+        if isempty(UI.activityInset) || ~isvalid(UI.activityInset)
+            UI.activityInset=ce.ui.neuroscope.ChannelActivityInset(UI.fig,UI.plot_axis1,@selectQualityChannel);
+        end
+        if ~ephys.loaded || isempty(ephys.raw), UI.activityInset.clear(); return; end
+        coordinates=struct;
+        if isfield(data.session.extracellular,'chanCoords'), coordinates=data.session.extracellular.chanCoords; end
+        source='Raw'; if UI.settings.plotStyle==4, source='LFP'; end
+        description=sprintf('%s | %.4g-%.4g s | %g Hz',source,UI.t0,UI.t0+size(ephys.raw,1)/ephys.sr,ephys.sr);
+        visible=[]; if ephys.plotted && UI.settings.plotStyle~=6, visible=UI.channelOrder; end
+        try
+            UI.activityInset.refresh(ephys.raw,ephys.qualityKey,ephys.sr,UI.qualityControls.metric.Value, ...
+                UI.activityThreshold,coordinates,visible,logical(UI.qualityControls.lockScale.Value),description);
+        catch exception
+            UI.activityInset.clear(); UI.qualityControls.selected.String=['Map unavailable: ',exception.message];
+            UI.qualityControls.selected.TooltipString=exception.message;
+            UI.fig.CurrentAxes=UI.plot_axis1; return
+        end
+        UI.qualityControls.selected.TooltipString='';
+        selectQualityChannel(UI.channelSelection);
+        UI.fig.CurrentAxes=UI.plot_axis1;
+    end
+
+    function useActivityChannel(kind)
+        if isempty(UI.channelSelection), return; end
+        if strcmp(kind,'theta')
+            UI.panel.instantaneousMetrics.channel.String=num2str(UI.channelSelection);
+            UI.panel.instantaneousMetrics.lowerBand.String='4'; UI.panel.instantaneousMetrics.higherBand.String='12';
+            UI.panel.instantaneousMetrics.showPower.Value=1;
+            UI.panel.instantaneousMetrics.showPower.Callback([],[]);
+        else
+            UI.panel.spectrogram.spectrogramChannel.String=num2str(UI.channelSelection);
+            UI.panel.spectrogram.showSpectrogram.Value=1;
+            UI.panel.spectrogram.showSpectrogram.Callback([],[]);
+        end
+    end
+
+    function pickRmsChannel(src,event)
+        point=event.IntersectionPoint; bounds=getpixelposition(UI.plot_axis1);
+        distance=((src.XData-point(1))/diff(UI.plot_axis1.XLim)*bounds(3)).^2+ ...
+            ((src.YData-point(2))/diff(UI.plot_axis1.YLim)*bounds(4)).^2;
+        [~,index]=min(distance); selectQualityChannel(src.UserData(index));
     end
 
     function highlightTraces(channels,colorIn)
@@ -2652,13 +2725,13 @@ end
         if int_gt_0(UI.settings.instantaneousMetrics.lowerBand,ephys.sr) && int_gt_0(UI.settings.instantaneousMetrics.higherBand,ephys.sr)
             return
         elseif int_gt_0(UI.settings.instantaneousMetrics.lowerBand,ephys.sr) && ~int_gt_0(UI.settings.instantaneousMetrics.higherBand,ephys.sr)
-            [UI.settings.instantaneousMetrics.b1, UI.settings.instantaneousMetrics.a1] = butter(3, UI.settings.instantaneousMetrics.higherBand/(ephys.sr/2), 'low');
+            filtered = ce.processing.butterworthZeroPhase(ephys.raw(:,UI.settings.instantaneousMetrics.channel),3, UI.settings.instantaneousMetrics.higherBand/(ephys.sr/2), 'low');
         elseif int_gt_0(UI.settings.instantaneousMetrics.higherBand,ephys.sr) && ~int_gt_0(UI.settings.instantaneousMetrics.lowerBand,ephys.sr)
-            [UI.settings.instantaneousMetrics.b1, UI.settings.instantaneousMetrics.a1] = butter(3, UI.settings.instantaneousMetrics.lowerBand/(ephys.sr/2), 'high');
+            filtered = ce.processing.butterworthZeroPhase(ephys.raw(:,UI.settings.instantaneousMetrics.channel),3, UI.settings.instantaneousMetrics.lowerBand/(ephys.sr/2), 'high');
         else
-            [UI.settings.instantaneousMetrics.b1, UI.settings.instantaneousMetrics.a1] = butter(3, [UI.settings.instantaneousMetrics.lowerBand,UI.settings.instantaneousMetrics.higherBand]/(ephys.sr/2), 'bandpass');
+            filtered = ce.processing.butterworthZeroPhase(ephys.raw(:,UI.settings.instantaneousMetrics.channel),3, [UI.settings.instantaneousMetrics.lowerBand,UI.settings.instantaneousMetrics.higherBand]/(ephys.sr/2), 'bandpass');
         end
-        filtered = filtfilt(UI.settings.instantaneousMetrics.b1, UI.settings.instantaneousMetrics.a1, ephys.raw(:,UI.settings.instantaneousMetrics.channel))';
+        filtered = filtered';
 
         timestamps = [1:length(filtered)]/ephys.sr;
         
@@ -2715,7 +2788,7 @@ end
         
         % Shows RMS noise in a small inset plot in the upper right corner
         if UI.settings.plotRMSnoise_apply_filter == 1
-            rms1 = rms(ephys.raw/(UI.settings.scalingFactor/1000000));
+            rms1 = rms(ephys.raw); % Already in microvolts, independent of display scaling.
         elseif UI.settings.plotRMSnoise_apply_filter == 2
             rms1 = rms(ephys.traces/(UI.settings.scalingFactor/1000000));
         else
@@ -2735,7 +2808,8 @@ end
         end
         k_channels = 0;
         xlim1 = [0,numel([UI.channelOrder])+1];
-        ylim1 = [0,max(rms1(UI.channelOrder))];
+        upper=max(rms1(UI.channelOrder)); if ~isfinite(upper) || upper<=0, upper=1; end
+        ylim1 = [0,upper];
         
         % Drawing background
         p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
@@ -2749,7 +2823,7 @@ end
             markerColor = UI.colors(iShanks,:);
             x_data = (1:numel(channels))+k_channels;
             y_data = rms1(channels);
-            line(UI.plot_axis1,(x_data-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(y_data-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','off','Color', markerColor,'Marker','o','LineStyle','-','linewidth',2,'MarkerFaceColor',markerColor,'MarkerEdgeColor',markerColor)
+            line(UI.plot_axis1,(x_data-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(y_data-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','on','Tag','ceRMSChannelPoints','UserData',channels,'ButtonDownFcn',@pickRmsChannel,'Color', markerColor,'Marker','o','LineStyle','-','linewidth',2,'MarkerFaceColor',markerColor,'MarkerEdgeColor',markerColor)
             k_channels = k_channels + numel(channels);
         end
         text(UI.plot_axis1,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(0.986-UI.settings.insetRelativeHeight),[' ', num2str(ylim1(1),3),char(181),'V'],'FontWeight', 'Bold','VerticalAlignment', 'bottom','HorizontalAlignment','left','color',UI.settings.primaryColor,'FontSize',12)
@@ -3263,6 +3337,8 @@ end
     function toggleRMSnoiseInset(~,~)
         if UI.panel.RMSnoiseInset.showRMSnoiseInset.Value == 1
             UI.settings.plotRMSnoiseInset = true;
+            UI.qualityControls.showInset.Value=0;
+            if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.hide(); end
         else
             UI.settings.plotRMSnoiseInset = false;
         end        
@@ -5355,6 +5431,10 @@ end
     end
     
     function initData(basepath,basename)
+        UI.channelSelection=[];
+        if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.clear(); end
+        UI.qualityControls.selected.String='Click a site to select a channel';
+        set([UI.qualityControls.theta UI.qualityControls.spectrogram],'Enable','off');
         if ~isempty(UI.qualityView) && isvalid(UI.qualityView), UI.qualityView.clear('Session refreshed; waiting for signal.'); end
         stopSummaryJob
         UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
