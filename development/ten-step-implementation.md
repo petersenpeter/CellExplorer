@@ -47,3 +47,15 @@ checkpoint can still be lost on a hard process kill.
 Validation: three journal tests cover recovery without source writes, changed
 sources, independent viewers and partial retirement. Background transition tests
 31–33 cover Save/Discard/Cancel, partial saves and failed session handoffs.
+
+## 3. Personal preferences
+
+NeuroScope now stores per-recording display settings/time/colors beside its
+personal layout preferences, under `NeuroScope2-viewers/<source hash>.mat`.
+Legacy `session.neuroScope2` values remain readable fallback hints and are never
+rewritten by navigation or closing. Known settings are shape/range checked, and
+personal-file conflicts cannot overwrite another viewer's settings. Bookmarks
+remain scientific session metadata. Explicit metadata Save retains legacy fields.
+
+Validation: two preference tests and background scenarios 7, 8, 26, 31, 33 passed,
+covering invalid legacy hints, bookmarks, stale session revisions and handoffs.

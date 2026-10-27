@@ -4694,10 +4694,6 @@ next=UI.nextViewer;
 
     function saveSessionDraft
         session=data.session;
-        session.neuroScope2.t0=UI.t0; session.neuroScope2.colors=UI.colors;
-        for index=1:numel(UI.settings.to_save)
-            key=UI.settings.to_save{index}; session.neuroScope2.(key)=UI.settings.(key);
-        end
         result=ce.curation.saveSessionSnapshot(session,UI.sessionFile,UI.sessionRevision);
         UI.sessionRevision=result.hash; data.session=session; UI.savedDraft.session=session;
         retireDraft(UI.sessionFile);
@@ -5517,9 +5513,23 @@ next=UI.nextViewer;
             end
         end
 
-        % Loading preferences from session struct
+        if newSession
+            UI.viewerPreferencesFile=fullfile(fileparts(layoutPreferencesFile),'NeuroScope2-viewers', ...
+                [ce.pipeline.fingerprint(ce.io.canonicalPath(sessionFile)),'.mat']);
+        end
+        defaults=UI.settings; defaults.t0=0;
+        defaults.colors=feval(UI.settings.colormap,data.session.extracellular.nElectrodeGroups);
+        legacy=struct; if isfield(data.session,'neuroScope2'), legacy=data.session.neuroScope2; end
         try
-            UI.t0 = data.session.neuroScope2.t0;
+            [viewerPreferences,UI.viewerPreferencesHash]=ce.ui.neuroscope.readViewerPreferences( ...
+                UI.viewerPreferencesFile,legacy,defaults,[UI.settings.to_save,{'t0','colors'}]);
+        catch exception
+            viewerPreferences=defaults; UI.viewerPreferencesHash='';
+            warning('NeuroScope2:Preferences','Personal preferences could not be read: %s',exception.message);
+        end
+        % Legacy session settings are read-only fallback hints for personal preferences.
+        try
+            UI.t0 = viewerPreferences.t0;
             if UI.t0<0
                 UI.t0=0;
             end
@@ -5529,8 +5539,8 @@ next=UI.nextViewer;
 
         % UI.settings.colormap
         try
-            if data.session.extracellular.nElectrodeGroups == size(data.session.neuroScope2.colors,1)
-                UI.colors = data.session.neuroScope2.colors;
+            if data.session.extracellular.nElectrodeGroups == size(viewerPreferences.colors,1)
+                UI.colors = viewerPreferences.colors;
             end
         catch
             UI.colors = eval([UI.settings.colormap,'(',num2str(data.session.extracellular.nElectrodeGroups),')']);
@@ -5538,14 +5548,14 @@ next=UI.nextViewer;
         try
             for i_setting = 1:length(UI.settings.to_save)
                 if strcmp(UI.settings.to_save{i_setting},'windowDuration')
-                    value=data.session.neuroScope2.windowDuration;
+                    value=viewerPreferences.windowDuration;
                     if isnumeric(value) && isreal(value) && isscalar(value) && isfinite(value) && value>=0.001 && value<=100
-                        UI.settings.windowDuration = data.session.neuroScope2.windowDuration;
-                        UI.elements.lower.windowsSize.String = num2str(data.session.neuroScope2.windowDuration);
+                        UI.settings.windowDuration = viewerPreferences.windowDuration;
+                        UI.elements.lower.windowsSize.String = num2str(viewerPreferences.windowDuration);
                         resetZoom
                     end
                 else
-                    UI.settings.(UI.settings.to_save{i_setting}) =  data.session.neuroScope2.(UI.settings.to_save{i_setting});
+                    UI.settings.(UI.settings.to_save{i_setting}) =  viewerPreferences.(UI.settings.to_save{i_setting});
                     if islogical(UI.settings.(UI.settings.to_save{i_setting})) && UI.settings.(UI.settings.to_save{i_setting}) && isfield(UI.menu.display,UI.settings.to_save{i_setting})
                         UI.menu.display.(UI.settings.to_save{i_setting}).Checked = 'on';
                     end
@@ -5553,7 +5563,7 @@ next=UI.nextViewer;
             end
             UI.panel.general.plotStyle.Value = UI.settings.plotStyle;
             UI.panel.general.colorScale.Value = UI.settings.greyScaleTraces;
-            UI.settings.scalingFactor = data.session.neuroScope2.scalingFactor;
+            UI.settings.scalingFactor = viewerPreferences.scalingFactor;
             setScalingText
             UI.plot_axis1.Color = UI.settings.background;
             UI.plot_axis1.XColor = UI.settings.primaryColor;
@@ -8002,6 +8012,7 @@ next=UI.nextViewer;
             MsgLog(['Recording not switched; current edits retained: ',exception.message],4);
             return
         end
+        savePersonalPreferences;
         UI.nextViewer=candidate; UI.departed=true; stopRecoveryTimer; retireDraft;
         stopSummaryJob; readers.close(); delete(UI.fig);
     end
@@ -8032,17 +8043,12 @@ next=UI.nextViewer;
             MsgLog(['Recording remains open; unsaved edits retained: ',exception.message],4);
             return
         end
-        if ~changes.session && UI.settings.saveMetadata
-            try, saveSessionDraft;
-            catch exception
-                warning('NeuroScope2:ViewerSettings','Viewer settings were not saved: %s',exception.message);
-            end
-        end
         allowed=true;
     end
 
     function requestClose(~,~)
         if ~isfield(UI,'savedDraft') || ~authorizeDeparture, return; end
+        savePersonalPreferences;
         UI.departed=true; stopRecoveryTimer; retireDraft; delete(UI.fig);
     end
 
@@ -8055,6 +8061,17 @@ next=UI.nextViewer;
         end
     end
 
+
+    function savePersonalPreferences
+        values=struct('t0',max(0,UI.t0),'colors',UI.colors);
+        for key=UI.settings.to_save, values.(key{1})=UI.settings.(key{1}); end
+        try
+            UI.viewerPreferencesHash=ce.ui.neuroscope.saveViewerPreferences( ...
+                UI.viewerPreferencesFile,values,UI.viewerPreferencesHash);
+        catch exception
+            warning('NeuroScope2:Preferences','Personal preferences were not saved: %s',exception.message);
+        end
+    end
 
     function value=recoverDraft(file,value)
         if ~UI.settings.allow_dialogs, return; end
