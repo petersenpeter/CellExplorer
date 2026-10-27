@@ -2237,3 +2237,37 @@ Validation: GUI scenario 25 checked the label against calibrated samples before
 and after navigation; **369 component tests passed**. The screenshot was visually
 inspected and `git diff --check` passed. Tests used temporary fixtures and preserved
 the frozen source metadata fingerprint.
+
+### Shared inset infrastructure and RMS migration — 27 October 2026
+
+Extracted `ce.ui.neuroscope.InsetView` from the activity map. It manages the
+transparent sibling axes, black background, status area, optional colorbar,
+top-right anchoring, relative/bounded sizing, point-picking geometry and lifecycle
+listeners. Both inset axes are excluded from figure zoom/pan and default axes
+interactions/toolbars. Activity measurements and physical channel selection remain
+in the activity view, with its existing cache and color-scale behavior.
+
+Migrated the RMS inset to `ce.ui.neuroscope.RmsInset`. Curves now use native
+channel-position and µV coordinates, so main trace limits do not affect their
+geometry or values. Per-group graphics and the selection ring are reused across
+navigation; reordered channels retain physical identity. Preserved group colors,
+relative size preferences, upper/zero labels, linked trace selection and the
+selected RMS-value message. The existing raw, trace-filter and custom-filter RMS
+calculations were left unchanged. Missing data, session refresh and toggle paths
+hide/clear the retained graphics rather than leaving stale overlays visible.
+
+This completes the shared foundation and the first legacy inset migration. The
+PCA, amplitude-distribution, spike-count and spike-matrix inset conversions remain
+follow-up slices with their own reference checks. See the
+[shared RMS view](benchmarks/channel-activity-2026-10-27/shared-activity-rms-selected.png)
+and [activity-map regression capture](benchmarks/channel-activity-2026-10-27/shared-activity-theta-900.png).
+
+Validation: **371 component tests passed**, live GUI scenarios **11 and 25**
+passed, and **6 changed/new MATLAB files** passed parse checks. Tests cover native
+RMS values and custom-filter references, physical ID mapping after reordering,
+graphics reuse, selected-value labels, independent trace limits, resizing,
+hiding/clearing and owner/trace-axis cleanup. Both captures were visually
+inspected and `git diff --check` passed. Fixtures were temporary and retained the
+frozen metadata fingerprint. MATLAB R2024b Update 9/Java 11/macOS was tested;
+physical mouse gestures, other platforms and full scientific pipeline validation
+remain separate.

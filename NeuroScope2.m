@@ -130,7 +130,7 @@ UI.bookmarkStore=[];
 UI.recordingOverview=ce.ui.neuroscope.RecordingOverview(UI.epochAxes,@jumpToOverview);
 UI.overviewBinding=ce.ui.layout.bindSection(UI.recordingOverview,UI.panel.general.main,UI.panel.general.main1);
 UI.summaryJob=[]; UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
-UI.qualityView=[]; UI.activityInset=[]; UI.channelSelection=[];
+UI.qualityView=[]; UI.activityInset=[]; UI.rmsInset=[]; UI.channelSelection=[];
 summaryOwner=UI.fig;
 summaryCleanup=onCleanup(@() ce.ui.neuroscope.SummaryJob.cancelOwner(summaryOwner)); %#ok<NASGU>
 summaryCallbacks=struct('source',@(~,~) loadSummaryCache,'build',@(~,~) buildSummary, ...
@@ -1107,6 +1107,8 @@ end
         % Plotting RMS noise inset        
         if ephys.loaded && UI.settings.plotRMSnoiseInset && ~isempty(UI.channelOrder)
             plotRMSnoiseInset
+        elseif ~isempty(UI.rmsInset) && isvalid(UI.rmsInset)
+            UI.rmsInset.hide();
         end
         
         % Showing detected spikes in a spike-waveform-PCA plot inset
@@ -1686,7 +1688,7 @@ end
         set([UI.qualityControls.theta UI.qualityControls.spectrogram],'Enable',state);
         UI.qualityControls.selected.String=label;
         if isgraphics(UI.fig), UI.fig.CurrentAxes=UI.plot_axis1; end
-        updateRmsSelection(channel);
+        if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.selectChannel(channel,false); end
         delete(findall(UI.plot_axis1,'Tag','ceChannelQualityHighlight'));
         if isempty(channel) || ~ephys.loaded || ~ephys.plotted || UI.settings.plotStyle==6 || ~ismember(channel,UI.channelOrder), return; end
         previous=UI.plot_axis1.Children;
@@ -1703,6 +1705,7 @@ end
     function changeChannelInset(~,~)
         if UI.qualityControls.showInset.Value
             UI.settings.plotRMSnoiseInset=false; UI.panel.RMSnoiseInset.showRMSnoiseInset.Value=0;
+            if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.hide(); end
         end
         updateChannelInset;
         uiresume(UI.fig);
@@ -1749,33 +1752,6 @@ end
             UI.panel.spectrogram.spectrogramChannel.String=num2str(UI.channelSelection);
             UI.panel.spectrogram.showSpectrogram.Value=1;
             UI.panel.spectrogram.showSpectrogram.Callback([],[]);
-        end
-    end
-
-    function pickRmsChannel(src,event)
-        point=event.IntersectionPoint; bounds=getpixelposition(UI.plot_axis1);
-        distance=((src.XData-point(1))/diff(UI.plot_axis1.XLim)*bounds(3)).^2+ ...
-            ((src.YData-point(2))/diff(UI.plot_axis1.YLim)*bounds(4)).^2;
-        [~,index]=min(distance); selectQualityChannel(src.UserData(index));
-    end
-
-    function updateRmsSelection(channel)
-        delete(findall(UI.plot_axis1,'Tag','ceRMSChannelSelection'));
-        delete(findall(UI.plot_axis1,'Tag','ceRMSChannelStatus'));
-        if isempty(channel) || ~UI.settings.plotRMSnoiseInset, return; end
-        points=findall(UI.plot_axis1,'Tag','ceRMSChannelPoints');
-        for point=reshape(points,1,[])
-            index=find(point.UserData==channel,1);
-            if isempty(index), continue; end
-            values=getappdata(point,'ceRMSValues');
-            line(UI.plot_axis1,point.XData(index),point.YData(index),'Marker','o', ...
-                'MarkerSize',10,'LineStyle','none','LineWidth',2,'Color',[1 .4 0], ...
-                'HitTest','off','Tag','ceRMSChannelSelection');
-            text(UI.plot_axis1,UI.settings.windowDuration-.01,.985-UI.settings.insetRelativeHeight, ...
-                sprintf('Ch %d: %.4g %sV | highlighted',channel,values(index),char(181)),'Color',[1 .55 .05], ...
-                'HorizontalAlignment','right','VerticalAlignment','bottom','FontSize',9, ...
-                'HitTest','off','Tag','ceRMSChannelStatus');
-            return
         end
     end
 
@@ -2799,6 +2775,7 @@ end
     end
     
     function plotRMSnoiseInset
+        if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.hide(); end
         if UI.fid.ephys == -1
             return 
         end
@@ -2823,30 +2800,18 @@ end
             end
             rms1(UI.channelOrder) = rms(filtfilt(UI.settings.RMSnoise_filter.b1, UI.settings.RMSnoise_filter.a1, ephys.raw(:,UI.channelOrder)));
         end
-        k_channels = 0;
-        xlim1 = [0,numel([UI.channelOrder])+1];
-        upper=max(rms1(UI.channelOrder)); if ~isfinite(upper) || upper<=0, upper=1; end
-        ylim1 = [0,upper];
-        
-        % Drawing background
-        p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor','none');
-        alpha(p1,0.6);
-        
-        % Drawing noise curves
-        for iShanks = UI.settings.electrodeGroupsToPlot
-            channels = UI.channels{iShanks};
-            [~,ia,~] = intersect(UI.channelOrder,channels,'stable');
-            channels = UI.channelOrder(ia);
-            markerColor = UI.colors(iShanks,:);
-            x_data = (1:numel(channels))+k_channels;
-            y_data = rms1(channels);
-            rmsPoints=line(UI.plot_axis1,(x_data-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(y_data-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','on','Tag','ceRMSChannelPoints','UserData',channels,'ButtonDownFcn',@pickRmsChannel,'Color', markerColor,'Marker','o','LineStyle','-','linewidth',2,'MarkerFaceColor',markerColor,'MarkerEdgeColor',markerColor);
-            % Preserve calibrated values before mapping onto the trace axes.
-            setappdata(rmsPoints,'ceRMSValues',y_data);
-            k_channels = k_channels + numel(channels);
+        groups=cell(1,numel(UI.settings.electrodeGroupsToPlot));
+        colors=zeros(numel(groups),3);
+        for k=1:numel(groups)
+            group=UI.settings.electrodeGroupsToPlot(k);
+            [~,ia,~]=intersect(UI.channelOrder,UI.channels{group},'stable');
+            groups{k}=UI.channelOrder(ia); colors(k,:)=UI.colors(group,:);
         end
-        text(UI.plot_axis1,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(0.986-UI.settings.insetRelativeHeight),[' ', num2str(ylim1(1),3),char(181),'V'],'FontWeight', 'Bold','VerticalAlignment', 'bottom','HorizontalAlignment','left','color',UI.settings.primaryColor,'FontSize',12)
-        text(UI.plot_axis1,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,0.984,[' ', num2str(ylim1(2),3),char(181),'V'],'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','left','color',UI.settings.primaryColor,'FontSize',12)
+        if isempty(UI.rmsInset) || ~isvalid(UI.rmsInset)
+            UI.rmsInset=ce.ui.neuroscope.RmsInset(UI.fig,UI.plot_axis1,@selectQualityChannel);
+        end
+        UI.rmsInset.refresh(rms1,groups,colors,[UI.settings.insetRelativeWidth UI.settings.insetRelativeHeight]);
+        UI.fig.CurrentAxes=UI.plot_axis1;
     end
 
     function plotTemporalStates(t1,t2)
@@ -3360,6 +3325,7 @@ end
             if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.hide(); end
         else
             UI.settings.plotRMSnoiseInset = false;
+            if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.hide(); end
         end        
         UI.settings.plotRMSnoise_apply_filter = UI.panel.RMSnoiseInset.filter.Value;
         if UI.panel.RMSnoiseInset.filter.Value == 3
@@ -5452,6 +5418,7 @@ end
     function initData(basepath,basename)
         UI.channelSelection=[];
         if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.clear(); end
+        if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.clear(); end
         UI.qualityControls.selected.String='Click a site to select a channel';
         set([UI.qualityControls.theta UI.qualityControls.spectrogram],'Enable','off');
         if ~isempty(UI.qualityView) && isvalid(UI.qualityView), UI.qualityView.clear('Session refreshed; waiting for signal.'); end

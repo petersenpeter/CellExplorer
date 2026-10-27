@@ -2221,3 +2221,39 @@ The regular detector retains its existing 500 Hz high-pass filtering; the map
 retains its 300–3000 Hz band and 1 ms dead time. Sharing threshold and polarity
 does not make the two detection algorithms identical. Invalid threshold edits
 restore the previous value and detection state.
+
+### Shared inset canvas and RMS migration
+
+`ce.ui.neuroscope.InsetView` now owns the transparent background, plot axes,
+selection-status area, optional colorbar layout, anchoring, resize listeners and
+owner/trace-axis cleanup. Both `ChannelActivityInset` and `RmsInset` use it. The
+inset axes live beside the trace axes inside the same native panel so alpha
+blending works. Default axes interactions/toolbars are disabled and figure zoom
+and pan exclude the inset axes; subclasses handle point picking in screen space.
+
+The RMS curves now use channel-position x coordinates and calibrated µV y
+coordinates in their own axes. Changing the main trace limits cannot rescale the
+RMS data or move the inset. Group curves and the selection ring update in place
+across navigation, retaining physical channel IDs even when their display order
+changes. Existing relative width/height preferences, filter modes, group colors,
+upper/zero labels and selected-channel value are preserved. Numerical RMS/filter
+calculations remain unchanged in the viewer. Empty/unavailable data, disabling
+the inset and session refresh hide or clear it; closing the owner deletes its
+axes and listeners.
+
+For another inset, derive a view from `InsetView`, create graphics on `Axes`,
+update them from supplied values, and call the shared visibility/layout methods.
+Keep file IO and scientific processing outside the canvas. A view can set relative
+dimensions with `setRelativeSize`; otherwise it uses the activity map's bounded
+pixel sizing. `pickChannel` translates a click to the nearest point's physical
+ID in `UserData`. Data-specific selection and color limits belong in the view.
+This is the shared foundation and first legacy migration; the PCA, amplitude,
+spike-count and spike-matrix insets remain separate follow-up conversions.
+
+Validation: **371 component tests**, GUI scenarios **11 and 25**, and **6 MATLAB
+parse checks** passed. Native values/custom-filter references, channel reordering,
+graphics reuse, trace-limit independence and cleanup were checked. The
+[RMS capture](benchmarks/channel-activity-2026-10-27/shared-activity-rms-selected.png)
+and [activity-map capture](benchmarks/channel-activity-2026-10-27/shared-activity-theta-900.png)
+were visually inspected. Validation used temporary fixtures on MATLAB R2024b
+Update 9/Java 11/macOS; physical gestures and other platforms remain separate.

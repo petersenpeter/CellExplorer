@@ -383,29 +383,32 @@ summary.sourceUnchanged=true; disp(summary);
                         phase=5; return
                     else
                         if phase==6
-                            ring=findall(s.UI.plot_axis1,'Tag','ceRMSChannelSelection');
+                            assert(isequal(s.UI.rmsInset.Points,getappdata(fig,'rmsPoints')));
+                            ring=findall(s.UI.rmsInset.Axes,'Tag','ceRMSChannelSelection');
                             assert(numel(ring)==1,'RMS selection must survive navigation before another click.');
-                            assert(~isempty(findall(s.UI.plot_axis1,'Tag','ceRMSChannelStatus')));
+                            assert(~isempty(findall(s.UI.rmsInset.Panel,'Tag','ceRMSChannelStatus')));
                         end
-                        points=findall(s.UI.plot_axis1,'Tag','ceRMSChannelPoints'); assert(~isempty(points));
+                        points=findall(s.UI.rmsInset.Axes,'Tag','ceRMSChannelPoints'); assert(~isempty(points));
                         target=points(1).UserData(1);
                         points(1).ButtonDownFcn(points(1),struct('IntersectionPoint',[points(1).XData(1) points(1).YData(1) 0]));
                         current=state(findCallback(fig,'loadFromFile')); assert(current.UI.channelSelection==target);
-                        ring=findall(s.UI.plot_axis1,'Tag','ceRMSChannelSelection'); assert(numel(ring)==1);
+                        ring=findall(s.UI.rmsInset.Axes,'Tag','ceRMSChannelSelection'); assert(numel(ring)==1);
                         assert(ring.XData==points(1).XData(1) && ring.YData==points(1).YData(1));
-                        message=findall(s.UI.plot_axis1,'Tag','ceRMSChannelStatus');
+                        message=findall(s.UI.rmsInset.Panel,'Tag','ceRMSChannelStatus');
                         expectedRms=sqrt(mean(s.ephys.raw(:,target).^2));
                         assert(strcmp(message.String,sprintf('Ch %d: %.4g %sV | highlighted',target,expectedRms,char(181))));
                         drawnow; capture(fig,'activity-rms-selected');
-                        text=findall(s.UI.plot_axis1,'Type','text'); labels=get(text,'String');
                         upper=max(sqrt(mean(s.ephys.raw(:,s.UI.channelOrder).^2)));
-                        assert(any(cellfun(@(label) ischar(label) && strcmp(label,[' ',num2str(upper,3),char(181),'V']),labels)));
+                        assert(strcmp(s.UI.rmsInset.UpperLabel.String,[num2str(upper,3),char(181),'V']));
+                        assert(isempty(findall(s.UI.plot_axis1,'Tag','ceRMSChannelPoints')));
+                        assert(isequal(points(1).YData,s.UI.rmsInset.Values(points(1).UserData)));
                         if phase==5
+                            setappdata(fig,'rmsPoints',s.UI.rmsInset.Points);
                             s.UI.recordingOverview.jumpTime(4); phase=6; return
                         end
-                        assert(~isempty(findall(s.UI.plot_axis1,'Tag','ceRMSChannelSelection')));
-                        child=s.UI.activityInset; panel=child.Panel; completed=true; delete(fig);
-                        assert(~isvalid(child) && ~isgraphics(panel)); return
+                        assert(~isempty(findall(s.UI.rmsInset.Axes,'Tag','ceRMSChannelSelection')));
+                        child=s.UI.activityInset; panel=child.Panel; rmsInset=s.UI.rmsInset; completed=true; delete(fig);
+                        assert(~isvalid(child) && ~isgraphics(panel) && ~isvalid(rmsInset)); return
                     end
                 elseif scenario==22
                     if phase==0
@@ -1028,7 +1031,10 @@ summary.sourceUnchanged=true; disp(summary);
                         assert(~s.UI.settings.CSD.show && isempty(findall(s.UI.plot_axis1,'Type','surface')));
                         assert(s.UI.settings.plotRMSnoiseInset && s.UI.settings.plotRMSnoise_apply_filter==3);
                         assert(s.UI.settings.plotRMSnoise_lowerBand==20 && s.UI.settings.plotRMSnoise_higherBand==180);
-                        assert(numel(findall(s.UI.plot_axis1,'Type','line','Marker','o'))==4,'RMS inset did not render all groups.');
+                        assert(numel(s.UI.rmsInset.Points)==4,'RMS inset did not render all groups.');
+                        [b,a]=butter(3,[20 180]/(s.ephys.sr/2),'bandpass');
+                        expected=rms(filtfilt(b,a,s.ephys.raw(:,s.UI.channelOrder)));
+                        assert(max(abs(s.UI.rmsInset.Values(s.UI.channelOrder)-expected))<1e-9);
                         s.UI.panel.instantaneousMetrics.channel.String='2';
                         s.UI.panel.instantaneousMetrics.lowerBand.String='4'; s.UI.panel.instantaneousMetrics.higherBand.String='12';
                         s.UI.panel.instantaneousMetrics.showPower.Value=1; s.UI.panel.instantaneousMetrics.showPhase.Value=1;
