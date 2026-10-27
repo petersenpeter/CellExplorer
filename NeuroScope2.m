@@ -130,6 +130,7 @@ UI.bookmarkStore=[];
 UI.recordingOverview=ce.ui.neuroscope.RecordingOverview(UI.epochAxes,@jumpToOverview);
 UI.overviewBinding=ce.ui.layout.bindSection(UI.recordingOverview,UI.panel.general.main,UI.panel.general.main1);
 UI.summaryJob=[]; UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
+UI.qualityView=[];
 summaryOwner=UI.fig;
 summaryCleanup=onCleanup(@() ce.ui.neuroscope.SummaryJob.cancelOwner(summaryOwner)); %#ok<NASGU>
 summaryCallbacks=struct('source',@(~,~) loadSummaryCache,'build',@(~,~) buildSummary, ...
@@ -497,7 +498,7 @@ end
         groups={ ...
             {'general_channels','general_tags','general_notes','general_rawTimeSeries'},UI.generalActionSections,UI.generalActionBindings; ...
             {'spikes_display','spikes_metrics','spikes_selection','spikes_population','spikes_sorting'},UI.spikeSections,UI.spikeSectionBindings; ...
-            {'analysis_spectrogram','analysis_csd','analysis_rms','analysis_instantaneous','analysis_audio'},UI.analysisSections,UI.analysisSectionBindings};
+            {'analysis_spectrogram','analysis_csd','analysis_rms','analysis_instantaneous','analysis_audio','analysis_quality'},UI.analysisSections,UI.analysisSectionBindings};
         for group=1:size(groups,1)
             ids=groups{group,1}; sections=groups{group,2}; bindings=groups{group,3};
             for entry=1:numel(ids), entries(end+1,:)={ids{entry},sections{entry},bindings{entry}}; end
@@ -942,8 +943,10 @@ end
         [UI.instantaneousSection,UI.panel.instantaneousMetrics]=ce.ui.neuroscope.buildInstantaneousSection(UI.panel.analysis.main,UI.settings,@toggleInstantaneousMetrics);
         [UI.audioSection,UI.panel.audio]=ce.ui.neuroscope.buildAudioSection(UI.panel.analysis.main,UI.settings,@togglePlayAudio);
 
+        [UI.qualitySection,UI.qualityControls]=ce.ui.neuroscope.buildQualitySection(UI.panel.analysis.main,UI.settings,@openChannelQuality);
+
         % Every Analysis section measures its own contents.
-        UI.analysisSections={UI.spectrogramSection,UI.csdSection,UI.rmsSection,UI.instantaneousSection,UI.audioSection};
+        UI.analysisSections={UI.spectrogramSection,UI.csdSection,UI.rmsSection,UI.instantaneousSection,UI.audioSection,UI.qualitySection};
         analysisHeights=cellfun(@(section) section.PreferredHeight,UI.analysisSections);
         set(UI.panel.analysis.main,'Heights',analysisHeights,'MinimumHeights',analysisHeights);
         UI.panel.analysis.main1.MinimumWidths=218;
@@ -1126,6 +1129,7 @@ end
         if ~isempty(UI.legend)
         	text(1/400,0.005,UI.legend,'FontWeight', 'Bold','BackgroundColor',UI.settings.textBackground,'VerticalAlignment', 'bottom','Units','normalized','HorizontalAlignment','left','HitTest','off','Interpreter','tex')
         end
+        updateChannelQuality;
     end
     
     function text_center(message)
@@ -1158,6 +1162,7 @@ end
         ephys.plotted = false;
         ephys.traces = [];
         ephys.raw = [];
+        ephys.qualityKey = [];
         if UI.settings.plotStyle == 4 % lfp file
             if UI.fid.lfp == -1
                 UI.settings.stream = false;
@@ -1204,9 +1209,15 @@ end
                 first = available-count;
             end
             UI.t0 = first/ephys.sr;
-            if UI.forceNewData, binaryCache = []; end
+            if ~isfield(ephys,'qualityRevision'), ephys.qualityRevision=0; end
+            if UI.forceNewData
+                binaryCache = []; ephys.qualityRevision=ephys.qualityRevision+1;
+            end
             [raw,binaryCache] = ce.io.readBinaryWindow(fileID,data.session.extracellular.nChannels,precision,first,count,binaryCache);
             ephys.raw = raw*UI.settings.leastSignificantBit;
+            ephys.qualityKey=struct('file',binaryCache.file,'token',binaryCache.token, ...
+                'first',first,'count',count,'channels',size(raw,2),'precision',precision, ...
+                'gain',UI.settings.leastSignificantBit,'sr',ephys.sr,'revision',ephys.qualityRevision);
             UI.forceNewData = ~strcmp(UI.settings.fileRead,'bof');
             ephys.loaded = true;
         catch exception
@@ -1640,6 +1651,44 @@ end
         end
     end
 
+    function openChannelQuality(~,~)
+        if isempty(UI.qualityView) || ~isvalid(UI.qualityView)
+            UI.qualityView=ce.ui.neuroscope.ChannelQualityView(UI.fig,@selectQualityChannel,UI.settings.fontsize);
+        end
+        updateChannelQuality;
+        UI.qualityView.show();
+    end
+
+    function updateChannelQuality
+        if isempty(UI.qualityView) || ~isvalid(UI.qualityView), return; end
+        if ~ephys.loaded || isempty(ephys.raw)
+            UI.qualityView.clear('No loaded signal window.'); return
+        end
+        coordinates=struct;
+        if isfield(data.session.extracellular,'chanCoords'), coordinates=data.session.extracellular.chanCoords; end
+        source='Raw'; if UI.settings.plotStyle==4, source='LFP'; end
+        info=sprintf('%s | %s | %.6g - %.6g s | %d samples/channel at %g Hz\nUnfiltered uV; RMS includes DC. NaN/Inf excluded from amplitude, counted as missing. Channels are 1-based.', ...
+            data.session.general.name,source,UI.t0,UI.t0+size(ephys.raw,1)/ephys.sr,size(ephys.raw,1),ephys.sr);
+        visible=[];
+        if ephys.plotted && UI.settings.plotStyle~=6, visible=UI.channelOrder; end
+        UI.qualityView.refresh(ephys.raw,ephys.qualityKey,info,coordinates,visible);
+        selectQualityChannel(UI.qualityView.SelectedChannel);
+    end
+
+    function selectQualityChannel(channel)
+        delete(findall(UI.plot_axis1,'Tag','ceChannelQualityHighlight'));
+        if isempty(channel) || ~ephys.loaded || ~ephys.plotted || UI.settings.plotStyle==6 || ~ismember(channel,UI.channelOrder), return; end
+        previous=UI.plot_axis1.Children;
+        if UI.settings.plotStyle==5
+            x=UI.settings.channels_relative_offset(channel)+[0 UI.settings.windowDuration/UI.settings.columns];
+            line(UI.plot_axis1,x,-UI.channelOffset(channel)*[1 1],'Color',[1 .55 .05],'LineWidth',2,'HitTest','off');
+        else
+            highlightTraces(channel,[1 .55 .05]);
+        end
+        created=setdiff(UI.plot_axis1.Children,previous);
+        set(created,'Tag','ceChannelQualityHighlight');
+    end
+
     function highlightTraces(channels,colorIn)
         % Highlight ephys channel(s)
         if ~isempty(colorIn)
@@ -1651,7 +1700,9 @@ end
         
         if ~isempty(UI.channelOrder)
             if UI.settings.plotStyle == 1
-                line(UI.plot_axis1,[1:UI.nDispSamples]/UI.nDispSamples*UI.settings.windowDuration,ephys.traces(UI.dispSamples,channels)-UI.channelOffset(channels), 'HitTest','off','linewidth',1.2,'color',colorLine);
+                timeLine=(1:UI.nDispSamples)'/UI.nDispSamples*UI.settings.windowDuration/UI.settings.columns;
+                timeLine=timeLine*ones(1,numel(channels))+UI.settings.channels_relative_offset(channels);
+                line(UI.plot_axis1,timeLine,ephys.traces(UI.dispSamples,channels)-UI.channelOffset(channels), 'HitTest','off','linewidth',1.2,'color',colorLine);
             elseif UI.settings.plotStyle == 2 && (size(ephys.traces,1) > UI.settings.plotStyleDynamicThreshold || ~UI.settings.plotStyleDynamicRange)
                 tist = [];
                 timeLine = [];
@@ -5361,6 +5412,7 @@ end
     end
     
     function initData(basepath,basename)
+        if ~isempty(UI.qualityView) && isvalid(UI.qualityView), UI.qualityView.clear('Session refreshed; waiting for signal.'); end
         stopSummaryJob
         UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
         readers.close();

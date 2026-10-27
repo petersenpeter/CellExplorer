@@ -45,6 +45,15 @@ s.setCollapsed(false); settle(t); verifyEqual(t,s.PreferredHeight,expanded);
 s.removeRow('second'); settle(t); verifyFalse(t,isgraphics(field)); verifyEqual(t,s.PreferredHeight,hidden);
 verifyError(t,@() s.removeRow('missing'),'ce:ui:UnknownRow');
 end
+function testBindingRepairsStaleSiblingPosition(t)
+s=t.TestData.section; sibling=uipanel('Parent',t.TestData.stack);
+t.TestData.stack.Heights=[s.PreferredHeight -1];
+t.TestData.stack.MinimumHeights=[s.PreferredHeight 180]; settle(t);
+parent=getpixelposition(t.TestData.stack); bounds=getpixelposition(sibling);
+setpixelposition(sibling,[bounds(1) parent(4)+10 bounds(3) bounds(4)]);
+t.TestData.listener.flush(); bounds=getpixelposition(sibling);
+verifyLessThanOrEqual(t,bounds(2)+bounds(4),parent(4)+.5);
+end
 function testHeaderCallbackTogglesCollapseAndPreservesDraft(t)
 s=t.TestData.section;
 field=s.addField('draft','Draft value','edit','String','unsaved'); settle(t);

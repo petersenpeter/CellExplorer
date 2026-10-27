@@ -1922,3 +1922,53 @@ source size/mtime checks and session fingerprint checks passed. The
 contains the full measurements. Timings reflect local repeated reads; the timer
 benchmark uses a hidden owner figure without full-viewer rendering. Physical
 gestures, other platforms and full scientific pipeline validation remain separate.
+
+### Current-window channel-quality table and probe map (2026-10-27)
+
+Implemented the next NeuroScope2 inspection slice under **Analysis > Channel
+quality**. An independently resizable window shows all physical channels with
+RMS, peak-to-peak range, missing-sample percentage, finite-signal status and trace
+visibility. Sorting and map coloring are independent. Table and probe selections
+highlight the selected channel in orange, retaining its 1-based identity through
+sorting and navigation. The map uses session coordinates, reports incomplete
+placement and moves below the table at narrow widths.
+
+`ce.processing.channelQuality` operates on already-loaded physical samples, before
+viewer filtering or display scaling, and bounds scratch storage to one channel.
+RMS includes DC; nonfinite samples are counted separately and excluded from
+amplitude measurements. Constant means at least two equal finite samples, not an
+automatic bad-channel classification. No recording-wide scan or quality file is
+created. The UI caches measurements by loaded source, sample interval and
+interpretation parameters, including forced reloads. Owner deletion closes the
+window; metadata refresh invalidates its state. Hidden channels stay hidden.
+
+Integration also corrects downsampled trace highlighting in multiple columns.
+The full regression run exposed stale flexible-sibling positions after scroll
+extent changes; section bindings now check sibling bounds as well as the measured
+section's own height. Bindings defer while row/title controls are being updated,
+preventing timer-driven resizes during font changes.
+
+Validation: **344 component tests passed**. Live scenarios **22, 11 and 21** passed,
+covering channel measurements/selection, navigation, source switching, multiple
+columns, No traces, metadata refresh, cleanup, Analysis section collapse/reflow and
+existing recording-summary behavior. Wide and narrow quality previews were
+visually inspected. All fixture writes were temporary and tutorial session
+metadata remained unchanged. Physical gestures, other MATLAB/platform versions
+and complete scientific pipeline validation remain separate checks.
+
+This completes the initial channel-quality view. The next planned UI focus is
+CellExplorer rendering and selection performance, followed by session-editor
+previews and validation. Recording-wide channel classification and automatic
+bad-channel tagging are outside this slice.
+
+Final verification repeated all five quality tests and live scenario 22 after the
+window-lifecycle, map-scaling and unchanged-window redraw refinements. Ten modified
+MATLAB files passed the parse-error check; `git diff --check` passed. The real
+128-channel tutorial LFP matched direct RMS/range references for 1- and 10-second
+windows, with median calculation times of 2.04 and 17.52 ms. Cached, unchanged UI
+refresh took 0.17–0.22 ms; a new window still incurs MATLAB table/plot rendering
+(160–391 ms in this standalone hidden-view benchmark). Disk reads and full-viewer
+navigation are excluded from these timings. Source size/mtime and session-file
+fingerprints were unchanged. See the
+[benchmark](benchmarks/neuroscope-channel-quality-2026-10-27/benchmark.json) and
+[tutorial preview](benchmarks/neuroscope-channel-quality-2026-10-27/tutorial-channel-quality.png).

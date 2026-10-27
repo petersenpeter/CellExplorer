@@ -32,6 +32,9 @@ classdef SectionBinding < handle
                 obj.Pending=false;
                 if ~isvalid(obj) || obj.Deleting || ~isvalid(obj.Section) || ...
                         ~isgraphics(obj.Stack) || (~isempty(obj.Scroller) && ~isgraphics(obj.Scroller)) || ~isgraphics(obj.Section.Panel), return; end
+                if ismethod(obj.Section,'isUpdating') && obj.Section.isUpdating()
+                    obj.Pending=true; return
+                end
                 % The figure/scroller may be deleting internal graphics before
                 % the section's destruction listener is reached.
                 parent=obj.Stack;
@@ -61,7 +64,15 @@ classdef SectionBinding < handle
                 % redraw (AbortSet). Reapply the existing order to refresh the
                 % geometry without changing child ownership or size settings.
                 bounds=getpixelposition(obj.Section.Panel);
-                if abs(bounds(4)-heights(index))>.5
+                stackBounds=getpixelposition(obj.Stack);
+                outside=false;
+                for child=obj.Stack.Contents(:)'
+                    childBounds=getpixelposition(child);
+                    outside=outside || childBounds(2)+childBounds(4)>stackBounds(4)+1.5;
+                end
+                % A fixed section can have the right height while a flexible
+                % sibling still has its old position above the resized stack.
+                if abs(bounds(4)-heights(index))>.5 || outside
                     obj.Stack.Contents=obj.Stack.Contents;
                     verifyGeometry=true;
                 end

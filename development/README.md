@@ -1904,3 +1904,64 @@ records the measurements. These are local repeated-read timings; the scheduled
 benchmark uses the actual job/timer with a hidden owner figure, without full-viewer
 rendering. Physical gestures, other platforms and full scientific pipeline
 validation remain separate checks.
+
+## Current-window channel quality
+
+In NeuroScope2, open **Analysis > Channel quality > Inspect current window**.
+The separate resizable window contains a channel table and a probe map. Choose
+ascending/descending sorting by channel, RMS, peak-to-peak range or missing
+percentage; independently choose the map measurement. Clicking a table row or
+probe site highlights that physical channel in orange in the recording view.
+Hidden channels remain hidden and the status explains how to enable them. The
+Visible column is informational. The selection follows navigation until the
+quality window closes or session metadata is refreshed.
+
+Measurements use all channels in the already-loaded window, scaled to microvolts,
+before NeuroScope2's DC removal, filters, median subtraction and display scaling.
+RMS includes DC. NaN and Inf count as missing and are excluded from RMS and range.
+“Constant” means at least two finite values with exactly zero range; one or no
+finite sample gets a separate label. These are window measurements, not automatic
+bad-channel classifications. An LFP source may already have been filtered during
+its creation. Channels and coordinate entries use 1-based physical file indices.
+Missing/invalid coordinates are omitted from the map, with placed/total counts;
+the table still contains every channel. Gray sites have no finite measurement.
+
+`ce.processing.channelQuality` computes statistics with scratch space bounded to
+one channel. `ce.ui.neuroscope.ChannelQualityView` owns the UI and reuses graphics.
+It computes only while open and only when the loaded source/window interpretation
+changes or a forced reload occurs; sort, map and visibility changes reuse the
+statistics. No additional recording reads or persistent quality files are created.
+The window closes with its NeuroScope2 owner. At narrow widths the map moves below
+the table; the minimum window size is 540 by 440 logical pixels.
+
+The opt-in GUI smoke scenario `22` checks table/map selection, numerical references,
+navigation, LFP/raw switching, downsampled traces in multiple columns, No traces,
+metadata refresh and close/reopen cleanup. `benchmarkChannelQuality(source,output)`
+in `tests/integration` checks 1- and 10-second tutorial LFP windows against direct
+references and measures computation and cached UI refresh. Its output directory
+must be outside the source recording. See the
+[wide preview](benchmarks/neuroscope-channel-quality-2026-10-27/preview-channel-quality-1040.png)
+and [narrow preview](benchmarks/neuroscope-channel-quality-2026-10-27/preview-channel-quality-640.png).
+
+The map uses independently scaled x/y axes (labeled on the plot) so broad, shallow
+probe layouts remain readable. Picking uses screen distance with those scales.
+An unchanged source/window, description, coordinate set and channel visibility
+skip table/map redraw entirely.
+
+Validation: **344 component tests passed**, with the five quality tests and live
+scenario 22 repeated after the final cleanup, scaling and redraw changes. Existing
+live scenarios 11 and 21 also passed. Code Analyzer checked 10 modified/new files
+for parse errors; the final viewer check reported only alignment/style and legacy
+`caxis` recommendations. Wide, narrow and
+[tutorial previews](benchmarks/neuroscope-channel-quality-2026-10-27/tutorial-channel-quality.png)
+were inspected on MATLAB R2024b Update 9/Java 11/macOS.
+
+For the supplied 128-channel LFP, median calculation time was **2.04 ms** for one
+second and **17.52 ms** for ten seconds. Unchanged-window UI refresh took a median
+**0.17–0.22 ms**; first/new-window UI refresh, including computation and `drawnow`,
+took **391/160 ms** respectively. These timings use already-loaded samples and a
+standalone hidden quality window, not end-to-end NeuroScope2 navigation or disk
+reads. Direct RMS/range references, source size/mtime checks and the session-file
+fingerprint passed. [Benchmark JSON](benchmarks/neuroscope-channel-quality-2026-10-27/benchmark.json)
+records the measurements. Physical pointer gestures and other platforms remain
+manual verification items.

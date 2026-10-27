@@ -70,9 +70,15 @@ classdef RowSection < handle
         end
         function setFontSize(obj,value)
             validateattributes(value,{'numeric'},{'scalar','finite','positive'});
+            obj.Busy=true; mutation=onCleanup(@() obj.unlock()); %#ok<NASGU>
             obj.FontSize=value; obj.Panel.FontSize=value;
             for row=obj.Rows, set(row.controls,'FontSize',value); end
+            clear mutation
             obj.refresh();
+        end
+        function value=isUpdating(obj)
+            % Ancestor bindings must not resize us during title/row creation.
+            value=obj.Busy;
         end
         function refresh(obj)
             if obj.Busy || ~isgraphics(obj.Panel) || ~isgraphics(obj.Body), return; end

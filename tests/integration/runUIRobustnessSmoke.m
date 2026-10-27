@@ -49,6 +49,7 @@ for scenario=scenarios
         if scenario>=9
             time=(1:n)/2000; samples=round(120*sin(2*pi*8*time+(0:15)')+30*cos(2*pi*120*time));
         end
+        if scenario==22, samples(3,:)=0; samples(7,:)=samples(7,:)*5; end
         if scenario==21, samples=round(samples.*repelem([1 .25 2 0],n/4)); end
         fid=fopen(fullfile(folder,'synthetic.dat'),'w'); fwrite(fid,samples,session.extracellular.precision); fclose(fid);
         fid=fopen(fullfile(folder,'synthetic.lfp'),'w'); fwrite(fid,samples(:,1:2:end),'int16'); fclose(fid);
@@ -135,7 +136,7 @@ summary.sourceUnchanged=true; disp(summary);
     function exercise(~,~)
         if completed, return; end
         figs=findall(0,'Type','figure'); fig=[];
-        if ismember(scenario,[14 15 16 17 18 20 21])
+        if ismember(scenario,[14 15 16 17 18 20 21 22])
             for candidate=figs(:)'
                 if startsWith(candidate.Name,'Session metadata')
                     editor=state(findCallback(candidate,'performStructValidation'));
@@ -179,7 +180,60 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==21
+                if scenario==22
+                    if phase==0
+                        assert(isempty(s.UI.qualityView),'Quality computation must be opt-in.');
+                        s.UI.qualityControls.open.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); view=current.UI.qualityView;
+                        assert(view.Computations==1 && view.Statistics.constant(3));
+                        expected=sqrt(mean(current.ephys.raw.^2))';
+                        assert(max(abs(expected-view.Statistics.rms))<1e-10);
+                        view.Sort.Value=2; view.Direction.Value=2; view.Sort.Callback([],[]);
+                        assert(view.RowChannels(1)==7);
+                        view.Table.CellSelectionCallback([],struct('Indices',[1 3]));
+                        assert(view.SelectedChannel==7 && numel(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight'))==1);
+                        view.Points.ButtonDownFcn(view.Points,struct('IntersectionPoint',[0 50 0]));
+                        assert(view.SelectedChannel==3 && numel(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight'))==1);
+                        for width=[1040 640]
+                            view.Figure.Position=[100 100 width 600]; drawnow; pause(.1);
+                            capture(view.Figure,sprintf('channel-quality-%d',width));
+                        end
+                        s.UI.qualityControls.open.Callback([],[]); assert(view.Computations==1);
+                        s.UI.recordingOverview.jumpTime(2); phase=1; return
+                    elseif phase==1
+                        view=s.UI.qualityView;
+                        assert(s.UI.t0==2 && view.Computations==2 && view.SelectedChannel==3);
+                        assert(numel(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight'))==1);
+                        s.UI.panel.general.plotStyle.Value=4; s.UI.panel.general.plotStyle.Callback([],[]);
+                        phase=2; return
+                    elseif phase==2
+                        view=s.UI.qualityView;
+                        assert(s.ephys.sr==1000 && view.Computations==3 && any(contains(string(view.Info.String),'LFP')));
+                        expected=sqrt(mean(s.ephys.raw.^2))'; assert(max(abs(expected-view.Statistics.rms))<1e-10);
+                        view.selectChannel(7);
+                        s.UI.panel.general.plotStyle.Value=1; s.UI.panel.general.plotStyle.Callback([],[]);
+                        if ~s.UI.settings.plotTracesInColumns, s.UI.menu.display.plotTracesInColumns.MenuSelectedFcn([],[]); end
+                        phase=3; return
+                    elseif phase==3
+                        view=s.UI.qualityView; highlighted=findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight');
+                        assert(numel(highlighted)==1 && s.UI.settings.columns>1);
+                        expected=s.UI.settings.channels_relative_offset(7)+s.UI.settings.windowDuration/s.UI.settings.columns;
+                        assert(abs(highlighted.XData(end)-expected)<1e-12);
+                        s.UI.panel.general.plotStyle.Value=6; s.UI.panel.general.plotStyle.Callback([],[]);
+                        phase=4; return
+                    else
+                        view=s.UI.qualityView;
+                        assert(isempty(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight')));
+                        assert(~any([view.Table.Data{:,2}]));
+                        view.Figure.CloseRequestFcn([],[]);
+                        assert(~isvalid(view) && isempty(findall(s.UI.plot_axis1,'Tag','ceChannelQualityHighlight')));
+                        s.UI.qualityControls.open.Callback([],[]); current=state(findCallback(fig,'loadFromFile')); view=current.UI.qualityView;
+                        assert(view.Computations==1);
+                        s.UI.channelActions.edit.Callback(s.UI.channelActions.edit,[]);
+                        assert(metadataVisits==1 && isvalid(view));
+                        completed=true; child=view.Figure; delete(fig); assert(~isvalid(view) && ~isgraphics(child)); return
+                    end
+                elseif scenario==21
                     controls=s.UI.summaryControls; view=s.UI.recordingOverview;
                     if phase==0
                         assert(controls.source.Value==1 && isempty(s.UI.signalSummary));
