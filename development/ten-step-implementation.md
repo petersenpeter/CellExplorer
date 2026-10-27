@@ -146,3 +146,21 @@ Validation: 22 preview/spike-inset/channel-activity tests passed; background GUI
 scenarios 23, 25, 34 passed after the optimization. Benchmark scripts and before/
 after JSON plus CellExplorer navigation results are retained in the benchmark
 folder. Timings are local observations, not portable performance guarantees.
+
+## 9. Shared inset arrangement and export
+
+Visible RMS, activity, PCA, amplitude, count and matrix insets now share an
+upper-right grid. Requested sizes are retained when they fit and shrink within
+crowded cells; hiding/deleting an inset reclaims space. A trace redraw batches
+layout until the frame is complete, avoiding repeated repacking. Registry and
+resize-listener lifetime remain tied to the owning trace/figure.
+
+PNG/PDF export now includes visible shared insets, their colorbars and status
+messages. Export works on hidden copies, preserving the live viewer's dimensions,
+renderer and selection. A rendered-image assertion caught an export stacking bug
+(the black backdrop dimmed the plot); explicit background/data ordering fixes it.
+
+Validation: 17 layout/spike-inset/activity tests and background scenarios 25 and
+34 passed. Layout tests cover one through six insets, narrow/tiny viewports,
+hide/delete/resize and registry cleanup. Export checks verify actual inset colors
+in PNG, PDF creation, unchanged live geometry and no visible export window.

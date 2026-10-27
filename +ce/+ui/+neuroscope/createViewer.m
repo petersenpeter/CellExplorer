@@ -1027,6 +1027,7 @@ next=UI.nextViewer;
     end
 
     function plotData
+        insetLayoutGuard=ce.ui.neuroscope.InsetView.batchLayout(UI.plot_axis1); %#ok<NASGU>
         % Generates all data plots
         UI.t0 = max([0,min([UI.t0,UI.t_total-UI.settings.windowDuration])]);
 
@@ -7682,26 +7683,12 @@ next=UI.nextViewer;
 
         if strcmp(content.output2.format,'Export to .png file (image)')
             full_file_name = fullfile(basepath,[basename,'_NeuroScope',timestamp, '.png']);
-            if ~verLessThan('matlab','9.8')
-                exportgraphics(UI.plot_axis1,full_file_name)
-            else
-                set(UI.fig,'Units','Inches');
-                set(UI.fig,'PaperPositionMode','Auto','PaperUnits','Inches','PaperSize',[UI.fig.Position(3), UI.fig.Position(4)],'PaperPosition',UI.fig.Position)
-                saveas(UI.fig,full_file_name);
-            end
+            ce.ui.neuroscope.exportTraceView(UI.plot_axis1,full_file_name);
             MsgLog(['The .png file was saved to: ' full_file_name],2);
 
         elseif strcmp(content.output2.format,'Export to .pdf file (vector graphics)')
             full_file_name = fullfile(basepath,[basename,'_NeuroScope',timestamp, '.pdf']);
-            if ~verLessThan('matlab','9.8')
-                exportgraphics(UI.plot_axis1,full_file_name,'ContentType','vector')
-            else
-                % Renderer is set to painter (vector graphics)
-                set(UI.fig,'Units','Inches','Renderer','painters');
-                set(UI.fig,'PaperPositionMode','Auto','PaperUnits','Inches','PaperSize',[UI.fig.Position(3), UI.fig.Position(4)],'PaperPosition',UI.fig.Position)
-                saveas(UI.fig,full_file_name);
-                set(UI.fig,'Renderer','opengl');
-            end
+            ce.ui.neuroscope.exportTraceView(UI.plot_axis1,full_file_name);
             MsgLog(['The .pdf file was saved to: ' full_file_name,],2);
 
         else % 'Export figure via the export setup dialog'

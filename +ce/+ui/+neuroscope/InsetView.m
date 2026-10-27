@@ -16,6 +16,7 @@ classdef InsetView < handle
         RelativeSize = []
         LastGeometry = []
         Deleting = false
+        Shown = false
     end
     methods
         function obj=InsetView(owner,traceAxes,tag)
@@ -41,6 +42,9 @@ classdef InsetView < handle
             obj.Listeners{end+1}=addlistener(owner,'SizeChanged',@(~,~) obj.resize());
             obj.Listeners{end+1}=addlistener(traceAxes,'Position','PostSet',@(~,~) obj.resize());
             if isprop(parent,'SizeChangedFcn'), obj.Listeners{end+1}=addlistener(parent,'SizeChanged',@(~,~) obj.resize()); end
+            entries={};
+            if isappdata(traceAxes,'ceInsetViews'), entries=getappdata(traceAxes,'ceInsetViews'); end
+            entries{end+1}=obj; setappdata(traceAxes,'ceInsetViews',entries);
             obj.resize(); obj.hide();
         end
         function setRelativeSize(obj,width,height)
@@ -52,17 +56,66 @@ classdef InsetView < handle
         function hide(obj), obj.setVisible('off'); end
         function resize(obj)
             if ~isgraphics(obj.TraceAxes) || ~isgraphics(obj.Panel) || ~isgraphics(obj.Axes), return; end
+            if isequal(getappdata(obj.TraceAxes,'ceInsetLayoutPaused'),true), return; end
+            entries=getappdata(obj.TraceAxes,'ceInsetViews');
+            entries=entries(cellfun(@(entry) isvalid(entry) && ~entry.Deleting && isgraphics(entry.Panel),entries));
+            active=entries(cellfun(@(entry) entry.Shown,entries));
             bounds=getpixelposition(obj.TraceAxes);
-            if isempty(obj.RelativeSize)
-                w=min(380,max(240,bounds(3)*.35)); h=min(260,max(180,bounds(4)*.40));
-            else
-                w=bounds(3)*obj.RelativeSize(1); h=bounds(4)*obj.RelativeSize(2);
+            if ~obj.Shown
+                size1=[min(380,max(240,bounds(3)*.35)),min(260,max(180,bounds(4)*.40))];
+                if ~isempty(obj.RelativeSize), size1=bounds(3:4).*obj.RelativeSize; end
+                obj.place(ce.ui.neuroscope.insetLayout(bounds,size1));
             end
-            w=min(w,max(1,bounds(3)-16)); h=min(h,max(1,bounds(4)-16));
-            box=[bounds(1)+bounds(3)-w-8,bounds(2)+bounds(4)-h-8,w,h];
+            if isempty(active), return; end
+            sizes=zeros(numel(active),2);
+            for k=1:numel(active)
+                entry=active{k};
+                if isempty(entry.RelativeSize)
+                    sizes(k,:)=[min(380,max(240,bounds(3)*.35)),min(260,max(180,bounds(4)*.40))];
+                else, sizes(k,:)=bounds(3:4).*entry.RelativeSize; end
+            end
+            boxes=ce.ui.neuroscope.insetLayout(bounds,sizes);
+            for k=1:numel(active), active{k}.place(boxes(k,:)); end
+        end
+        function handles=exportHandles(obj)
+            handles=gobjects(0);
+            if ~obj.Shown, return; end
+            handles=[obj.Panel obj.Axes];
+            if isgraphics(obj.Colorbar), handles(end+1)=obj.Colorbar; end
+        end
+        function delete(obj)
+            if obj.Deleting, return; end
+            obj.Deleting=true;
+            if isgraphics(obj.TraceAxes)
+                entries=getappdata(obj.TraceAxes,'ceInsetViews');
+                entries=entries(cellfun(@(entry) isvalid(entry) && ~isequal(entry,obj),entries));
+                setappdata(obj.TraceAxes,'ceInsetViews',entries);
+                if ~isempty(entries), entries{1}.resize(); end
+            end
+            for k=1:numel(obj.Listeners), delete(obj.Listeners{k}); end
+            if isgraphics(obj.Axes), delete(obj.Axes); end
+            if isgraphics(obj.Panel), delete(obj.Panel); end
+        end
+    end
+    methods (Static)
+        function guard=batchLayout(traceAxes)
+            setappdata(traceAxes,'ceInsetLayoutPaused',true);
+            guard=onCleanup(@() ce.ui.neuroscope.InsetView.finishLayout(traceAxes));
+        end
+        function finishLayout(traceAxes)
+            if ~isgraphics(traceAxes), return; end
+            setappdata(traceAxes,'ceInsetLayoutPaused',false);
+            entries=getappdata(traceAxes,'ceInsetViews');
+            for k=1:numel(entries)
+                if isvalid(entries{k}), entries{k}.resize(); return; end
+            end
+        end
+    end
+    methods (Access=private)
+        function place(obj,box)
             geometry=[box isgraphics(obj.Colorbar)];
             if isequal(obj.LastGeometry,geometry), return; end
-            obj.LastGeometry=geometry;
+            obj.LastGeometry=geometry; w=box(3); h=box(4);
             obj.Panel.Position=box;
             plotWidth=.92; if isgraphics(obj.Colorbar), plotWidth=.78; end
             obj.Axes.Position=[box(1)+.04*w,box(2)+.16*h,plotWidth*w,.70*h];
@@ -72,22 +125,16 @@ classdef InsetView < handle
             end
             uistack(obj.Panel,'top'); uistack(obj.Axes,'top');
         end
-        function delete(obj)
-            if obj.Deleting, return; end
-            obj.Deleting=true;
-            for k=1:numel(obj.Listeners), delete(obj.Listeners{k}); end
-            if isgraphics(obj.Axes), delete(obj.Axes); end
-            if isgraphics(obj.Panel), delete(obj.Panel); end
-        end
     end
     methods (Access=protected)
         function setVisible(obj,state)
             if ~isgraphics(obj.Panel) || ~isgraphics(obj.Axes), return; end
-            if strcmp(state,'on') && strcmp(obj.Panel.Visible,state) && strcmp(obj.Axes.Visible,state), return; end
+            wasShown=obj.Shown; obj.Shown=strcmp(state,'on');
+            if obj.Shown && wasShown && strcmp(obj.Panel.Visible,state) && strcmp(obj.Axes.Visible,state), return; end
             set([obj.Panel obj.Axes],'Visible',state);
             set(allchild(obj.Panel),'Visible',state); set(allchild(obj.Axes),'Visible',state);
             if isgraphics(obj.Colorbar), obj.Colorbar.Visible=state; end
-            if strcmp(state,'on'), uistack(obj.Panel,'top'); uistack(obj.Axes,'top'); end
+            if wasShown~=obj.Shown, obj.resize(); end
         end
         function channel=pickChannel(obj,src,event)
             ids=src.UserData; channel=[]; if isempty(ids), return; end
