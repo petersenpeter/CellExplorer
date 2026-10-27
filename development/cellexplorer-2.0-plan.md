@@ -2471,5 +2471,6 @@ outside this validation.
 
 Final verification also passed **7 MATLAB parse checks** and the consecutive-switch
 case with a dotted basename and explicit LFP selection. Six core trace/scientific
-rendering function bodies were compared against the prior commit and are unchanged.
+rendering function bodies were compared against the prior commit and are unchanged
+apart from removing legacy trailing whitespace in the extracted file.
 `git diff --check` passed.

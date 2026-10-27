@@ -3,7 +3,7 @@ function controller=createViewer(varargin)
 % Public callers use NeuroScope2; run/close handles own this viewer lifetime.
 controller=[];
 % Shortcuts to built-in functions
-% initUI, initData, initInputs, initTraces, 
+% initUI, initData, initInputs, initTraces,
 % ClickPlot, performTestSuite
 % plotData, plot_ephys, plotSpikeData, plotSpectrogram, plotTemporalStates, plotEventData, plotTimeseriesData, streamData
 % plotAnalog, plotDigital, plotBehavior, plotTrials, plotRMSnoiseInset, plotSpikesPCAspace
@@ -21,9 +21,9 @@ data = []; % Contains all external data loaded like data.session, data.spikes, d
 ephys = []; % Struct with ephys data for current shown time interval, e.g. ephys.raw (raw unprocessed data), ephys.traces (processed data)
 ephys.traces = [];
 ephys.sr = [];
-UI.selectedUnits = [];            
+UI.selectedUnits = [];
 UI.selectedUnitsColors = [];
-            
+
 spikes_raster = []; % Spike raster (used for highlighting, to minimize computations)
 epoch_plotElements.t0 = [];
 epoch_plotElements.events = [];
@@ -87,7 +87,7 @@ layoutPreferencesFile=ce.io.canonicalPath(layoutPreferencesFile);
 int_gt_0 = @(n,sr) (isempty(n)) || (n <= 0 ) || (n >= sr/2) || isnan(n);
 
 % % % % % % % % % % % % % % % % % % % % % %
-% Initialization 
+% Initialization
 % % % % % % % % % % % % % % % % % % % % % %
 
 initUI
@@ -189,25 +189,25 @@ while UI.t0 >= 0
         if ~UI.settings.stickySelection
             UI.selectedChannels = [];
             UI.selectedChannelsColors = [];
-            
-            UI.selectedUnits = [];            
+
+            UI.selectedUnits = [];
             UI.selectedUnitsColors = [];
         end
-        
+
         % The candidate already prepared its first frame before handoff.
         if UI.preparedFrame, UI.preparedFrame=false; else, plotData; end
-        
+
         if UI.t0 == UI.t_total-UI.settings.windowDuration
             UI.streamingText = text(UI.plot_axis1,UI.settings.windowDuration/2,1,'End of file','FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','center','color',UI.settings.primaryColor,'HitTest','off');
-        end        
-        
+        end
+
         % Updating epoch axes
         UI.recordingOverview.setWindow(UI.t0,UI.settings.windowDuration,UI.t_total);
-        
+
         % Update UI text and slider
         UI.elements.lower.time.String = num2str(UI.t0);
         setTimeText(UI.t0)
-        
+
         sliderMovedManually = false;
         UI.elements.lower.slider.Value = max(0,min(UI.t0/max(eps,UI.t_total-UI.settings.windowDuration)*100,100));
         if UI.settings.debug
@@ -215,7 +215,7 @@ while UI.t0 >= 0
         end
         UI.elements.lower.performance.String = ['  Processing: ' num2str(toc(UI.timerInterface),3) ' seconds (', num2str(numel(ephys.traces)*2/1024/1024,3) ' MB ephys data)'];
         uiwait(UI.fig);
-        
+
         % Tracking viewed timestamps in file (the history can be used by pressing the backspace key)
         UI.settings.stream = false;
         UI.t0 = max([0,min([UI.t0,UI.t_total-UI.settings.windowDuration])]);
@@ -228,7 +228,7 @@ while UI.t0 >= 0
 end
 
 % % % % % % % % % % % % % % % % % % % % % %
-% Closing 
+% Closing
 % % % % % % % % % % % % % % % % % % % % % %
 
 % Closing all file readers
@@ -240,7 +240,7 @@ if ishandle(UI.fig)
 end
 
 % Using google analytics for anonymous tracking of usage
-trackGoogleAnalytics('NeuroScope2',1); 
+trackGoogleAnalytics('NeuroScope2',1);
 
 % Saving session metadata
 if UI.settings.saveMetadata && ~UI.departed
@@ -261,7 +261,7 @@ end
 next=UI.nextViewer;
     end
 
-% Embedded functions 
+% Embedded functions
 % % % % % % % % % % % % % % % % % % % % % %
 
     function stopSummaryJob
@@ -567,11 +567,11 @@ next=UI.nextViewer;
     end
 
     function initUI % Initialize the UI (settings, parameters, figure, menu, panels, axis)
-        
+
         % % % % % % % % % % % % % % % % % % % % % %
         % System settings
         % % % % % % % % % % % % % % % % % % % % % %
-        
+
         UI.forceNewData = true; % Reload raw data on display
         UI.timerInterface = tic;
         UI.timers.slider = tic;
@@ -592,43 +592,43 @@ next=UI.nextViewer;
         UI.settings.addEventonClick = 0;
         UI.settings.columns = 1;
         UI.settings.allow_dialogs = true;
-        
+
         % Spikes settings
         UI.settings.showSpikes = false;
-        
+
         UI.settings.showKilosort = false;
         UI.settings.showKlusta = false;
         UI.settings.showSpykingcircus = false;
         UI.settings.reverseSpikeSorting = 'ascend'; % 'ascend' or 'descend'
-        
+
         % Cell metrics
         UI.settings.useMetrics = false;
-        
+
         % Event settings
         UI.settings.showEvents = false;
         UI.settings.eventData = [];
-        
+
         % Timeseries settings
         UI.settings.showTimeseries = false;
         UI.settings.timeseriesData = [];
-        
+
         % States settings
         UI.settings.showStates = false;
         UI.settings.statesData = [];
-        
+
         % Behavior settings
         UI.settings.showBehavior = false;
         UI.settings.behaviorData = [];
-        
+
         % Intan settings
         UI.settings.intan_showAnalog = false;
         UI.settings.intan_showAux = false;
         UI.settings.intan_showDigital = false;
-        
+
         % Cell metrics
         UI.params.cellTypes = [];
         UI.params.cell_class_count = [];
-        UI.groupData1.groupsList = {'groups','tags','groundTruthClassification'};        
+        UI.groupData1.groupsList = {'groups','tags','groundTruthClassification'};
         UI.tableData.Column1 = 'putativeCellType';
         UI.tableData.Column2 = 'firingRate';
         UI.params.subsetTable = [];
@@ -637,16 +637,16 @@ next=UI.nextViewer;
         UI.params.subsetGroups = [];
         UI.params.sortingMetric = 'putativeCellType';
         UI.params.groupMetric = 'putativeCellType';
-        
+
         % Audio
         preferences.audioPlay = false; % Can be true or false
         UI.settings.playAudioFirst = false; % Must be false
         UI.settings.deviceWriterActive = false; % Must be false
-        
+
         % % % % % % % % % % % % % % % % % % % % % %
         % User preferences/settings
         % % % % % % % % % % % % % % % % % % % % % %
-        
+
         UI.settings = preferences_NeuroScope2(UI.settings);
         UI.tableSections=struct; UI.savedTableHeights=struct;
         try
@@ -654,11 +654,11 @@ next=UI.nextViewer;
         catch exception
             warning('NeuroScope2:TableLayoutLoad','Using automatic table heights: %s',exception.message);
         end
-        
+
         % % % % % % % % % % % % % % % % % % % % % %
         % Creating figure
         % % % % % % % % % % % % % % % % % % % % % %
-        
+
         UI.fig = figure('Name','NeuroScope2','NumberTitle','off','renderer','opengl','KeyPressFcn', @keyPress,'KeyReleaseFcn',@keyRelease,'DefaultAxesLooseInset',[.01,.01,.01,.01],'visible','off','pos',[0,0,1600,800],'DefaultTextInterpreter', 'none', 'DefaultLegendInterpreter', 'none', 'MenuBar', 'None');
         initialization.Figure=UI.fig;
         if ~verLessThan('matlab', '9.3')
@@ -669,17 +669,17 @@ next=UI.nextViewer;
             menuSelectedFcn = 'Callback';
         end
         uix.tracking('off')
-        
+
         % % % % % % % % % % % % % % % % % % % % % %
         % Creating menu
-        
+
         % NeuroScope2
         UI.menu.cellExplorer.topMenu = uimenu(UI.fig,menuLabel,'NeuroScope2');
         uimenu(UI.menu.cellExplorer.topMenu,menuLabel,'About NeuroScope2',menuSelectedFcn,@AboutDialog);
         uimenu(UI.menu.cellExplorer.topMenu,menuLabel,'Benchmark NeuroScope2',menuSelectedFcn,@benchmarkStream);
         uimenu(UI.menu.cellExplorer.topMenu,menuLabel,'Perform test suite of NeuroScope2',menuSelectedFcn,@performTestSuite);
         uimenu(UI.menu.cellExplorer.topMenu,menuLabel,'Quit',menuSelectedFcn,@exitNeuroScope2,'Separator','on','Accelerator','W');
-        
+
         % File
         UI.menu.file.topMenu = uimenu(UI.fig,menuLabel,'File');
         uimenu(UI.menu.file.topMenu,menuLabel,'Load session from folder',menuSelectedFcn,@loadFromFolder);
@@ -687,19 +687,19 @@ next=UI.nextViewer;
         UI.menu.file.recentSessions.main = uimenu(UI.menu.file.topMenu,menuLabel,'Recent sessions...','Separator','on');
         uimenu(UI.menu.file.topMenu,menuLabel,'Export figure data...',menuSelectedFcn,@exportPlotData,'Separator','on');
         uimenu(UI.menu.file.topMenu,menuLabel,'Create video...',menuSelectedFcn,@createVideo,'Separator','on');
-        
+
         % Session
         UI.menu.session.topMenu = uimenu(UI.fig,menuLabel,'Session');
         uimenu(UI.menu.session.topMenu,menuLabel,'View metadata',menuSelectedFcn,@viewSessionMetaData);
         uimenu(UI.menu.session.topMenu,menuLabel,'Save metadata',menuSelectedFcn,@saveSessionMetadata);
         uimenu(UI.menu.session.topMenu,menuLabel,'Open basepath',menuSelectedFcn,@openSessionDirectory,'Separator','on');
-        
-        % Cell metrics 
+
+        % Cell metrics
         UI.menu.cellExplorer.topMenu = uimenu(UI.fig,menuLabel,'Cell metrics');
         UI.menu.cellExplorer.defineGroupData = uimenu(UI.menu.cellExplorer.topMenu,menuLabel,'Open group data dialog',menuSelectedFcn,@defineGroupData);
         UI.menu.cellExplorer.saveCellMetrics = uimenu(UI.menu.cellExplorer.topMenu,menuLabel,'Save cell_metrics',menuSelectedFcn,@saveCellMetrics);
         uimenu(UI.menu.cellExplorer.topMenu,menuLabel,'Open CellExplorer',menuSelectedFcn,@openCellExplorer);
-        
+
         % Settings
         UI.menu.display.topMenu = uimenu(UI.fig,menuLabel,'Settings');
         UI.menu.display.ShowHideMenu = uimenu(UI.menu.display.topMenu,menuLabel,'Show full menu',menuSelectedFcn,@ShowHideMenu);
@@ -711,31 +711,31 @@ next=UI.nextViewer;
         UI.menu.display.resetZoomOnNavigation = uimenu(UI.menu.display.topMenu,menuLabel,'Reset zoom on navigation',menuSelectedFcn,@resetZoomOnNavigation);
         UI.menu.display.showScalebar = uimenu(UI.menu.display.topMenu,menuLabel,'Show vertical scale bar',menuSelectedFcn,@showScalebar);
         UI.menu.display.showTimeScalebar = uimenu(UI.menu.display.topMenu,menuLabel,'Show time scale bar',menuSelectedFcn,@showTimeScalebar);
-        UI.menu.display.showChannelNumbers = uimenu(UI.menu.display.topMenu,menuLabel,'Show channel numbers',menuSelectedFcn,@ShowChannelNumbers);  
+        UI.menu.display.showChannelNumbers = uimenu(UI.menu.display.topMenu,menuLabel,'Show channel numbers',menuSelectedFcn,@ShowChannelNumbers);
         UI.menu.display.stickySelection = uimenu(UI.menu.display.topMenu,menuLabel,'Sticky selection of channels',menuSelectedFcn,@setStickySelection);
-       
+
         UI.menu.display.channelOrder.topMenu = uimenu(UI.menu.display.topMenu,menuLabel,'Channel order','Separator','on');
         UI.menu.display.channelOrder.option(1) = uimenu(UI.menu.display.channelOrder.topMenu,menuLabel,'Electrode groups',menuSelectedFcn,@setChannelOrder);
         UI.menu.display.channelOrder.option(2) = uimenu(UI.menu.display.channelOrder.topMenu,menuLabel,'Flipped electrode groups',menuSelectedFcn,@setChannelOrder);
         UI.menu.display.channelOrder.option(3) = uimenu(UI.menu.display.channelOrder.topMenu,menuLabel,'Ascending channel order',menuSelectedFcn,@setChannelOrder);
         UI.menu.display.channelOrder.option(4) = uimenu(UI.menu.display.channelOrder.topMenu,menuLabel,'Descending channel order',menuSelectedFcn,@setChannelOrder);
         UI.menu.display.channelOrder.option(UI.settings.channelOrder).Checked = 'on';
-        
+
         UI.menu.display.colorgroups.topMenu = uimenu(UI.menu.display.topMenu,menuLabel,'Color groups');
         UI.menu.display.colorgroups.option(1) = uimenu(UI.menu.display.colorgroups.topMenu,menuLabel,'By electrode groups',menuSelectedFcn,@setColorGroups);
         UI.menu.display.colorgroups.option(2) = uimenu(UI.menu.display.colorgroups.topMenu,menuLabel,'By channel order',menuSelectedFcn,@setColorGroups);
         UI.menu.display.colorgroups.option(3) = uimenu(UI.menu.display.colorgroups.topMenu,menuLabel,'By custom-sized channel groups',menuSelectedFcn,@setColorGroups);
         UI.menu.display.colorgroups.option(UI.settings.colorByChannels).Checked = 'on';
-        
-        
+
+
         UI.menu.display.colormap = uimenu(UI.menu.display.topMenu,menuLabel,'Color maps');
         UI.menu.display.changeColormap = uimenu(UI.menu.display.colormap,menuLabel,'Change colormap of ephys traces',menuSelectedFcn,@changeColormap);
-        UI.menu.display.changeSpikesColormap = uimenu(UI.menu.display.colormap,menuLabel,'Change colormap of spikes',menuSelectedFcn,@changeSpikesColormap);        
+        UI.menu.display.changeSpikesColormap = uimenu(UI.menu.display.colormap,menuLabel,'Change colormap of spikes',menuSelectedFcn,@changeSpikesColormap);
         UI.menu.display.changeBackgroundColor = uimenu(UI.menu.display.colormap,menuLabel,'Change background color & primary color',menuSelectedFcn,@changeBackgroundColor);
 
         UI.menu.display.colormap = uimenu(UI.menu.display.topMenu,menuLabel,'Trace parameters');
         UI.menu.display.changeLinewidth = uimenu(UI.menu.display.colormap,menuLabel,'Change linewidth of ephys traces',menuSelectedFcn,@changeLinewidth);
-        
+
         UI.menu.display.detectedSpikes = uimenu(UI.menu.display.topMenu,menuLabel,'Detected spikes','Separator','on');
         UI.menu.display.detectedSpikesBelowTrace = uimenu(UI.menu.display.detectedSpikes,menuLabel,'Show below traces',menuSelectedFcn,@detectedSpikesBelowTrace);
         UI.menu.display.spikesDetectionPolarity = uimenu(UI.menu.display.detectedSpikes,menuLabel,'Detect both polarities',menuSelectedFcn,@detectedSpikesPolarity);
@@ -745,19 +745,19 @@ next=UI.nextViewer;
         UI.menu.display.showDetectedSpikesPCAspace = uimenu(UI.menu.display.detectedSpikes,menuLabel,'Show PCA space (beta feature)',menuSelectedFcn,@showDetectedSpikesPCAspace);
         UI.menu.display.showDetectedSpikesAmplitudeDistribution = uimenu(UI.menu.display.detectedSpikes,menuLabel,'Show spike amplitude distribution',menuSelectedFcn,@showDetectedSpikesAmplitudeDistribution);
         UI.menu.display.showDetectedSpikesCountAcrossChannels = uimenu(UI.menu.display.detectedSpikes,menuLabel,'Show count across channels',menuSelectedFcn,@showDetectedSpikesCountAcrossChannels);
-        
+
         UI.menu.display.detectedEvents = uimenu(UI.menu.display.topMenu,menuLabel,'Detected events');
         UI.menu.display.detectedEventsBelowTrace = uimenu(UI.menu.display.detectedEvents,menuLabel,'Show below traces',menuSelectedFcn,@detectedEventsBelowTrace);
 
         UI.menu.display.debug = uimenu(UI.menu.display.topMenu,menuLabel,'Debug','Separator','on',menuSelectedFcn,@toggleDebug);
-        
+
         % Analysis
         UI.menu.analysis.topMenu = uimenu(UI.fig,menuLabel,'Analysis');
         try
             initAnalysisToolsMenu
         end
         UI.menu.analysis.summaryFigure = uimenu(UI.menu.analysis.topMenu,menuLabel,'Summary figure',menuSelectedFcn,@summaryFigure,'Separator','on');
-        
+
         % BuzLabDB
         if db_is_active
             UI.menu.BuzLabDB.topMenu = uimenu(UI.fig,menuLabel,'BuzLabDB');
@@ -767,7 +767,7 @@ next=UI.nextViewer;
             uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current session on website',menuSelectedFcn,@openSessionInWebDB,'Separator','on');
             uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current animal subject on website',menuSelectedFcn,@showAnimalInWebDB);
         end
-        
+
         % Help
         UI.menu.help.topMenu = uimenu(UI.fig,menuLabel,'Help');
         uimenu(UI.menu.help.topMenu,menuLabel,'Mouse and keyboard shortcuts',menuSelectedFcn,@HelpDialog);
@@ -780,18 +780,18 @@ next=UI.nextViewer;
         uimenu(UI.menu.help.topMenu,menuLabel,'- Report an issue',menuSelectedFcn,@openWebsite);
 
         % % % % % % % % % % % % % % % % % % % % % %
-        % Creating UI/panels 
-        
+        % Creating UI/panels
+
         UI.grid_panels = uix.GridFlex( 'Parent', UI.fig, 'Spacing', 5, 'Padding', 0); % Flexib grid box
         UI.panel.left = uix.VBoxFlex('Parent',UI.grid_panels,'position',[0 0.66 0.26 0.31]); % Left panel
-        
+
         UI.panel.center = uix.VBox( 'Parent', UI.grid_panels, 'Spacing', 0, 'Padding', 0 ); % Center flex box
         % UI.panel.right = uix.VBoxFlex('Parent',UI.grid_panels,'position',[0 0.66 0.26 0.31]); % Right panel
         set(UI.grid_panels, 'Widths', [270 -1],'MinimumWidths',[220 1]); % set grid panel size
         % Separation of the center box into three panels: title panel, plot panel and lower info panel
         UI.panel.plots = uipanel('position',[0 0 1 1],'BorderType','none','Parent',UI.panel.center,'BackgroundColor','k'); % Main plot panel
         % The measured status strip is added after its callback controls are built.
-        
+
         % Left panel tabs
         UI.uitabgroup = uiextras.TabPanel('Parent', UI.panel.left, 'Padding', 1,'FontSize',UI.settings.fontsize ,'TabSize',50);
         UI.panel.general.main1  = uix.ScrollingPanel('Parent',UI.uitabgroup, 'Padding', 0 );
@@ -831,22 +831,22 @@ next=UI.nextViewer;
         UI.panel.brainRegions.main  = uix.VBox('Parent',UI.uitabgroup_channels, 'Padding', 1);
         UI.panel.chanCoords.main  = uix.VBox('Parent',UI.uitabgroup_channels, 'Padding', 1);
         UI.uitabgroup_channels.TabNames = {'Groups', 'Channels','Regions','Layout'};
-        
+
         UI.table.electrodeGroups = uitable(UI.panel.electrodeGroups.main,'Data',{false,'','','',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 20 45 200 80},'columnname',{'','','Group','Channels        ','Label'},'RowName',[],'ColumnEditable',[true false false false false],'CellEditCallback',@editElectrodeGroups,'CellSelectionCallback',@ClicktoSelectFromTable);
         generalCallbacks=struct('buttonsElectrodeGroups',@buttonsElectrodeGroups,'buttonsChannelTags',@buttonsChannelTags, ...
             'showTimeseriesBelowTrace',@showTimeseriesBelowTrace,'editIntanMeta',@editIntanMeta,'keyPress',@keyPress);
         [UI.channelActionsSection,UI.channelActions]=ce.ui.neuroscope.buildChannelActions(UI.panel.general.main,UI.settings,generalCallbacks);
         UI.panel.electrodeGroupsButtons=UI.channelActions.main;
-        
+
         % Channel list
         UI.listbox.channelList = uicontrol('Parent',UI.panel.chanelList.main,'Style','listbox','Position',[0 0 1 1],'Units','normalized','String',{'1'},'min',0,'Value',1,'fontweight', 'bold','Callback',@buttonChannelList,'KeyPressFcn', {@keyPress});
 
         % Brain regions
         UI.table.brainRegions = uitable(UI.panel.brainRegions.main,'Data',{false,'','',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 45 125 45},'columnname',{'','Region','Channels','Groups'},'RowName',[],'ColumnEditable',[true false false false],'CellEditCallback',@editBrainregionList);
-        
+
         % Channel coordinates
         UI.chanCoordsAxes = axes('Parent',UI.panel.chanCoords.main,'Units','Normalize','Position',[0 0 1 1],'YLim',[0,1],'YTick',[],'XTick',[]); axis tight
-        
+
         % Channel tags
         UI.panel.channelTagsList = newTableSection('channelTags',UI.panel.general.main,'Channel tags',140);
         UI.table.channeltags = uitable(UI.panel.channelTagsList,'Data', {'','',false,false,false,'',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 60 20 20 20 55 55},'columnname',{'','Tags',char(8226),'+','-','Channels','Groups'},'RowName',[],'ColumnEditable',[false false true true true true false],'CellEditCallback',@editChannelTags,'CellSelectionCallback',@ClicktoSelectFromTable2);
@@ -857,7 +857,7 @@ next=UI.nextViewer;
         % Epochs
         UI.panel.epochs.main = uipanel('Parent',UI.panel.general.main,'title','Recording overview');
         UI.epochAxes = axes('Parent',UI.panel.epochs.main,'Units','Normalize','Position',[.08 .28 .84 .66],'YLim',[0,1],'YTick',[],'ButtonDownFcn',@ClickEpochs,'XTick',[]); axis tight %,'Color',UI.settings.background,'XColor',UI.settings.primaryColor,'TickLength',[0.005, 0.001],'XMinorTick','on',,'Clipping','off');
-        
+
         % Time series data
         UI.panel.timeseriesdata.main = newTableSection('rawTimeSeries',UI.panel.general.main,'Raw time series data',80);
         UI.table.timeseriesdata = uitable(UI.panel.timeseriesdata.main,'Data',{false,'','',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 35 125 45},'columnname',{'','Tag','File name','nChan'},'RowName',[],'ColumnEditable',[true false false false],'CellEditCallback',@showIntan);
@@ -873,10 +873,10 @@ next=UI.nextViewer;
         for sectionIndex=1:numel(UI.generalActionSections)
             UI.generalActionBindings{sectionIndex}=ce.ui.layout.bindSection(UI.generalActionSections{sectionIndex},UI.panel.general.main,UI.panel.general.main1);
         end
-        
+
         % % % % % % % % % % % % % % % % % % % % % %
         % 2. PANEL: Spikes related metrics
-        
+
         spikeCallbacks=struct('toggleSpikes',@toggleSpikes, ...
             'showSpikesBelowTrace',@showSpikesBelowTrace, ...
             'setSpikesGroupColors',@setSpikesGroupColors, ...
@@ -901,7 +901,7 @@ next=UI.nextViewer;
 
         UI.panel.cellTypes.main = newTableSection('cellTypes',UI.panel.spikedata.main,'Putative cell types',100);
         UI.listbox.cellTypes = uicontrol('Parent',UI.panel.cellTypes.main,'Style','listbox', 'Units','normalized','Position',[0 0 1 1],'String',{''},'Enable','off','max',20,'min',0,'Value',[],'Callback',@setCellTypeSelectSubset,'KeyPressFcn', @keyPress,'tooltip','Filter putative cell types. Select to filter');
-        
+
         % Table with list of cells
         UI.panel.cellTable.main = newTableSection('cells',UI.panel.spikedata.main,'List of cells',160);
         UI.table.cells = uitable(UI.panel.cellTable.main,'Data', {false,'','',''},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 25 118 55},'columnname',{'','#','Cell type','Rate (Hz)'},'RowName',[],'ColumnEditable',[true false false false],'ColumnFormat',{'logical','char','char','numeric'},'CellEditCallback',@editCellTable,'Enable','off');
@@ -926,10 +926,10 @@ next=UI.nextViewer;
         end
         UI.panel.spikedata.main1.MinimumWidths = 218;
         ce.ui.layout.fitScrollingStack(UI.panel.spikedata.main,UI.panel.spikedata.main1);
-        
+
         % % % % % % % % % % % % % % % % % % % % % %
         % 3. PANEL: Other datatypes
-        
+
         % Events
         UI.panel.events.table = newTableSection('events',UI.panel.other.main,'Events (*.events.mat)',180);
         UI.table.events_data = uitable(UI.panel.events.table,'Data', {'','',false,false,false},'Units','normalized','Position',[0 0 1 1],'ColumnWidth',{20 85 42 50 45},'columnname',{'','Name','Show','Active','Below'},'RowName',[],'ColumnEditable',[false false true true true],'CellEditCallback',@setEventData,'CellSelectionCallback',@table_events_click);
@@ -975,10 +975,10 @@ next=UI.nextViewer;
         UI.statesSectionBinding=ce.ui.layout.bindSection(UI.statesSection,UI.panel.other.main,UI.panel.other.main1);
         UI.behaviorSectionBinding=ce.ui.layout.bindSection(UI.behaviorSection,UI.panel.other.main,UI.panel.other.main1);
         UI.timeseriesActionsBinding=ce.ui.layout.bindSection(UI.timeseriesActionsSection,UI.panel.other.main,UI.panel.other.main1);
-        
+
         % % % % % % % % % % % % % % % % % % % % % %
         % 4. PANEL: Analysis
-        
+
         % Spectrogram
         [UI.spectrogramSection,UI.panel.spectrogram]=ce.ui.neuroscope.buildSpectrogramSection(UI.panel.analysis.main,UI.settings,@toggleSpectrogram);
 
@@ -1022,66 +1022,66 @@ next=UI.nextViewer;
         ce_dragzoom(UI.plot_axis1,'on');
         UI.Pix_SS = get(0,'screensize');
         UI.Pix_SS = UI.Pix_SS(3)*2;
-        
+
         setScalingText
-        
+
     end
 
     function plotData
         % Generates all data plots
         UI.t0 = max([0,min([UI.t0,UI.t_total-UI.settings.windowDuration])]);
-        
+
         % Deletes existing plot data
         delete(UI.plot_axis1.Children)
         set(UI.fig,'CurrentAxes',UI.plot_axis1)
-        
-        if UI.settings.resetZoomOnNavigation 
+
+        if UI.settings.resetZoomOnNavigation
             resetZoom
         end
-        
+
         UI.legend = {};
-        
+
         % Ephys traces
         if ~UI.settings.playAudioFirst
             load_ephys_data
         end
         plot_ephys
-        
+
         % KiloSort data
         if UI.settings.showKilosort
             plotKilosortData(UI.t0,UI.t0+UI.settings.windowDuration,'c')
         end
-        
+
         % Klusta data
         if UI.settings.showKlusta
             plotKlustaData(UI.t0,UI.t0+UI.settings.windowDuration,'g')
         end
-        
+
         % Spyking circus data
         if UI.settings.showSpykingcircus
             plotSpykingcircusData(UI.t0,UI.t0+UI.settings.windowDuration,'m')
         end
-        
+
         % Spike data
         if UI.settings.showSpikes
             plotSpikeData(UI.t0,UI.t0+UI.settings.windowDuration,UI.settings.primaryColor,UI.plot_axis1)
         end
-        
+
         % Spectrogram
         if UI.settings.spectrogram.show && ephys.loaded
             plotSpectrogram
         end
-        
+
         % Instantaneous metrics
         if UI.settings.instantaneousMetrics.show && ephys.loaded
             plotInstantaneousMetrics
         end
-        
+
         % States data
         if UI.settings.showStates
             plotTemporalStates(UI.t0,UI.t0+UI.settings.windowDuration)
         end
-        
+
         % Event data
         if any(UI.settings.showEvents)
             if sum(UI.settings.showEvents)>1
@@ -1097,11 +1097,11 @@ next=UI.nextViewer;
                             addLegend(eventName,UI.colors_events(i,:));
                         end
                     end
-                    plotEventData(eventName,UI.t0,UI.t0+UI.settings.windowDuration,UI.colors_events(i,:));                    
+                    plotEventData(eventName,UI.t0,UI.t0+UI.settings.windowDuration,UI.colors_events(i,:));
                 end
             end
         end
-        
+
         % Time series
         if any([UI.table.timeseries_data.Data{:,3}])
             if any([UI.table.timeseries_data.Data{:,3}])
@@ -1110,7 +1110,7 @@ next=UI.nextViewer;
             for i = 1:length(UI.data.detectecFiles.timeseries)
                 timeserieName = UI.data.detectecFiles.timeseries{i};
                 if UI.settings.timeseries.(timeserieName).show
-                    % 
+                    %
                     % if any([UI.table.timeseries_data.Data{:,3}])
                     %     if strcmp(UI.settings.timeserieData,timeserieName)
                     %         addLegend(timeserieName,UI.settings.primaryColor);
@@ -1118,60 +1118,60 @@ next=UI.nextViewer;
                     %         addLegend(timeserieName,UI.colors_timeseries(i,:));
                     %     end
                     % end
-                    plotTimeseriesData(timeserieName,UI.t0,UI.t0+UI.settings.windowDuration,UI.colors_timeseries(i,:),2);                    
+                    plotTimeseriesData(timeserieName,UI.t0,UI.t0+UI.settings.windowDuration,UI.colors_timeseries(i,:),2);
                 end
             end
         end
-        
+
         % Analog time series
         if UI.settings.intan_showAnalog
             plotAnalog('adc')
         end
-        
+
         % Time series aux (analog)
         if UI.settings.intan_showAux
             plotAnalog('aux')
         end
-        
+
         % Digital time series
         if UI.settings.intan_showDigital
             plotDigital('dig')
         end
-        
+
         % Behavior
         if UI.settings.showBehavior
             plotBehavior(UI.t0,UI.t0+UI.settings.windowDuration,[0.5 0.5 0.5])
         end
-        
+
         % Trials
         if UI.settings.showTrials
             plotTrials(UI.t0,UI.t0+UI.settings.windowDuration)
         end
-        
-        % Plotting RMS noise inset        
+
+        % Plotting RMS noise inset
         if ephys.loaded && UI.settings.plotRMSnoiseInset && ~isempty(UI.channelOrder)
             plotRMSnoiseInset
         elseif ~isempty(UI.rmsInset) && isvalid(UI.rmsInset)
             UI.rmsInset.hide();
         end
-        
+
         % Showing detected spikes in a spike-waveform-PCA plot inset
         if ephys.loaded && UI.settings.detectSpikes && ~isempty(UI.channelOrder) && UI.settings.showDetectedSpikesPCAspace
             plotSpikesPCAspace(raster,UI.settings.primaryColor,true)
-        end      
+        end
 
         % Showing amplitude distribution of detected spikes in plot inset
         if ephys.loaded && UI.settings.detectSpikes && ~isempty(UI.channelOrder) && UI.settings.showDetectedSpikesAmplitudeDistribution
             plotSpikesAmplitudeDistribution(raster,UI.settings.primaryColor,true)
-        end      
+        end
 
         % Showing amplitude distribution of detected spikes in plot inset
         if ephys.loaded && UI.settings.detectSpikes && ~isempty(UI.channelOrder) && UI.settings.showDetectedSpikesCountAcrossChannels
             plotSpikesCountAcrossChannels(raster,UI.settings.primaryColor,true)
-        end      
+        end
 
-        
-        
+
+
         if ~isempty(UI.legend)
         	text(1/400,0.005,UI.legend,'FontWeight', 'Bold','BackgroundColor',UI.settings.textBackground,'VerticalAlignment', 'bottom','Units','normalized','HorizontalAlignment','left','HitTest','off','Interpreter','tex')
         end
@@ -1179,16 +1179,16 @@ next=UI.nextViewer;
         updateChannelInset;
         selectQualityChannel(UI.channelSelection);
     end
-    
+
     function text_center(message)
         text(UI.plot_axis1,0.5,0.5,message,'Color',UI.settings.primaryColor,'FontSize',14,'Units','normalized','FontWeight', 'Bold','BackgroundColor',UI.settings.textBackground)
     end
-    
+
     function addLegend(text_string,clr)
         % text_string: text string
         % clr: numeric color
-        
-        if nargin==1 % Considered a legend header 
+
+        if nargin==1 % Considered a legend header
             if ischar(UI.settings.primaryColor)
                 str2rgb=@(x)get(line('color',x),'color');
                 clr = str2rgb(UI.settings.primaryColor);
@@ -1203,9 +1203,9 @@ next=UI.nextViewer;
         text_string = (['\color[rgb]{',num2strCommaSeparated(clr),'} ',text_string]);
         UI.legend = [UI.legend;text_string];
     end
-    
+
     function load_ephys_data
-        % Setting booleans for validating ephys loading and plotting        
+        % Setting booleans for validating ephys loading and plotting
         ephys.loaded = false;
         ephys.plotted = false;
         ephys.traces = [];
@@ -1237,7 +1237,7 @@ next=UI.nextViewer;
             ephys.sr = data.session.extracellular.sr;
             fileID = UI.fid.ephys;
         end
-        
+
         % Offsets are zero-based samples; the cache contains unscaled samples.
         precision = tracePrecision;
         try
@@ -1286,12 +1286,12 @@ next=UI.nextViewer;
         else
             ephys.traces = ephys.raw;
         end
-        
+
         % Median filter (substraction of the median at each sample across channels)
         if UI.settings.medianFilter
             ephys.traces = ephys.traces-median(ephys.traces,2);
         end
-        
+
         if UI.settings.filterTraces && UI.settings.plotStyle == 4
             if int_gt_0(UI.settings.filter.lowerBand,ephys.sr) && ~int_gt_0(UI.settings.filter.higherBand,ephys.sr)
                 [b1, a1] = butter(3, UI.settings.filter.higherBand/ephys.sr*2, 'low');
@@ -1307,7 +1307,7 @@ next=UI.nextViewer;
                 n_downsampled = 20;
                 sr_downsampled = ephys.sr/n_downsampled;
                 data_downsampled = downsample(ephys.traces(:,UI.channelOrder) * (UI.settings.scalingFactor)/1000000,n_downsampled);
-                
+
                 if int_gt_0(UI.settings.filter.lowerBand,ephys.sr) && ~int_gt_0(UI.settings.filter.higherBand,ephys.sr)
                     [b1, a1] = butter(3, UI.settings.filter.higherBand/sr_downsampled*2, 'low');
                 elseif int_gt_0(UI.settings.filter.higherBand,ephys.sr) && ~int_gt_0(UI.settings.filter.lowerBand,ephys.sr)
@@ -1323,7 +1323,7 @@ next=UI.nextViewer;
         else
             ephys.traces(:,UI.channelOrder) = ephys.traces(:,UI.channelOrder) * (UI.settings.scalingFactor)/1000000;
         end
-        
+
         if UI.settings.plotEnergy
             for i = UI.channelOrder
                 ephys.traces(:,i) = 2*smooth(abs(ephys.traces(:,i)),round(UI.settings.energyWindow*ephys.sr),'moving');
@@ -1331,7 +1331,7 @@ next=UI.nextViewer;
         end
 
     end
-    
+
     function plot_ephys
         if ~ephys.loaded, return; end
         % Loading and plotting ephys data
@@ -1342,28 +1342,28 @@ next=UI.nextViewer;
         % 4. LFP: .LFP file, typically the raw data has been downpass filtered and downsampled to 1250Hz before this. All samples are shown.
         % 5. Image: Raw data displayed with the imagesc function
         % Only data thas is not currently displayed will be loaded.
-        
+
         if UI.fid.ephys == -1 && UI.settings.plotStyle ~= 4
-            return 
+            return
         end
-        
+
         if UI.settings.greyScaleTraces < 5
             colors = UI.colors/UI.settings.greyScaleTraces;
         elseif UI.settings.greyScaleTraces >=5
             colors = ones(size(UI.colors))/(UI.settings.greyScaleTraces-4);
             colors(1:2:end,:) = colors(1:2:end,:)-0.08*(9-UI.settings.greyScaleTraces);
         end
-        
+
         % CSD Background plot
         if UI.settings.CSD.show && numel(UI.channelOrder)>1
             plotCSD
         end
-        
+
         if UI.settings.colorByChannels == 1
             electrodeGroupsToPlot = UI.settings.electrodeGroupsToPlot;
             channelsList = UI.channels;
             colorsList = colors;
-            
+
         elseif UI.settings.colorByChannels == 2
             channelsList2 = UI.channelOrder;
             channelsList = {};
@@ -1373,7 +1373,7 @@ next=UI.nextViewer;
             end
             colors = eval([UI.settings.colormap,'(',num2str(numel(channelsList)),')']);
             electrodeGroupsToPlot = 1:max(temp);
-            
+
             if UI.settings.greyScaleTraces < 5
                 colors = colors/UI.settings.greyScaleTraces;
             elseif UI.settings.greyScaleTraces >=5
@@ -1390,7 +1390,7 @@ next=UI.nextViewer;
                 channelsList{i} = channelsList2((i-1)*UI.settings.nColorGroups+1:min(i*UI.settings.nColorGroups,numel(channelsList2)));
             end
             colors = eval([UI.settings.colormap,'(',num2str(nElectrodes),')']);
-            
+
             if UI.settings.greyScaleTraces < 5
                 colors = colors/UI.settings.greyScaleTraces;
             elseif UI.settings.greyScaleTraces >=5
@@ -1399,8 +1399,8 @@ next=UI.nextViewer;
             end
             colorsList = colors;
         end
-        
-        if UI.settings.plotStyle == 1 
+
+        if UI.settings.plotStyle == 1
             % Low sampled values (Faster plotting)
             for iShanks = electrodeGroupsToPlot
                 channels = channelsList{iShanks};
@@ -1431,13 +1431,13 @@ next=UI.nextViewer;
                 timeLine(:,end+1,:) = timeLine(:,end,:);
                 line(UI.plot_axis1,timeLine(:),tist(:),'color',colorsList(iShanks,:),'LineStyle','-', 'HitTest','off','LineWidth',UI.settings.linewidth);
             end
-            
+
         elseif UI.settings.plotStyle == 5
             % Image representation
             timeLine = [1:size(ephys.traces,1)]/size(ephys.traces,1)*UI.settings.windowDuration;
-            
+
             if UI.settings.plotTracesInColumns
-                
+
                 for iShanks = electrodeGroupsToPlot
                     channels = channelsList{iShanks};
                     if ~isempty(channels)
@@ -1450,10 +1450,10 @@ next=UI.nextViewer;
                 multiplier = [size(ephys.traces,1)-1:-1:0]/(size(ephys.traces,1)-1)*diff(UI.dataRange.ephys)+UI.dataRange.ephys(1);
                 imagesc(UI.plot_axis1,timeLine,multiplier,ephys.traces(:,UI.channelOrder)', 'HitTest','off')
             end
-            
+
         elseif UI.settings.plotStyle == 6
             % No traces
-            
+
         else % UI.settings.plotStyle == [3,4]
             % Raw data
             timeLine = [1:size(ephys.traces,1)]'/size(ephys.traces,1)*UI.settings.windowDuration/UI.settings.columns;
@@ -1470,7 +1470,7 @@ next=UI.nextViewer;
                 end
             end
         end
-        
+
         if ~isempty(UI.settings.channelTags.highlight)
             for i = 1:numel(UI.settings.channelTags.highlight)
                 channels = data.session.channelTags.(UI.channelTags{UI.settings.channelTags.highlight(i)}).channels;
@@ -1482,7 +1482,7 @@ next=UI.nextViewer;
                 end
             end
         end
-        
+
         if UI.settings.stickySelection && ~isempty(UI.selectedChannels)
             for i = 1:length(UI.selectedChannels)
                 if ismember(UI.selectedChannels(i), UI.channelOrder)
@@ -1490,7 +1490,7 @@ next=UI.nextViewer;
                 end
             end
         end
-        
+
         % Detecting and plotting spikes
         if UI.settings.detectSpikes && ~isempty(UI.channelOrder)
             [UI.settings.filter.b2, UI.settings.filter.a2] = butter(3, 500/(ephys.sr/2), 'high');
@@ -1500,23 +1500,23 @@ next=UI.nextViewer;
                 ephys.filt = ephys.raw;
             end
             ephys.filt(:,UI.channelOrder) = filtfilt(UI.settings.filter.b2, UI.settings.filter.a2, ephys.filt(:,UI.channelOrder));
-            
+
             raster = [];
             raster.idx = [];
             raster.x = [];
             raster.times = [];
             raster.y = [];
             raster.channel = [];
-            
+
             for i = 1:numel(UI.channelOrder)
                 if UI.settings.spikesDetectionPolarity
                     idx = find(diff(ephys.filt(:,UI.channelOrder(i)) < -abs(UI.settings.spikesDetectionThreshold))==1 | diff(ephys.filt(:,UI.channelOrder(i)) > abs(UI.settings.spikesDetectionThreshold))==1)+1;
                 elseif UI.settings.spikesDetectionThreshold>0
                     idx = find(diff(ephys.filt(:,UI.channelOrder(i)) > UI.settings.spikesDetectionThreshold)==1)+1;
-                else                    
+                else
                     idx = find(diff(ephys.filt(:,UI.channelOrder(i)) < UI.settings.spikesDetectionThreshold)==1)+1;
                 end
-                
+
                 if ~isempty(idx)
                     raster.times = [raster.times;idx/ephys.sr];
                     raster.idx = [raster.idx;idx];
@@ -1535,17 +1535,17 @@ next=UI.nextViewer;
                     end
                 end
             end
-            
+
             % Removing artifacts (spike events detected on more than a quater the channels within 1 ms bins (min 20 channels))
 %             [~,idxu,idxc] = unique(raster.idx); % Unique values
             [count, ~, idxcount] = histcounts(raster.x*1000,[0:UI.settings.windowDuration*1000]); % count unique values
             idx2remove = count(idxcount)>max([20,numel(UI.channelOrder)/4]); % Finding timepoints to remove
             raster.idx(idx2remove) = [];
             raster.x(idx2remove) = [];
-            raster.y(idx2remove) = []; 
+            raster.y(idx2remove) = [];
             raster.channel(idx2remove) = [];
             raster.times(idx2remove) = [];
-            
+
             % Showing waveforms of detected spikes
             if UI.settings.showDetectedSpikeWaveforms
                 if UI.settings.colorDetectedSpikesByWidth
@@ -1554,9 +1554,9 @@ next=UI.nextViewer;
                     plotSpikeWaveforms(raster,UI.settings.primaryColor,2);
                 end
             end
-            
+
             % Showing waveforms of detected spikes
-            if UI.settings.showDetectedSpikesPopulationRate                
+            if UI.settings.showDetectedSpikesPopulationRate
                 if UI.settings.showPopulationRate
                     clr1 = UI.settings.primaryColor*0.6;
                 else
@@ -1569,13 +1569,13 @@ next=UI.nextViewer;
                 end
                 addLegend('Population rate of detected spikes',clr1)
             end
-            
+
             if UI.settings.showSpikes && ~UI.settings.detectedSpikesBelowTrace
                 markerType = 'o';
             else
                 markerType = UI.settings.rasterMarker;
             end
-            
+
             % Plotting spike rasters
             if UI.settings.showDetectedSpikeWaveforms && UI.settings.colorDetectedSpikesByWidth
                 raster.spike_identity;
@@ -1588,9 +1588,9 @@ next=UI.nextViewer;
             else
                 line(UI.plot_axis1,raster.x, raster.y,'Marker',markerType,'LineStyle','none','color',UI.settings.primaryColor, 'HitTest','off','linewidth',UI.settings.spikeRasterLinewidth);
             end
-            
+
         end
-        
+
         % Detecting and plotting events
         if UI.settings.detectEvents && ~isempty(UI.channelOrder)
             raster = [];
@@ -1605,29 +1605,29 @@ next=UI.nextViewer;
                 end
                 if ~isempty(idx)
 %                     raster.x = [raster.x;idx];
-                    
+
                     if UI.settings.detectedEventsBelowTrace
                         raster.x = [raster.x;idx/ephys.sr];
                         raster_y = diff(UI.dataRange.detectedEvents)*(-UI.channelScaling(idx,UI.channelOrder(i)))+UI.dataRange.detectedEvents(1)+0.004;
                         raster.y = [raster.y;raster_y];
                     elseif any(UI.settings.plotStyle == [5,6])
                         raster.x = [raster.x;idx/ephys.sr];
-                        raster.y = [raster.y;-UI.channelScaling(idx,UI.channelOrder(i))];    
+                        raster.y = [raster.y;-UI.channelScaling(idx,UI.channelOrder(i))];
                     else
                         raster.x = [raster.x;idx/ephys.sr/UI.settings.columns+UI.settings.channels_relative_offset(UI.channelOrder(i)*ones(size(idx)))'];
                         raster.y = [raster.y;ephys.traces(idx,UI.channelOrder(i))-UI.channelScaling(idx,UI.channelOrder(i))];
                     end
                 end
             end
-            
+
             line(UI.plot_axis1,raster.x, raster.y,'Marker',UI.settings.rasterMarker,'LineStyle','none','color','m', 'HitTest','off');
         end
-        
+
         % Plotting channel numbers
         if UI.settings.showChannelNumbers
             text(UI.plot_axis1,zeros(1,numel(UI.channelOrder))+UI.settings.channels_relative_offset(UI.channelOrder),-UI.channelOffset(UI.channelOrder),strcat(cellstr(num2str(UI.channelOrder')),{' '}),'color',UI.settings.primaryColor,'VerticalAlignment', 'middle','HorizontalAlignment','right','HitTest','off')
         end
-        
+
         % Plotting scale bar
         if UI.settings.showScalebar
             plot(UI.plot_axis1,[0.005,0.005],[0.93,0.98],'-','linewidth',3,'color',UI.settings.primaryColor)
@@ -1816,7 +1816,7 @@ next=UI.nextViewer;
             UI.iLine = mod(UI.iLine,7)+1;
             colorLine = UI.colorLine(UI.iLine,:);
         end
-        
+
         if ~isempty(UI.channelOrder)
             if UI.settings.plotStyle == 1
                 timeLine=(1:UI.nDispSamples)'/UI.nDispSamples*UI.settings.windowDuration/UI.settings.columns;
@@ -1861,7 +1861,7 @@ next=UI.nextViewer;
                 idx2 = [idx(1),idx(round(end/4)),idx(round(end/2)),idx(round(3*end/4))];
                 line((data.behavior.(UI.settings.behaviorData).position.x(idx2)-data.behavior.(UI.settings.behaviorData).limits.x(1))/diff(data.behavior.(UI.settings.behaviorData).limits.x)*(t2-t1)/6+5*(t2-t1)/6-0.01,(data.behavior.(UI.settings.behaviorData).position.y(idx2)-data.behavior.(UI.settings.behaviorData).limits.y(1))/diff(data.behavior.(UI.settings.behaviorData).limits.y)*0.25+0.01+UI.ephys_offset, 'Color', [0.9,0.5,0.9], 'HitTest','off','Marker','o','LineStyle','none','linewidth',0.5,'MarkerFaceColor',[0.9,0.5,0.9],'MarkerEdgeColor',[0.9,0.5,0.9]);
                 line((data.behavior.(UI.settings.behaviorData).position.x(idx(end))-data.behavior.(UI.settings.behaviorData).limits.x(1))/diff(data.behavior.(UI.settings.behaviorData).limits.x)*(t2-t1)/6+5*(t2-t1)/6-0.01,(data.behavior.(UI.settings.behaviorData).position.y(idx(end))-data.behavior.(UI.settings.behaviorData).limits.y(1))/diff(data.behavior.(UI.settings.behaviorData).limits.y)*0.25+0.01+UI.ephys_offset, 'Color', [1,0.7,1], 'HitTest','off','Marker','s','LineStyle','none','linewidth',0.5,'MarkerFaceColor',[1,0.7,1],'MarkerEdgeColor',[1,0.7,1]);
-                
+
                 % Showing spikes in the 2D behavior plot
                 if UI.settings.showSpikes && ~isempty(spikes_raster)
                     if UI.settings.spikesGroupColors == 4
@@ -1897,7 +1897,7 @@ next=UI.nextViewer;
                         plotBehaviorEvents(spikes_raster.x+t1,UI.settings.primaryColor,'o')
                     end
                 end
-                
+
                 % Showing events in the 2D behavior plot
                 if any(UI.settings.showEvents)
                     idx = find(data.events.(UI.settings.eventData).time >= t1 & data.events.(UI.settings.eventData).time <= t2);
@@ -1913,7 +1913,7 @@ next=UI.nextViewer;
                     if any(idx)
                         plotBehaviorEvents(data.events.(UI.settings.eventData).time(idx),colorIn,'s')
                     end
-                    
+
                     % Plotting added events
                     if isfield(data.events.(UI.settings.eventData),'added') && ~isempty(isfield(data.events.(UI.settings.eventData),'added'))
                         idx3 = find(data.events.(UI.settings.eventData).added >= t1 & data.events.(UI.settings.eventData).added <= t2);
@@ -1924,7 +1924,7 @@ next=UI.nextViewer;
                 end
             end
         end
-        
+
         function plotBehaviorEvents(timestamps,markerColor,markerStyle)
             pos_x = interp1(data.behavior.(UI.settings.behaviorData).timestamps,data.behavior.(UI.settings.behaviorData).position.x,timestamps);
             pos_y = interp1(data.behavior.(UI.settings.behaviorData).timestamps,data.behavior.(UI.settings.behaviorData).position.y,timestamps);
@@ -1934,15 +1934,15 @@ next=UI.nextViewer;
 
     function plotSpikeData(t1,t2,colorIn,axesIn)
         % Plots spikes
-        
+
         % Determining which units to plot from various filters
         units2plot = [find(ismember(data.spikes.maxWaveformCh1,[UI.channels{UI.settings.electrodeGroupsToPlot}])),UI.params.subsetTable,UI.params.subsetCellType,UI.params.subsetFilter,UI.params.subsetGroups];
         units2plot = find(histcounts(units2plot,1:data.spikes.numcells+1)==5);
-        
+
         % Finding the spikes in the spindices to plot by index
         spin_idx = find(data.spikes.spindices(:,1) > t1 & data.spikes.spindices(:,1) < t2);
         spin_idx = spin_idx(ismember(data.spikes.spindices(spin_idx,2),units2plot));
-        
+
         spikes_raster = [];
         if any(spin_idx)
             spikes_raster.times = data.spikes.spindices(spin_idx,1)-t1;
@@ -1951,7 +1951,7 @@ next=UI.nextViewer;
                 spikes_raster.electrodeGroup = data.spikes.shankID(spikes_raster.UID)';
             end
             spikes_raster.channel = data.spikes.maxWaveformCh1(data.spikes.spindices(spin_idx,2))';
-            
+
             if UI.settings.spikesBelowTrace
                 spikes_raster.x = spikes_raster.times;
                 spikes_raster.idx = round(spikes_raster.x*ephys.sr);
@@ -1977,7 +1977,7 @@ next=UI.nextViewer;
             else
                 spikes_raster.x = (data.spikes.spindices(spin_idx,1)-t1)/UI.settings.columns+UI.settings.channels_relative_offset(spikes_raster.channel)';
                 spikes_raster.idx = round(spikes_raster.times*ephys.sr);
-                
+
                 % Aligning timestamps and determining trace value for each spike
                 if UI.settings.plotStyle == 1
                     idx2 = round(spikes_raster.times*UI.nDispSamples/UI.settings.windowDuration);
@@ -1985,7 +1985,7 @@ next=UI.nextViewer;
                     traces = ephys.traces(UI.dispSamples,:)-UI.channelOffset;
                     idx3 = sub2ind(size(traces),idx2,spikes_raster.channel);
                     spikes_raster.y = traces(idx3);
-                    
+
                 elseif UI.settings.plotStyle == 2 && (size(ephys.traces,1) > UI.settings.plotStyleDynamicThreshold || ~UI.settings.plotStyleDynamicRange)
                     idx2 = round(spikes_raster.times*size(ephys.traces_min,1)/UI.settings.windowDuration);
                     idx2(idx2==0)= 1; % realigning spikes events outside a low sampled trace
@@ -2004,7 +2004,7 @@ next=UI.nextViewer;
                     spikes_raster.y = ephys.traces(idx3)-UI.channelScaling(idx3);
                 end
             end
-             
+
             if UI.settings.spikesGroupColors == 4
                 putativeCellTypes = unique(data.cell_metrics.(UI.params.groupMetric));
                 UI.colors_metrics = eval([UI.settings.spikesColormap,'(',num2str(numel(putativeCellTypes)),')']);
@@ -2037,7 +2037,7 @@ next=UI.nextViewer;
             else
                 line(axesIn,spikes_raster.x, spikes_raster.y,'Marker',UI.settings.rasterMarker,'LineStyle','none','color',colorIn, 'HitTest','off','linewidth',UI.settings.spikeRasterLinewidth);
             end
-            
+
             % Highlights cells ('tags','groups','groundTruthClassification')
             if ~isempty(UI.groupData1)
                 uids_toHighlight = [];
@@ -2057,33 +2057,33 @@ next=UI.nextViewer;
                     highlightUnits(unique(uids_toHighlight),[]);
                 end
             end
-            
+
             if UI.settings.stickySelection && ~isempty(UI.selectedUnits)
                 for i = 1:length(UI.selectedUnits)
                     highlightUnits(UI.selectedUnits(i),UI.selectedUnitsColors(i,:));
                 end
             end
-            
+
             % Population rate
             if UI.settings.showPopulationRate
                 plotPopulationRate(spikes_raster,UI.settings.primaryColor,UI.settings.spikesGroupColors);
                 addLegend('Population rate',UI.settings.primaryColor)
             end
-            
+
             if UI.settings.showSpikeWaveforms
                 plotSpikeWaveforms(spikes_raster,UI.settings.primaryColor,UI.settings.spikesGroupColors);
             end
-            
+
             % Showing detected spikes in a spike-waveform-PCA plot inset
             if UI.settings.showSpikesPCAspace
                 if ~UI.settings.showDetectedSpikesPCAspace
                     drawBackground = true;
                 else
                     drawBackground = false;
-                end                    
+                end
                 plotSpikesPCAspace(spikes_raster,[0.5 0.5 1],drawBackground)
             end
-            
+
             if UI.settings.showSpikeMatrix
                 plotSpikeMatrix
             end
@@ -2100,12 +2100,12 @@ next=UI.nextViewer;
             cell_spikematrix = zeros(1,plotRows(1)*plotRows(2));
             cell_spikematrix(1:data.spikes.numcells) = abc;
             cell_spikematrix = fliplr(reshape(cell_spikematrix,plotRows(2),plotRows(1)))';
-            
+
             p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
             alpha(p1,0.6);
-                
+
             h = imagesc(UI.plot_axis1,[0.5:plotRows(2)]/plotRows(2)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(0.995-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,[0.5:plotRows(1)]/plotRows(1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight),cell_spikematrix, 'AlphaData', .8);
-            set(h, 'AlphaData', cell_spikematrix) 
+            set(h, 'AlphaData', cell_spikematrix)
             % Drawing PCA values
 %             xlim1 = [min(abc(:,1)),max(abc(:,1))];
 %             ylim1 = [min(abc(:,2)),max(abc(:,2))];
@@ -2114,11 +2114,11 @@ next=UI.nextViewer;
     end
 
     function raster = plotSpikeWaveforms(raster,lineColor,plotStyle)
-        
+
 %         wfWin_sec =  0.0008; % Default: 2*0.8ms window size
         wfWin_sec = UI.settings.spikeWaveformWidth;
         wfWin = round(wfWin_sec * ephys.sr); % Windows size in sample
-        
+
         % Removing spikes around the borders
         indexes = raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec;
         raster.channel(indexes)=[];
@@ -2143,26 +2143,26 @@ next=UI.nextViewer;
         chanCoords_y = data.session.extracellular.chanCoords.y(UI.channelOrder(:));
         chanCoords_y = (chanCoords_y-min(chanCoords_y))/(max(chanCoords_y)-min(chanCoords_y));
         [~,Locb] = ismember(channels_with_spikes,UI.channelOrder(:));
-        
+
         waveforms = zeros(wfWin*2,numel(raster.channel));
         waveforms_xdata = zeros(wfWin*2,numel(raster.channel));
         for j = 1:numel(channels_with_spikes)
             i = channels_with_spikes(j);
             timestamps = round(raster.times(raster.channel==i) * ephys.sr);
-            
+
             if ~isempty(timestamps)
                 startIndicies2 = (timestamps - wfWin)+1;
                 stopIndicies2 = (timestamps + wfWin);
                 X2 = cumsum(accumarray(cumsum([1;stopIndicies2(:)-startIndicies2(:)+1]),[startIndicies2(:);0]-[0;stopIndicies2(:)]-1)+1);
                 if plotStyle == 5 && ~UI.settings.filterTraces
                     ephys_data = ephys.filt(:,i)';
-                else                   
+                else
                     ephys_data = (1000000/UI.settings.scalingFactor)*ephys.traces(:,i)';
                 end
-                
+
                 wf = reshape(double(ephys_data(X2(1:end-1))),1,(wfWin*2),[]);
                 wf2 = reshape(permute(wf,[2,1,3]),(wfWin*2),[]);
-                
+
                 if UI.settings.showWaveformsBelowTrace
                     x_offset = (0.01+UI.settings.waveformsRelativeWidth/2+(0.98-UI.settings.waveformsRelativeWidth)*chanCoords_x(Locb(j)))*UI.settings.windowDuration;
                     y_offset = 0.029+UI.dataRange.spikeWaveforms(1)+(diff(UI.dataRange.spikeWaveforms)-0.05)*chanCoords_y(Locb(j));
@@ -2176,7 +2176,7 @@ next=UI.nextViewer;
                 end
             end
         end
-        
+
         % Pulling waveforms
         if ~isempty(waveforms)
             % Drawing background
@@ -2184,7 +2184,7 @@ next=UI.nextViewer;
                 p1 = patch(UI.plot_axis1,[0.001,0.002+UI.settings.waveformsRelativeWidth*UI.settings.windowDuration,0.002+UI.settings.waveformsRelativeWidth*UI.settings.windowDuration,0.001]+0.005,[0.02 0.02 1 1]-0.01,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
                 alpha(p1,0.6);
             end
-            
+
             % Drawing waveforms
             if plotStyle == 1 % UID
                 raster.UID(raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec)=[];
@@ -2197,7 +2197,7 @@ next=UI.nextViewer;
                     ydata = [waveforms(:,idx_uids);nan(1,sum(idx_uids))];
                     line(UI.plot_axis1,xdata(:),ydata(:), 'color', [uid_colormap(i,:),0.4],'HitTest','off')
                 end
-                
+
             elseif plotStyle == 3 % Electrode groups
                 raster.electrodeGroup(raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec)=[];
                 unique_electrodeGroups = unique(raster.electrodeGroup);
@@ -2208,14 +2208,14 @@ next=UI.nextViewer;
                     ydata = [waveforms(:,idx_uids);nan(1,sum(idx_uids))];
                     line(UI.plot_axis1,xdata(:),ydata(:), 'color', [electrodeGroup_colormap(unique_electrodeGroups(i),:),0.4],'HitTest','off')
                 end
-                
+
             elseif plotStyle == 2 % Single group
                 xdata = [waveforms_xdata;nan(1,size(waveforms,2))];
                 ydata = [waveforms;nan(1,size(waveforms,2))];
                 line(UI.plot_axis1,xdata(:),ydata(:), 'color', [lineColor,0.4],'HitTest','off')
-                
+
             elseif plotStyle == 5 % Colored by spike waveform width
-                
+
                 [~,idx_min] = min(waveforms(round(wfWin_sec*ephys.sr):end,:));
                 [~,idx_max] = max(waveforms(round(wfWin_sec*ephys.sr):end,:));
                 spike_width = idx_max-idx_min;
@@ -2249,7 +2249,7 @@ next=UI.nextViewer;
             end
         end
     end
-    
+
     function raster = plotPopulationRate(raster,lineColor,plotStyle)
         if ~UI.settings.populationRateBelowTrace
             UI.dataRange.populationRate(2) = 0.1;
@@ -2258,11 +2258,11 @@ next=UI.nextViewer;
         if plotStyle == 4 % Group data from Cell metrics
             putativeCellTypes = unique(data.cell_metrics.(UI.params.groupMetric));
             UI.colors_metrics = eval([UI.settings.spikesColormap,'(',num2str(numel(putativeCellTypes)),')']);
-            
+
             for i = 1:numel(putativeCellTypes)
                 idx2 = find(ismember(data.cell_metrics.(UI.params.groupMetric),putativeCellTypes{i}));
                 idx3 = ismember(raster.UID,idx2);
-                
+
                 if any(idx3)
                     populationRate = histcounts(raster.x(idx3),populationBins)/UI.settings.populationRateWindow/2;
                     if UI.settings.populationRateSmoothing == 1
@@ -2299,7 +2299,7 @@ next=UI.nextViewer;
                     line(populationBins, populationRate,'Marker','none','LineStyle','-','color',electrodeGroup_colormap(unique_electrodeGroups(i),:), 'HitTest','off','linewidth',1.5);
                 end
             end
-            
+
         elseif plotStyle == 5 % Colored by spike waveform width
             spike_identity = raster.spike_identity;
             unique_electrodeGroups = unique(spike_identity);
@@ -2322,7 +2322,7 @@ next=UI.nextViewer;
                 line(populationBins, populationRate,'Marker','none','LineStyle','-','color',[spike_identity_colormap(unique_electrodeGroups(i),:),0.5], 'HitTest','off','linewidth',1.5);
 %                 addLegend(labels_cell_types{unique_electrodeGroups(i)},num2strCommaSeparated(spike_identity_colormap(unique_electrodeGroups(i),:)));
             end
-            
+
         else % 1: UID, 2: Single group
             populationRate = histcounts(raster.x,populationBins)/UI.settings.populationRateWindow;
             if UI.settings.populationRateSmoothing == 1
@@ -2337,18 +2337,18 @@ next=UI.nextViewer;
             populationRate = (populationRate/max(populationRate))*diff(UI.dataRange.populationRate)+UI.dataRange.populationRate(1)+0.001;
             line(populationBins, populationRate,'Marker','none','LineStyle','-','color',lineColor, 'HitTest','off','linewidth',1.5);
         end
-        
+
     end
-    
+
     function plotSpikesPCAspace(raster,lineColor,drawBackground)
-        
+
         wfWin_sec = 0.0008; % Default: 2*0.8ms window size
         wfWin = round(wfWin_sec * ephys.sr); % Windows size in sample
-            
+
         raster.channel(raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec)=[];
-        raster.idx(raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec)=[];        
+        raster.idx(raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec)=[];
         raster1 = raster.idx(ismember(raster.channel,UI.channels{UI.settings.PCAspace_electrodeGroup}));
-        
+
         % Pulling waveforms
         if ~isempty(raster1) && numel(raster1)>1
             nChannels = numel(UI.channels{UI.settings.PCAspace_electrodeGroup});
@@ -2362,7 +2362,7 @@ next=UI.nextViewer;
             end
             wf = reshape(ephys_data(X2(1:end-1)),nChannels,(wfWin*2),[]);
             wf2 = reshape(permute(wf,[2,1,3]),nChannels*(wfWin*2),[]);
-            
+
             abc = pca(wf2,'NumComponents',2);
 
             % Drawing background
@@ -2370,7 +2370,7 @@ next=UI.nextViewer;
                 p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
                 alpha(p1,0.6);
             end
-            
+
             % Drawing PCA values
             xlim1 = [min(abc(:,1)),max(abc(:,1))];
             ylim1 = [min(abc(:,2)),max(abc(:,2))];
@@ -2384,35 +2384,35 @@ next=UI.nextViewer;
 
         wfWin_sec = UI.settings.spikeWaveformWidth;
         wfWin = round(wfWin_sec * ephys.sr); % Windows size in sample
-        
+
         % Removing spikes around the borders
         indexes = raster.times<=wfWin_sec | raster.times>=UI.settings.windowDuration-wfWin_sec;
         raster.channel(indexes)=[];
         raster.times(indexes)=[];
 
         channels_with_spikes = unique(raster.channel);
-        
+
         for j = 1:numel(channels_with_spikes)
             i = channels_with_spikes(j);
             timestamps = round(raster.times(raster.channel==i) * ephys.sr);
-            
+
             if ~isempty(timestamps)
                 startIndicies2 = (timestamps - wfWin)+1;
                 stopIndicies2 = (timestamps + wfWin);
                 X2 = cumsum(accumarray(cumsum([1;stopIndicies2(:)-startIndicies2(:)+1]),[startIndicies2(:);0]-[0;stopIndicies2(:)]-1)+1);
                 if ~UI.settings.filterTraces
                     ephys_data = ephys.filt(:,i)';
-                else                   
+                else
                     ephys_data = ephys.traces(:,i)';
                 end
-                
+
                 wf = reshape(double(ephys_data(X2(1:end-1))),1,(wfWin*2),[]);
                 wf2 = reshape(permute(wf,[2,1,3]),(wfWin*2),[]);
 
                 spike_amplitudes = [spike_amplitudes, max(wf2)-min(wf2)];
             end
         end
-        
+
         % Pulling waveforms
         if ~isempty(spike_amplitudes)
 
@@ -2424,12 +2424,12 @@ next=UI.nextViewer;
                 p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
                 alpha(p1,0.6);
             end
-            
+
             % Drawing histogram of spike amplitudes
             xlim1 = [0,max(bins__spike_amplitudes)];
             ylim1 = [0,max(histcounts_spike_amplitudes)];
             line(UI.plot_axis1,(bins__spike_amplitudes-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(histcounts_spike_amplitudes-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','off','Color', lineColor,'Marker','.','LineStyle','-','linewidth',1.5,'MarkerFaceColor',lineColor,'MarkerEdgeColor',lineColor)
-            
+
             text(UI.plot_axis1,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,0.984,[' ', num2str(xlim1(1),3),char(181),'V'],'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','left','color',UI.settings.primaryColor,'FontSize',12)
             text(UI.plot_axis1,1-0.005,0.984,[' ', num2str(xlim1(2),3),char(181),'V'],'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','right','color',UI.settings.primaryColor,'FontSize',12)
         end
@@ -2449,7 +2449,7 @@ next=UI.nextViewer;
             p1 = patch(UI.plot_axis1,[(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration,UI.settings.windowDuration,UI.settings.windowDuration,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration]-0.005,[(1-UI.settings.insetRelativeHeight) (1-UI.settings.insetRelativeHeight) 1 1]-0.015,'k','HitTest','off','EdgeColor',[0.5 0.5 0.5]);
             alpha(p1,0.6);
         end
-        
+
         xlim1 = [0,numel([UI.channelOrder])+1];
         ylim1 = [0,max(raster.count_across_channels)];
 
@@ -2466,7 +2466,7 @@ next=UI.nextViewer;
         end
         text(UI.plot_axis1,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,0.984,[' Max spikes: ', num2str(ylim1(2),3),'. Total: ' num2str(sum(raster.count_across_channels))],'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','left','color',UI.settings.primaryColor,'FontSize',12)
     end
-    
+
     function highlightUnits(units2plot,colorIn)
         % Highlight ephys channel(s)
         if ~isempty(colorIn)
@@ -2479,7 +2479,7 @@ next=UI.nextViewer;
         uid = spikes_raster.UID(idx);
         raster_x = spikes_raster.x(idx);
         raster_y = spikes_raster.y(idx);
-        
+
         if numel(units2plot) == 1
             line(raster_x, raster_y,'Marker',UI.settings.rasterMarker,'LineStyle','none','color',colorLine, 'HitTest','off','linewidth',3);
         else
@@ -2488,7 +2488,7 @@ next=UI.nextViewer;
                 idx_uids = uid == units2plot(i);
                 line(raster_x(idx_uids), raster_y(idx_uids),'Marker',UI.settings.rasterMarker,'LineStyle','none','color',uid_colormap(i,:), 'HitTest','off','linewidth',3);
             end
-        end        
+        end
     end
 
     function plotKilosortData(t1,t2,colorIn)
@@ -2509,7 +2509,7 @@ next=UI.nextViewer;
             line(raster.x, raster.y,'Marker','o','LineStyle','none','color',colorIn, 'HitTest','off','linewidth',UI.settings.spikeRasterLinewidth);
         end
     end
-    
+
     function plotSpykingcircusData(t1,t2,colorIn)
         % Plots spikes
         units2plot = find(ismember(data.spikes_spykingcircus.maxWaveformCh1,[UI.channels{UI.settings.electrodeGroupsToPlot}]));
@@ -2529,7 +2529,7 @@ next=UI.nextViewer;
             line(raster.x, raster.y,'Marker','o','LineStyle','none','color',colorIn, 'HitTest','off','linewidth',UI.settings.spikeRasterLinewidth);
         end
     end
-    
+
     function plotKlustaData(t1,t2,colorIn)
         % Plots spikes
         units2plot = find(ismember(data.spikes_klusta.maxWaveformCh1,[UI.channels{UI.settings.electrodeGroupsToPlot}]));
@@ -2554,12 +2554,12 @@ next=UI.nextViewer;
         if strcmp(UI.settings.eventData,eventName)
         	colorIn1 = UI.settings.primaryColor;
         end
-        
+
         % Plot events
         ydata = UI.dataRange.events';
         events_idx = find(strcmp(eventName,UI.data.detectecFiles.events));
-        
-        % Setting y-limits of event rasters        
+
+        % Setting y-limits of event rasters
         if UI.settings.processing_steps && ~any(UI.settings.showEventsBelowTrace & UI.settings.showEvents)
             ydata2 = [UI.dataRange.processing(2);1];
         elseif any(UI.settings.showEventsBelowTrace & UI.settings.showEvents) && ~UI.settings.showEventsBelowTrace(events_idx)
@@ -2572,17 +2572,17 @@ next=UI.nextViewer;
             events_idx_below = find(strcmp(eventName,UI.data.detectecFiles.events(UI.settings.showEvents & UI.settings.showEventsBelowTrace)))-1;
             ydata2 = [ydata(1);ydata(1)+y_height]+y_height*events_idx_below;
         end
-        
+
         % Setting linewidth
         if UI.settings.showEventsBelowTrace(events_idx)
             linewidth = 1.5;
         else
             linewidth = 0.8;
         end
-        
+
         % Detmermining events within
         idx = find(data.events.(eventName).time >= t1 & data.events.(eventName).time <= t2);
-        
+
         % Plotting flagged events in a different color
         if isfield(data.events.(eventName),'flagged')
             idx2 = ismember(idx,data.events.(eventName).flagged);
@@ -2592,12 +2592,12 @@ next=UI.nextViewer;
             end
             idx(idx2) = [];
         end
-        
+
         % Plotting events
         if any(idx)
             plotEventLines(data.events.(eventName).time(idx)-t1,colorIn1,linewidth)
         end
-        
+
         % Plotting added events
         if isfield(data.events.(eventName),'added') && ~isempty(isfield(data.events.(eventName),'added'))
             idx3 = find(data.events.(eventName).added >= t1 & data.events.(eventName).added <= t2);
@@ -2606,7 +2606,7 @@ next=UI.nextViewer;
                 addLegend('Added events',[0, 1, 1]);
             end
         end
-        
+
         % Plotting manually created event intervals
         if UI.settings.showEventsIntervals && isfield(data.events.(eventName),'added_intervals')
             idx3 = find(data.events.(eventName).added_intervals(:,2) >= t1 & data.events.(eventName).added_intervals(:,1) <= t2);
@@ -2617,7 +2617,7 @@ next=UI.nextViewer;
                 addLegend('Added event intervals',[0, 0, 1]);
             end
         end
-        
+
         spec_text = {};
         if strcmp(UI.settings.eventData,eventName)
             % Plotting processing steps
@@ -2635,16 +2635,16 @@ next=UI.nextViewer;
                         addLegend(fields2plot{i},[0.5, 0.5, 0.5]);
                     end
                 end
-                
+
                 % Specs
                 idx_center = find(data.events.(eventName).time == t1+UI.settings.windowDuration/2);
                 if ~isempty(idx_center)
                     if isfield(data.events.(eventName),'peakNormedPower')
                         spec_text = [spec_text;['Power: ', num2str(data.events.(eventName).peakNormedPower(idx_center))]];
-                    end                    
+                    end
                 end
             end
-            
+
             % Plotting event intervals
             if UI.settings.showEventsIntervals
                 statesData = data.events.(eventName).timestamps(idx,:)-t1;
@@ -2660,11 +2660,11 @@ next=UI.nextViewer;
                     end
                 end
             end
-            
+
             if ~isempty(spec_text)
                 text(1/400+UI.settings.windowDuration/2,1,spec_text,'color',[1 1 1],'FontWeight', 'Bold','BackgroundColor',UI.settings.textBackground, 'HitTest','off','Units','normalized','verticalalignment','top')
-            end            
-            
+            end
+
             % Highlighting detection channel
             if isfield(data.events.(eventName),'detectorParams')
                 detector_channel = data.events.(eventName).detectorParams.channel+1;
@@ -2676,24 +2676,24 @@ next=UI.nextViewer;
             if ~isempty(detector_channel) && ismember(detector_channel,UI.channelOrder)
                 highlightTraces(detector_channel,UI.settings.primaryColor)
             end
-            
+
         end
-        
-        
+
+
         function plotEventLines(timestamps,clr,linewidth)
             timestamps = timestamps(:)';
             if UI.settings.plotTracesInColumns &&  ~UI.settings.showEventsBelowTrace(events_idx)
                 timestamps1 = timestamps'/UI.settings.columns+UI.settings.channels_relative_offset(UI.channelOrder);
                 xdata3 = ones(3,1)*timestamps1(:)';
-                
+
                 ydata3 = zeros(length(timestamps),1)-UI.channelOffset(UI.channelOrder);
                 ydata3 = [-UI.settings.columns_height/2;UI.settings.columns_height/2;nan]+ydata3(:)';
 
                 line(xdata3(:),ydata3(:),'Marker','none','LineStyle','-','color',clr, 'HitTest','off','linewidth',linewidth);
             else
                 line([1;1]*timestamps,ydata2*ones(1,numel(timestamps)),'Marker','none','LineStyle','-','color',clr, 'HitTest','off','linewidth',linewidth);
-                
-            end            
+
+            end
         end
     end
 
@@ -2729,7 +2729,7 @@ next=UI.nextViewer;
                 line(data.timeseries.(timeserieName).timestamps(idx)-t1,(data.timeseries.(timeserieName).data(idx,UI.settings.timeseries.(timeserieName).channels) - lowerBoundary)./(upperBoundary-lowerBoundary),'color',colorIn, 'HitTest','off','linewidth',linewidth,'LineStyle','none','Marker','*');
                 addLegend(timeserieName,colorIn);
             end
-            
+
         end
     end
 
@@ -2746,17 +2746,17 @@ next=UI.nextViewer;
             text(intervals(:,1),patch_range(2)*ones(1,size(intervals,1)),strcat({' Trial '}, num2str(find(idx))),'FontWeight', 'Bold','Color',UI.settings.primaryColor,'margin',0.1,'VerticalAlignment', 'top')
         end
     end
-    
+
     function plotSpectrogram
         if ismember(UI.settings.spectrogram.channel,UI.channelOrder)
             spectrogram_range = UI.dataRange.spectrogram;
             window = UI.settings.spectrogram.window;
             freq_range = UI.settings.spectrogram.freq_range;
             y_ticks = UI.settings.spectrogram.y_ticks;
-            
+
             [s, ~, t] = spectrogram(ephys.traces(:,UI.settings.spectrogram.channel)*5, round(ephys.sr*UI.settings.spectrogram.window) ,round(ephys.sr*UI.settings.spectrogram.window*0.95), UI.settings.spectrogram.freq_range, ephys.sr);
             multiplier = [0:size(s,1)-1]/(size(s,1)-1)*diff(spectrogram_range)+spectrogram_range(1);
-            
+
             scaling = 200;
             axis_labels = interp1(freq_range,multiplier,y_ticks);
             image(UI.plot_axis1,'XData',t,'YData',multiplier,'CData',scaling*log10(abs(s)), 'HitTest','off');
@@ -2766,8 +2766,8 @@ next=UI.nextViewer;
             end
         end
     end
-    
-    function plotInstantaneousMetrics        
+
+    function plotInstantaneousMetrics
         if int_gt_0(UI.settings.instantaneousMetrics.lowerBand,ephys.sr) && int_gt_0(UI.settings.instantaneousMetrics.higherBand,ephys.sr)
             return
         elseif int_gt_0(UI.settings.instantaneousMetrics.lowerBand,ephys.sr) && ~int_gt_0(UI.settings.instantaneousMetrics.higherBand,ephys.sr)
@@ -2780,19 +2780,19 @@ next=UI.nextViewer;
         filtered = filtered';
 
         timestamps = [1:length(filtered)]/ephys.sr;
-        
+
         % Compute instantaneous phase and amplitude
         h = hilbert(filtered);
         phase = angle(h);
         amplitude = abs(h);
         unwrapped = unwrap(phase);
-        
+
         % Compute instantaneous frequency
 %         frequency = diff(medfilt1(unwrapped,12*16))./diff(timestamps)/(2*pi);
         frequency = diff(unwrapped)./diff(timestamps)/(2*pi);
-        
+
         dataRange = diff(UI.dataRange.instantaneousMetrics)/(UI.settings.instantaneousMetrics.showSignal+UI.settings.instantaneousMetrics.showPower+UI.settings.instantaneousMetrics.showPhase+0.001);
-        
+
         k = (UI.settings.instantaneousMetrics.showSignal+UI.settings.instantaneousMetrics.showPower+UI.settings.instantaneousMetrics.showPhase);
         addLegend('Instantaneous metrics');
         k = k-1;
@@ -2802,7 +2802,7 @@ next=UI.nextViewer;
             addLegend('Filtered trace',[1 0 1]);
             k = k-1;
         end
-        
+
 %         if UI.settings.instantaneousMetrics.showFrequency
 %             frequency = (frequency/max(frequency))*dataRange+UI.dataRange.instantaneousMetrics(1)+dataRange*k+0.001;
 %             line(timestamps(1:end-1), frequency,'Marker','none','LineStyle','-','color','g', 'HitTest','off','linewidth',1);
@@ -2815,24 +2815,24 @@ next=UI.nextViewer;
             addLegend('Amplitude',[1 0 0]);
             k = k-1;
         end
-        
+
         if UI.settings.instantaneousMetrics.showPhase
             phase = ((phase+pi)/(2*pi))*dataRange+UI.dataRange.instantaneousMetrics(1)+dataRange*k+0.001;
             line(timestamps, phase,'Marker','.','LineStyle','none','color','b', 'HitTest','off','linewidth',1);
             addLegend('Phase',[0 0 1]);
         end
-        
+
         if ismember(UI.settings.instantaneousMetrics.channel,UI.channelOrder)
             highlightTraces(UI.settings.instantaneousMetrics.channel,'m')
         end
     end
-    
+
     function plotRMSnoiseInset
         if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.hide(); end
         if UI.fid.ephys == -1
-            return 
+            return
         end
-        
+
         % Shows RMS noise in a small inset plot in the upper right corner
         if UI.settings.plotRMSnoise_apply_filter == 1
             rms1 = rms(ephys.raw); % Already in microvolts, independent of display scaling.
@@ -2960,7 +2960,7 @@ next=UI.nextViewer;
             end
         end
     end
-    
+
 %     function openCellExplorer(~,~)
 %         % Opens CellExplorer for the current session
 %         if ~isfield(data,'cell_metrics') && exist(fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']),'file')
@@ -2974,7 +2974,7 @@ next=UI.nextViewer;
 %         toggleMetrics
 %         uiresume(UI.fig);
 %     end
-    
+
     function AboutDialog(~,~)
         if ismac
             fig_size = [50, 50, 300, 130];
@@ -2985,7 +2985,7 @@ next=UI.nextViewer;
             pos_image = [20 88 268 46];
             pos_text = 110;
         end
-        
+
         AboutWindow.dialog = figure('Position', fig_size,'Name','About NeuroScope2', 'MenuBar', 'None','NumberTitle','off','visible','off', 'resize', 'off'); movegui(AboutWindow.dialog,'center'), set(AboutWindow.dialog,'visible','on')
         if isdeployed
             logog_path = '';
@@ -2999,16 +2999,16 @@ next=UI.nextViewer;
         AboutWindow.image.Position = pos_image;
         text(0,pos_text,{'\bfNeuroScope2\rm - part of CellExplorer','By Peter Petersen.', 'Developed in the Buzsaki laboratory at NYU, USA.','\bf\color[rgb]{0. 0.2 0.5}https://CellExplorer.org/\rm'},'HorizontalAlignment','left','VerticalAlignment','top','ButtonDownFcn',@openWebsite, 'interpreter','tex')
     end
-    
+
     function exitNeuroScope2(~,~)
     	close(UI.fig);
     end
-        
+
     function DatabaseSessionDialog(~,~)
         % Load sessions from the database.
         % Dialog is shown with sessions from the database with calculated cell metrics.
         % Then selected session is loaded from the database
-        
+
         [basenames,basepaths] = gui_db_sessions(basename);
         try
             if ~isempty(basenames)
@@ -3018,15 +3018,15 @@ next=UI.nextViewer;
             MsgLog(['Failed to loaded session: ' basename],4)
         end
     end
-    
+
     function editDBcredentials(~,~)
         edit db_credentials.m
     end
-    
+
     function editDBrepositories(~,~)
         edit db_local_repositories.m
     end
-    
+
     function openSessionInWebDB(~,~)
         % Opens the current session in the Buzsaki lab web database
         web(['https://buzsakilab.com/wp/sessions/?frm_search=', basename],'-new','-browser')
@@ -3122,7 +3122,7 @@ next=UI.nextViewer;
             end
 
         elseif strcmp(event.Modifier,'shift')
-            
+
             switch event.Key
                 case 'space'
                     streamData
@@ -3161,13 +3161,13 @@ next=UI.nextViewer;
 
         end
     end
-    
+
     function keyRelease(~, event)
         if strcmp(event.Key,'control')
             UI.settings.normalClick = true;
         end
     end
-    
+
     function setChannelOrder(src,~)
         UI.menu.display.channelOrder.option(UI.settings.channelOrder).Checked = 'off';
         UI.settings.channelOrder = src.Position;
@@ -3175,7 +3175,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function ShowChannelNumbers(~,~)
         UI.settings.showChannelNumbers = ~UI.settings.showChannelNumbers;
         if UI.settings.showChannelNumbers
@@ -3187,7 +3187,7 @@ next=UI.nextViewer;
         resetZoom
         uiresume(UI.fig);
     end
-    
+
     function setStickySelection(~,~)
         UI.settings.stickySelection = ~UI.settings.stickySelection;
         if UI.settings.stickySelection
@@ -3196,7 +3196,7 @@ next=UI.nextViewer;
             UI.menu.display.stickySelection.Checked = 'off';
         end
     end
-        
+
     function resetZoomOnNavigation(~,~)
         UI.settings.resetZoomOnNavigation = ~UI.settings.resetZoomOnNavigation;
         if UI.settings.resetZoomOnNavigation
@@ -3205,7 +3205,7 @@ next=UI.nextViewer;
             UI.menu.display.resetZoomOnNavigation.Checked = 'off';
         end
     end
-    
+
     function showScalebar(~,~)
         UI.settings.showScalebar = ~UI.settings.showScalebar;
         if UI.settings.showScalebar
@@ -3225,7 +3225,7 @@ next=UI.nextViewer;
         end
         uiresume(UI.fig);
     end
-    
+
     function narrowPadding(~,~)
         UI.settings.narrowPadding = ~UI.settings.narrowPadding;
         if UI.settings.narrowPadding
@@ -3238,7 +3238,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function plotStyleDynamicRange(~,~)
         UI.settings.plotStyleDynamicRange = ~UI.settings.plotStyleDynamicRange;
         if UI.settings.plotStyleDynamicRange
@@ -3248,7 +3248,7 @@ next=UI.nextViewer;
         end
         uiresume(UI.fig);
     end
-    
+
     function detectedEventsBelowTrace(~,~)
         UI.settings.detectedEventsBelowTrace = ~UI.settings.detectedEventsBelowTrace;
         if UI.settings.detectedEventsBelowTrace
@@ -3259,7 +3259,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function detectedSpikesBelowTrace(~,~)
         UI.settings.detectedSpikesBelowTrace = ~UI.settings.detectedSpikesBelowTrace;
         if UI.settings.detectedSpikesBelowTrace
@@ -3270,7 +3270,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function detectedSpikesPolarity(~,~)
         UI.settings.spikesDetectionPolarity = ~UI.settings.spikesDetectionPolarity;
         if UI.settings.spikesDetectionPolarity
@@ -3281,7 +3281,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function showDetectedSpikeWaveforms(~,~)
         UI.settings.showDetectedSpikeWaveforms = ~UI.settings.showDetectedSpikeWaveforms;
         if UI.settings.showDetectedSpikeWaveforms && isfield(data.session.extracellular,'chanCoords')
@@ -3293,11 +3293,11 @@ next=UI.nextViewer;
         else
             UI.menu.display.showDetectedSpikeWaveforms.Checked = 'off';
         end
-        
+
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function toggleColorDetectedSpikesByWidth(~,~)
         UI.settings.colorDetectedSpikesByWidth = ~UI.settings.colorDetectedSpikesByWidth;
 
@@ -3318,7 +3318,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function showDetectedSpikesPCAspace(~,~)
         UI.settings.showDetectedSpikesPCAspace = ~UI.settings.showDetectedSpikesPCAspace;
         if UI.settings.showDetectedSpikesPCAspace
@@ -3329,7 +3329,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function showDetectedSpikesAmplitudeDistribution(~,~)
         UI.settings.showDetectedSpikesAmplitudeDistribution = ~UI.settings.showDetectedSpikesAmplitudeDistribution;
         if UI.settings.showDetectedSpikesAmplitudeDistribution
@@ -3353,7 +3353,7 @@ next=UI.nextViewer;
     end
 
 
-    
+
 
     function showDetectedSpikesPopulationRate(~,~)
         UI.settings.showDetectedSpikesPopulationRate = ~UI.settings.showDetectedSpikesPopulationRate;
@@ -3365,7 +3365,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function toggleRMSnoiseInset(~,~)
         if UI.panel.RMSnoiseInset.showRMSnoiseInset.Value == 1
             UI.settings.plotRMSnoiseInset = true;
@@ -3374,38 +3374,38 @@ next=UI.nextViewer;
         else
             UI.settings.plotRMSnoiseInset = false;
             if ~isempty(UI.rmsInset) && isvalid(UI.rmsInset), UI.rmsInset.hide(); end
-        end        
+        end
         UI.settings.plotRMSnoise_apply_filter = UI.panel.RMSnoiseInset.filter.Value;
         if UI.panel.RMSnoiseInset.filter.Value == 3
             UI.settings.plotRMSnoise_lowerBand = str2num(UI.panel.RMSnoiseInset.lowerBand.String);
             UI.settings.plotRMSnoise_higherBand = str2num(UI.panel.RMSnoiseInset.higherBand.String);
         end
-        
+
         uiresume(UI.fig);
     end
-    
+
     function toggleInstantaneousMetrics(~,~)
         numeric_gt_0 = @(n) ~isempty(n) && isnumeric(n) && (n > 0); % numeric and greater than 0
         numeric_gt_oe_0 = @(n) ~isempty(n) && isnumeric(n) && (n >= 0); % Numeric and greater than or equal to 0
-        
+
         if UI.panel.instantaneousMetrics.showPower.Value == 1
             UI.settings.instantaneousMetrics.showPower = true;
         else
             UI.settings.instantaneousMetrics.showPower = false;
         end
-        
+
         if UI.panel.instantaneousMetrics.showSignal.Value == 1
             UI.settings.instantaneousMetrics.showSignal = true;
         else
             UI.settings.instantaneousMetrics.showSignal = false;
         end
-        
+
         if UI.panel.instantaneousMetrics.showPhase.Value == 1
             UI.settings.instantaneousMetrics.showPhase = true;
         else
             UI.settings.instantaneousMetrics.showPhase = false;
         end
-        
+
         % Channel to use
         channelnumber = str2num(UI.panel.instantaneousMetrics.channel.String);
         if isnumeric(channelnumber) && channelnumber>0 && channelnumber<=data.session.extracellular.nChannels
@@ -3415,38 +3415,38 @@ next=UI.nextViewer;
             UI.settings.instantaneousMetrics.show = false;
             MsgLog('The channel is not valid',4);
         end
-        
+
         if UI.settings.instantaneousMetrics.showPower || UI.settings.instantaneousMetrics.showSignal || UI.settings.instantaneousMetrics.showPhase
             UI.settings.instantaneousMetrics.show = true;
         else
             UI.settings.instantaneousMetrics.show = false;
         end
-                
+
         % Frequency range and step size
         UI.settings.instantaneousMetrics.lowerBand = str2num(UI.panel.instantaneousMetrics.lowerBand.String);
         UI.settings.instantaneousMetrics.higherBand = str2num(UI.panel.instantaneousMetrics.higherBand.String);
-        
+
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function togglePlayAudio(~,~)
         UI.settings.stream = false;
         gain_values = [1,2,5,10,20];
         UI.settings.audioGain = gain_values(UI.panel.audio.gain.Value);
-        
+
         [channel_out_left,channel_valid_left] = validate_channel(UI.panel.audio.leftChannel.String);
         if ~channel_valid_left
             UI.panel.audio.leftChannel.String = num2str(channel_out_left);
         end
-        
+
         [channel_out_right,channel_valid_right] = validate_channel(UI.panel.audio.rightChannel.String);
         if ~channel_valid_right
             UI.panel.audio.leftChannel.String = num2str(channel_out_right);
         end
-        
+
         UI.settings.audioChannels = [channel_out_left,channel_out_right];
-        
+
         if UI.panel.audio.playAudio.Value == 1
             if ~isempty(UI.settings.audioChannels)
                 initAudioDeviceWriter
@@ -3460,7 +3460,7 @@ next=UI.nextViewer;
             UI.settings.audioPlay = false;
         end
     end
-    
+
     function show_CSD(~,~)
         if UI.panel.csd.showCSD.Value == 1
             UI.settings.CSD.show = true;
@@ -3469,7 +3469,7 @@ next=UI.nextViewer;
         end
         uiresume(UI.fig);
     end
-    
+
     function removeDC(~,~)
         UI.settings.removeDC = ~UI.settings.removeDC;
         if UI.settings.removeDC
@@ -3512,45 +3512,45 @@ next=UI.nextViewer;
             end
         end
     end
-    
+
     function HelpDialog(~,~)
         if ismac; scs  = 'Cmd + '; else; scs  = 'Ctrl + '; end
-        shortcutList = { 
+        shortcutList = {
             '','<html><b>Mouse actions</b></html>';
-            'Left mouse button','Pan traces'; 
+            'Left mouse button','Pan traces';
             'Right mouse button','Rubber band tool for zooming and measurements';
             'Middle button','Highlight ephys trace';
             'Middle button+shift','Highlight unit spike raster';
             'Double click','Reset zoom';
             'Scroll in','Zoom in';
             'Scroll out','Zoom out';
-            
-            '   ',''; 
+
+            '   ','';
             '','<html><b>Navigation</b></html>';
-            '> (right arrow)','Forward in time (quarter window length)'; 
+            '> (right arrow)','Forward in time (quarter window length)';
             '< (left arrow)','Backward in time (quarter window length)';
-            'shift + > (right arrow)','Forward in time (full window length)'; 
+            'shift + > (right arrow)','Forward in time (full window length)';
             'shift + < (left arrow)','Backward in time (full window length)';
-            'alt + > (right arrow)','Forward in time (a tenth window length)'; 
+            'alt + > (right arrow)','Forward in time (a tenth window length)';
             'alt + < (left arrow)','Backward in time (a tenth window length)';
             'G','Go to timestamp';
-            'Numpad0','Go to t = 0s'; 
-            'Backspace','Go to previous time point'; 
-            
-            '   ',''; 
+            'Numpad0','Go to t = 0s';
+            'Backspace','Go to previous time point';
+
+            '   ','';
             '','<html><b>Display settings</b></html>';
-            [char(94) ' (up arrow)'],'increase ephys amplitude'; 
+            [char(94) ' (up arrow)'],'increase ephys amplitude';
             'v (down arrow)','Decrease ephys amplitude';
-            'Q','Increase window duration'; 
+            'Q','Increase window duration';
             'A','Decrease window duration';
             'C','Highlight ephys channel(s)';
-                        
-            '   ',''; 
+
+            '   ','';
             '','<html><b>Data streaming</b></html>';
-            'shift + space','Stream data from current time'; 
-            'ctrl + space','Stream data from end of file'; 
-            
-            '   ',''; 
+            'shift + space','Stream data from current time';
+            'ctrl + space','Stream data from end of file';
+
+            '   ','';
             '','<html><b>Mat files</b></html>';
             'S','Toggle spikes';
             'E','Toggle events';
@@ -3560,12 +3560,12 @@ next=UI.nextViewer;
             '/ (slash/period)','Go to random event';
             'F','Flag event';
             'L','Add/delete events';
-            
-            '   ',''; 
+
+            '   ','';
             '','<html><b>Other shortcuts</b></html>';
             'H','View mouse and keyboard shortcuts (this page)';
-            [scs,'O'],'Open session from file'; 
-            [scs,'C'],'Open the file directory of the current session'; 
+            [scs,'O'],'Open session from file';
+            [scs,'C'],'Open the file directory of the current session';
             [scs,'D'],'Opens session from the Buzsaki lab database';
             [scs,'V'],'Visit the CellExplorer website in your browser';
             '',''; '','<html><b>Visit the CellExplorer website for further help and documentation</html></b>'; };
@@ -3577,8 +3577,8 @@ next=UI.nextViewer;
         HelpWindow.dialog = figure('Position', [300, 300, dimensions(1), dimensions(2)],'Name','Mouse and keyboard shortcuts', 'MenuBar', 'None','NumberTitle','off','visible','off'); movegui(HelpWindow.dialog,'center'), set(HelpWindow.dialog,'visible','on')
         HelpWindow.sessionList = uitable(HelpWindow.dialog,'Data',shortcutList,'Position',[1, 1, dimensions(1)-1, dimensions(2)-1],'ColumnWidth',{100 345},'columnname',{'Shortcut','Action'},'RowName',[],'ColumnEditable',[false false],'Units','normalized');
     end
-    
-    
+
+
     function streamDataButtons
         if ~UI.settings.stream
             streamData
@@ -3586,7 +3586,7 @@ next=UI.nextViewer;
             UI.settings.stream = false;
         end
     end
-    
+
     function streamDataButtons2
         if ~UI.settings.stream
             streamData_end_of_file
@@ -3594,7 +3594,7 @@ next=UI.nextViewer;
             UI.settings.stream = false;
         end
     end
-    
+
     function streamData
         % Streams  data from t0, updating traces twice per window duration (UI.settings.replayRefreshInterval)
         if ~UI.settings.stream
@@ -3609,8 +3609,8 @@ next=UI.nextViewer;
                 UI.settings.playAudioFirst = false;
             end
             streamToc = 0;
-            streamToc_extra = 0;            
-            
+            streamToc_extra = 0;
+
             while UI.settings.stream
                 streamTic = tic;
                 if streamToc > UI.settings.windowDuration*UI.settings.replayRefreshInterval || streamToc == 0
@@ -3618,43 +3618,43 @@ next=UI.nextViewer;
                 else
                     replayRefreshInterval = UI.settings.replayRefreshInterval;
                 end
-                
+
                 UI.t0 = UI.t0+replayRefreshInterval*UI.settings.windowDuration;
                 UI.t0 = max([0,min([UI.t0,UI.t_total-UI.settings.windowDuration])]);
                 if ~ishandle(UI.fig) ||  (UI.fid.ephys == -1 && UI.settings.plotStyle ~= 4)
                     return
                 end
-                
+
                 % playAudioWithTrace
                 if UI.settings.audioPlay && n_streaming == 0
                     samples = 1:round(UI.settings.replayRefreshInterval*ephys.nSamples);
                     if all(ismember(UI.settings.audioChannels,UI.channelOrder))
-                        deviceWriter(UI.settings.audioGain*ephys.traces(samples,UI.settings.audioChannels)); 
+                        deviceWriter(UI.settings.audioGain*ephys.traces(samples,UI.settings.audioChannels));
                     elseif sum(ismember(UI.settings.audioChannels,UI.channelOrder))>0 && length(UI.settings.audioChannels)==2
                         audioChannels = UI.settings.audioChannels(ismember(UI.settings.audioChannels,UI.channelOrder));
-                        deviceWriter(UI.settings.audioGain*ephys.traces(samples,[audioChannels,audioChannels])); 
+                        deviceWriter(UI.settings.audioGain*ephys.traces(samples,[audioChannels,audioChannels]));
                     end
                 end
-                
+
                 if UI.settings.playAudioFirst
                     load_ephys_data
                 end
-                
+
                 % playAudioWithTrace
                 if UI.settings.audioPlay
                     samples = 1:round(replayRefreshInterval*ephys.nSamples);
                     if all(ismember(UI.settings.audioChannels,UI.channelOrder))
-                        deviceWriter(UI.settings.audioGain*ephys.traces(samples,UI.settings.audioChannels)); 
+                        deviceWriter(UI.settings.audioGain*ephys.traces(samples,UI.settings.audioChannels));
                     elseif sum(ismember(UI.settings.audioChannels,UI.channelOrder))>0 && length(UI.settings.audioChannels)==2
                         audioChannels = UI.settings.audioChannels(ismember(UI.settings.audioChannels,UI.channelOrder));
-                        deviceWriter(UI.settings.audioGain*ephys.traces(samples,[audioChannels,audioChannels])); 
+                        deviceWriter(UI.settings.audioGain*ephys.traces(samples,[audioChannels,audioChannels]));
                     end
                     UI.settings.deviceWriterActive = true;
                     n_streaming = n_streaming+1;
                 end
-                
+
                 plotData
-                
+
                 if UI.settings.audioPlay
                     audioChannels = UI.settings.audioChannels(ismember(UI.settings.audioChannels,UI.channelOrder));
                     highlightTraces(audioChannels,UI.settings.primaryColor);
@@ -3664,7 +3664,7 @@ next=UI.nextViewer;
                 UI.elements.lower.time.String = num2str(UI.t0);
                 setTimeText(UI.t0)
                 UI.streamingText = text(UI.plot_axis1,UI.settings.windowDuration/2,1,['Streaming: ', num2str(UI.settings.windowDuration*replayRefreshInterval),' sec intervals'],'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','center','color',UI.settings.primaryColor,'HitTest','off');
-                
+
 
                 drawnow
                 streamToc = toc(streamTic)-min([0,streamToc_extra]);
@@ -3674,7 +3674,7 @@ next=UI.nextViewer;
                 else
                     pauseBins = [];
                 end
-                
+
                 if ~isempty(pauseBins)
                     for i = 1:numel(pauseBins)
                         if UI.settings.stream
@@ -3682,7 +3682,7 @@ next=UI.nextViewer;
                         end
                     end
                 end
-                
+
                 if UI.t0 == UI.t_total-UI.settings.windowDuration
                     UI.settings.stream = false;
                 end
@@ -3695,20 +3695,20 @@ next=UI.nextViewer;
         if ishandle(UI.streamingText)
             delete(UI.streamingText)
         end
-        
+
         if UI.t0 == UI.t_total-UI.settings.windowDuration
             UI.streamingText = text(UI.plot_axis1,UI.settings.windowDuration/2,1,'Streaming stopped: End of file','FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','center','color',UI.settings.primaryColor,'HitTest','off');
         end
-        
+
         UI.buttons.play1.String = char(9654);
         UI.buttons.play2.String = [char(9655) char(9654)];
         if UI.settings.audioPlay
             release(deviceWriter)
             UI.settings.deviceWriterActive = false;
             UI.settings.playAudioFirst = false;
-        end        
+        end
     end
-    
+
     function streamData_end_of_file
         % Stream from the end of the file, updating twice per window duration
         if ~UI.settings.stream
@@ -3791,16 +3791,16 @@ next=UI.nextViewer;
                 frame = getframe(UI.plot_axis1);
                 writeVideo(writerObj,frame);
             end
-        end        
+        end
         close(writerObj);
         UI.plot_axis1.XColor = UI.settings.primaryColor;
     end
-    
+
     function benchmarkStream(~,~)
         benchmarkChannelCount(true)
         benchmarkDuration(true)
     end
-    
+
     function initAudioDeviceWriter(~,~)
         if isToolboxInstalled('DSP System Toolbox') || isToolboxInstalled('Audio Toolbox')
             if UI.settings.plotStyle == 4
@@ -3813,7 +3813,7 @@ next=UI.nextViewer;
             NumChannels = numel(UI.settings.audioChannels);
             setup(deviceWriter,zeros(SamplesPerFrame,NumChannels))
             UI.settings.audioPlay = true;
-            
+
         else
             MsgLog('Audio streaming requires the DSP System Toolbox or the Audio Toolbox. Please install one of the toolboxes.',2);
             UI.settings.audioPlay = false;
@@ -3826,25 +3826,25 @@ next=UI.nextViewer;
         disp('Performing test suite...')
         TestSuite_tic = tic;
         settings_preTest = UI.settings;
-        
+
         UI.forceNewData = true;
         UI.settings.plotStyleDynamicRange = false;
         UI.settings.fileRead = 'bof';
-        
+
         % % % % % % % % % % % % %
         % Ephys traces
         disp('Testing ephys trace functions')
-        
+
         disp('Testing channel count')
         benchmarkChannelCount(false)
-        
-        % Test window durations 
+
+        % Test window durations
         disp('Testing window duration')
         benchmarkDuration(false)
-        
+
         UI.settings.plotStyle = 3;
         UI.settings.windowDuration = 1;
-        
+
         % Test amplitudes
         scalingFactor = [1 10 100];
         for j = 1:length(scalingFactor)
@@ -3853,30 +3853,30 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         % Test filters
         disp('Testing filters')
         UI.panel.general.filterToggle.Value = 1;
         src.Style='edit';
-        
+
         % Band pass filter
         UI.panel.general.lowerBand.String = '100';
         UI.panel.general.higherBand.String = '200';
         changeTraceFilter(src)
         plotData
-        
+
         % High pass filter
         UI.panel.general.lowerBand.String = '200';
         UI.panel.general.higherBand.String = '';
         changeTraceFilter(src)
         plotData
-        
+
         % Low pass filter
         UI.panel.general.lowerBand.String = '';
         UI.panel.general.higherBand.String = '200';
         changeTraceFilter(src)
         plotData
-        
+
         % Turning filters off
         src.Style='other';
         UI.panel.general.filterToggle.Value = 0;
@@ -3887,11 +3887,11 @@ next=UI.nextViewer;
         UI.settings.extraSpacing = true;
         initTraces
         plotData
-        
+
         UI.settings.extraSpacing = false;
         initTraces
         plotData
-        
+
         % Test plot styles
         disp('Testing plot styles and colors')
         UI.forceNewData = true;
@@ -3903,10 +3903,10 @@ next=UI.nextViewer;
                 plotData
             end
         end
-        
+
         UI.settings.plotStyle = 3;
         initTraces
-        
+
         % Test plot colors
         for i = 1:8
             UI.settings.greyScaleTraces = i;
@@ -3916,7 +3916,7 @@ next=UI.nextViewer;
             end
         end
         UI.settings.greyScaleTraces = 1;
-        
+
         % Test spike detection
         disp('Testing spike detection')
         UI.panel.general.detectSpikes.Value = 1;
@@ -3926,33 +3926,33 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         UI.panel.general.detectThreshold.String = '50';
         toogleDetectSpikes
         for j = 1:10
             randomize_t0
             plotData
         end
-        
-        % Test waveform extraction for detect spikes 
+
+        % Test waveform extraction for detect spikes
         showDetectedSpikeWaveforms
         for j = 1:10
             randomize_t0
             plotData
         end
-        
+
         % Show detected spikes below traces
         detectedSpikesBelowTrace
         for j = 1:10
             randomize_t0
             plotData
         end
-        
+
         UI.panel.general.detectSpikes.Value = 0;
-        toogleDetectSpikes        
+        toogleDetectSpikes
         detectedSpikesBelowTrace
         showDetectedSpikeWaveforms
-        
+
         % Test event detection
         disp('Testing event detection')
         UI.panel.general.detectEvents.Value = 1;
@@ -3962,17 +3962,17 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         UI.panel.general.eventThreshold.String = '50';
         toogleDetectEvents
         for j = 1:10
             randomize_t0
             plotData
         end
-        
+
         UI.panel.general.detectEvents.Value = 0;
         toogleDetectEvents
-        
+
         % Remove DC
         UI.settings.removeDC = true;
         for j = 1:10
@@ -3980,7 +3980,7 @@ next=UI.nextViewer;
             plotData
         end
         UI.settings.removeDC = false;
-        
+
         % Medial filter
         UI.settings.medianFilter = true;
         for j = 1:10
@@ -3988,7 +3988,7 @@ next=UI.nextViewer;
             plotData
         end
         UI.settings.medianFilter = false;
-        
+
         % Test electrode group filter
         for i = 1:size(UI.table.electrodeGroups.Data,1)
             UI.table.electrodeGroups.Data(:,1) = {true};
@@ -3998,7 +3998,7 @@ next=UI.nextViewer;
                 randomize_t0
                 plotData
             end
-            
+
             UI.table.electrodeGroups.Data(:,1) = {false};
             UI.table.electrodeGroups.Data{i,1} = true;
             editElectrodeGroups
@@ -4009,7 +4009,7 @@ next=UI.nextViewer;
         end
         UI.table.electrodeGroups.Data(:,1) = {true};
         editElectrodeGroups
-        
+
         % Test Channel filters
         for i = 1:10
             UI.settings.channelList = unique(ceil(rand(1,20)*data.session.extracellular.nChannels));
@@ -4019,10 +4019,10 @@ next=UI.nextViewer;
                 plotData
             end
         end
-        
+
         UI.settings.channelList = [data.session.extracellular.electrodeGroups.channels{:}];
         initTraces
-        
+
         % Test brain regions filter
         if isfield(data.session,'brainRegions') && ~isempty(data.session.brainRegions)
             brainRegions = fieldnames(data.session.brainRegions);
@@ -4037,25 +4037,25 @@ next=UI.nextViewer;
             UI.settings.brainRegionsToHide = [];
             initTraces
         end
-        
+
         % Test channel coordinates (todo)
-        
+
         % Test channel tags
         for i = 1:size(UI.table.channeltags.Data,1)
             UI.settings.channelTags.highlight = i;
             UI.settings.channelTags.filter = [];
-            UI.settings.channelTags.hide = [];            
+            UI.settings.channelTags.hide = [];
             initTraces
             randomize_t0
             plotData
-            
+
             UI.settings.channelTags.highlight = [];
             UI.settings.channelTags.filter = i;
             UI.settings.channelTags.hide = [];
             initTraces
             randomize_t0
             plotData
-            
+
             UI.settings.channelTags.highlight = [];
             UI.settings.channelTags.filter = [];
             UI.settings.channelTags.hide = i;
@@ -4068,86 +4068,86 @@ next=UI.nextViewer;
         UI.settings.channelTags.hide = [];
         initTraces
         plotData
-        
+
         % Test timeseries: analog and digital
         for i = 1:size(UI.table.timeseriesdata.Data,1)
             evnt.Indices = i;
             evnt.EditData = true;
             src.Data = UI.table.timeseriesdata.Data;
             showIntan(src,evnt)
-            
+
             for j = 1:10
                 randomize_t0
                 plotData
             end
-            
+
             evnt.Indices = i;
             evnt.EditData = false;
             src.Data = UI.table.timeseriesdata.Data;
             showIntan(src,evnt)
         end
-        
+
         % % % % % % % % % % % % %
         % Spikes
         toggleSpikes
         if UI.panel.spikes.showSpikes.Value==1
             disp('Testing spikes')
             plotData
-            
+
             % Below trace
             UI.panel.spikes.showSpikesBelowTrace.Value = 1;
             showSpikesBelowTrace
             plotData
-            
+
             % Waveforms
             UI.panel.spikes.showSpikeWaveforms.Value = 1;
             showSpikeWaveforms
             plotData
-            
+
             % Spike matrix
             UI.settings.showSpikeMatrix = true;
             for j = 1:10
                 randomize_t0
                 plotData
             end
-            UI.settings.showSpikeMatrix = false;            
-            
+            UI.settings.showSpikeMatrix = false;
+
             % Population dynamics
             UI.panel.spikes.populationRate.Value = 1;
             UI.panel.spikes.populationRateWindow.String = '0.01';
             UI.panel.spikes.populationRateSmoothing.String = '1';
-            tooglePopulationRate            
+            tooglePopulationRate
             for j = 1:10
                 randomize_t0
                 plotData
             end
-            
+
             UI.panel.spikes.populationRateWindow.String = '0.001';
             UI.panel.spikes.populationRateSmoothing.String = '100';
-            tooglePopulationRate            
+            tooglePopulationRate
             for j = 1:10
                 randomize_t0
                 plotData
             end
-            
+
             % Resetting values
             UI.panel.spikes.showSpikesBelowTrace.Value = 0;
             showSpikesBelowTrace
-            
+
             UI.panel.spikes.showSpikeWaveforms.Value = 0;
             showSpikeWaveforms
-            
+
             UI.settings.showSpikeMatrix = false;
         else
             disp('No spikes testing')
         end
-        
+
         % % % % % % % % % % % % %
         % Cell metrics
         toggleMetrics
-        if UI.panel.cell_metrics.useMetrics.Value == 1  
+        if UI.panel.cell_metrics.useMetrics.Value == 1
             disp('Testing cell metrics')
-            
+
             % Test putative cell type filter
             if ~isempty(UI.listbox.cellTypes.String)
                 for i = 1:length(UI.listbox.cellTypes.String)
@@ -4159,7 +4159,7 @@ next=UI.nextViewer;
                     end
                 end
             end
-            
+
             % testing group data
             for i = 1:length(UI.panel.cell_metrics.groupMetric.String)
                 UI.params.groupMetric = UI.panel.cell_metrics.groupMetric.String{i};
@@ -4169,20 +4169,20 @@ next=UI.nextViewer;
                 end
             end
             % Test cell filter
-            
+
         else
             disp('No cell metrics testing')
         end
-        
+
         UI.panel.spikes.showSpikes.Value=0;
         toggleSpikes
-        
+
         UI.panel.cell_metrics.useMetrics.Value = 0;
         toggleMetrics
-        
+
         UI.panel.spikes.populationRate.Value = 0;
         tooglePopulationRate
-        
+
         % % % % % % % % % % % % %
         % Events
         if isfield(UI.data.detectecFiles,'events') && ~isempty(UI.data.detectecFiles.events)
@@ -4190,42 +4190,42 @@ next=UI.nextViewer;
                 UI.settings.eventData = UI.data.detectecFiles.events{j};
                 UI.settings.showEvents(j) = true;
                 showEvents(j)
-                
+
                 if any(UI.settings.showEvents)
                     disp(['Testing events: ', UI.settings.eventData])
                     UI.t0 = data.events.(UI.settings.eventData).time(1)-UI.settings.windowDuration/2;
                     UI.t0 = data.events.(UI.settings.eventData).time(end)-UI.settings.windowDuration/2;
-                    
+
                     % processing_steps
                     UI.settings.processing_steps = true;
                     initTraces
                     randomEvent
-                    
+
                     UI.settings.processing_steps = false;
                     initTraces
                     randomEvent
-                    
+
                     % showEventsBelowTrace
                     UI.settings.showEventsBelowTrace(j) = true;
                     initTraces
                     randomEvent
-                    
+
                     UI.settings.showEventsBelowTrace(j) = false;
                     initTraces
                     randomEvent
-                    
+
                     % showEventsIntervals
                     UI.settings.showEventsIntervals = true;
                     initTraces
                     randomEvent
-                    
+
                     UI.settings.showEventsIntervals = false;
                     initTraces
                     randomEvent
-                    
+
                     flagEvent
                     flagEvent
-                    
+
                     for i = 1:10
                         randomEvent
                     end
@@ -4238,7 +4238,7 @@ next=UI.nextViewer;
         end
         UI.table.events_data.Data(:,4) = {false};
         UI.settings.showEvents(:) = false;
-        
+
         % % % % % % % % % % % % %
         % States
         if ~isempty(UI.panel.states.files.String)
@@ -4246,20 +4246,20 @@ next=UI.nextViewer;
                 UI.panel.states.files.Value = j;
                 UI.settings.statesData = UI.panel.states.files.String{UI.panel.states.files.Value};
                 setStatesData
-                
+
                 if UI.settings.showStates
                     disp(['Testing states: ', UI.settings.statesData])
                     for i = 1:10
                         randomize_t0
                         plotData
-                        
+
                         nextStates
                         plotData
-                        
+
                         previousStates
                         plotData
                     end
-                    
+
                     for i = 1:10
                         UI.panel.states.statesNumber.String = num2str(i);
                         gotoState
@@ -4271,7 +4271,7 @@ next=UI.nextViewer;
                 showStates
             end
         end
-        
+
         % % % % % % % % % % % % %
         % Behavior
         if ~isempty(UI.panel.behavior.files.String)
@@ -4279,26 +4279,26 @@ next=UI.nextViewer;
             for j = 1:length(UI.panel.behavior.files.String)
                 UI.panel.behavior.files.Value = j;
                 setBehaviorData
-                
+
                 if UI.settings.showBehavior
                     disp(['Testing behavior: ' UI.panel.behavior.files.String{UI.panel.behavior.files.Value}])
                     for i = 1:10
                         randomize_t0
                         plotData
-                        
+
                         nextBehavior
                         plotData
-                        
+
                         previousBehavior
                         plotData
-                        
+
                         % Linearize
                         UI.panel.behavior.plotBehaviorLinearized.Value = 1;
                         plotBehaviorLinearized
                         plotData
                         UI.panel.behavior.plotBehaviorLinearized.Value = 0;
                         plotBehaviorLinearized
-                        
+
                         % Below traces
                         UI.panel.behavior.showBehaviorBelowTrace.Value = 1;
                         showBehaviorBelowTrace
@@ -4310,7 +4310,7 @@ next=UI.nextViewer;
                     disp(['No behavior testing for: ' UI.panel.behavior.files.String{UI.panel.behavior.files.Value}])
                 end
             end
-            
+
             % Trials
             try
                 UI.panel.behavior.showTrials.Value = 2;
@@ -4322,7 +4322,7 @@ next=UI.nextViewer;
                     UI.panel.behavior.trialNumber.String = num2str(i);
                     gotoTrial
                     plotData
-                    
+
                     nextTrial
                     plotData
                     previousTrial
@@ -4333,11 +4333,11 @@ next=UI.nextViewer;
             UI.panel.behavior.showBehavior.Value = 0;
             showBehavior
         end
-        
+
         % % % % % % % % % % % % %
         % Other plots
         disp('Testing other plots')
-        
+
         % Spectrogram
         UI.panel.spectrogram.showSpectrogram.Value = 1;
         UI.panel.spectrogram.spectrogramChannel.String = '1';
@@ -4345,13 +4345,13 @@ next=UI.nextViewer;
         UI.panel.spectrogram.freq_low.String = '10';
         UI.panel.spectrogram.freq_step_size.String = '5';
         UI.panel.spectrogram.freq_high.String = '100';
-        
+
         toggleSpectrogram
         plotData
-        
+
         UI.panel.spectrogram.showSpectrogram.Value = 0;
         UI.settings.spectrogram.show = false;
-        
+
         % CSD
         UI.panel.csd.showCSD.Value = 1;
         show_CSD
@@ -4361,7 +4361,7 @@ next=UI.nextViewer;
         end
         UI.panel.csd.showCSD.Value = 0;
         UI.settings.CSD.show = false;
-        
+
         % RMS Noise inset
         disp('Testing RMS inset')
         UI.panel.RMSnoiseInset.showRMSnoiseInset.Value = 1;
@@ -4370,15 +4370,15 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         UI.panel.RMSnoiseInset.filter.Value = 1;
         toggleRMSnoiseInset
         plotData
-        
+
         UI.panel.RMSnoiseInset.filter.Value = 2;
-        toggleRMSnoiseInset 
+        toggleRMSnoiseInset
         plotData
-        
+
         UI.panel.RMSnoiseInset.filter.Value = 3;
         UI.panel.RMSnoiseInset.lowerBand.String = '100';
         UI.panel.RMSnoiseInset.higherBand.String = '200';
@@ -4387,9 +4387,9 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         UI.panel.RMSnoiseInset.showRMSnoiseInset.Value = 0;
-        
+
         % Instantaneous metrics
         disp('Testing instantaneous metrics')
         UI.panel.instantaneousMetrics.showPower.Value = 1;
@@ -4400,7 +4400,7 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         UI.panel.instantaneousMetrics.showPower.Value = 1;
         UI.panel.instantaneousMetrics.showSignal.Value = 1;
         UI.panel.instantaneousMetrics.showPhase.Value = 0;
@@ -4409,7 +4409,7 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         UI.panel.instantaneousMetrics.showPower.Value = 0;
         UI.panel.instantaneousMetrics.showSignal.Value = 1;
         UI.panel.instantaneousMetrics.showPhase.Value = 1;
@@ -4418,7 +4418,7 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         UI.panel.instantaneousMetrics.showPower.Value = 1;
         UI.panel.instantaneousMetrics.showSignal.Value = 0;
         UI.panel.instantaneousMetrics.showPhase.Value = 0;
@@ -4427,40 +4427,40 @@ next=UI.nextViewer;
             randomize_t0
             plotData
         end
-        
+
         UI.panel.instantaneousMetrics.showPower.Value = 0;
         UI.panel.instantaneousMetrics.showSignal.Value = 0;
         UI.panel.instantaneousMetrics.showPhase.Value = 0;
         toggleInstantaneousMetrics
-        
+
         % % % % % % % % % % % % %
         % Resetting settings
         UI.settings = settings_preTest;
         resetZoom
-        initTraces        
+        initTraces
         plotData
-        
+
         TestSuite_toc = toc(TestSuite_tic);
         MsgLog(['Finished test suite (duration: ' num2str(TestSuite_toc,3),' seconds)'],2);
-    end  
-    
+    end
+
     function randomize_t0
     	UI.t0 = rand(1)*(UI.t_total-UI.settings.windowDuration);
     end
-    
-    
+
+
     function benchmarkChannelCount(showStats)
         % Stream from the end of the file, updating twice per window duration
-        
+
         UI.settings.plotStyleDynamicRange = false;
-        
+
         UI.settings.stream = true;
         UI.settings.fileRead = 'bof';
         benchmarkValues = zeros;
-        
+
         channelOrder = [data.session.extracellular.electrodeGroups.channels{:}];
         UI.elements.lower.performance.String = 'Benchmarking...';
-        
+
         for j_displays = 1:5
             if ~UI.settings.stream
                 return
@@ -4469,7 +4469,7 @@ next=UI.nextViewer;
             UI.settings.plotStyle = j_displays;
             while UI.settings.stream && i_stream*5<=numel(channelOrder)
                 UI.settings.channelList = channelOrder(1:i_stream*5);
-                initTraces                
+                initTraces
                 if ~ishandle(UI.fig)
                     return
                 end
@@ -4496,7 +4496,7 @@ next=UI.nextViewer;
                 UI.elements.lower.performance.String = ['Benchmarking ',num2str(i_stream*5),'/', num2str(numel(channelOrder))];
             end
         end
-        
+
         if showStats
             fig_benchmark = figure('name','Summary figure','Position',[50 50 1200 900],'visible','off');
             gca1 = gca(fig_benchmark);
@@ -4505,23 +4505,23 @@ next=UI.nextViewer;
             xlabel(gca1,'Channels'),
             ylabel(gca1,'Plotting time (sec)')
             legend({'Downsampled','Range','Raw','LFP','Image'})
-            
+
             movegui(fig_benchmark,'center'), set(fig_benchmark,'visible','on')
         end
-        
+
         UI.buttons.play1.String = char(9654);
         UI.buttons.play2.String = [char(9655) char(9654)];
     end
-    
+
     function benchmarkDuration(showStats)
-        
+
         UI.settings.plotStyleDynamicRange = false;
         UI.settings.stream = true;
         UI.settings.fileRead = 'bof';
         benchmarkValues = zeros;
         UI.elements.lower.performance.String = 'Benchmarking...';
         durations = 0.3:0.1:2;
-        
+
         for j_displays = 1:5
             if ~UI.settings.stream
                 return
@@ -4537,7 +4537,7 @@ next=UI.nextViewer;
                 initTraces
                 UI.forceNewData = true;
                 resetZoom
-                
+
                 if ~ishandle(UI.fig)
                     return
                 end
@@ -4564,7 +4564,7 @@ next=UI.nextViewer;
                 UI.elements.lower.performance.String = ['Benchmarking ',num2str(i_stream),'/', num2str(numel(durations))];
             end
         end
-        
+
         if showStats
             fig_benchmark = figure('name','Summary figure','Position',[50 50 1200 900],'visible','off');
             gca1 = gca(fig_benchmark);
@@ -4575,11 +4575,11 @@ next=UI.nextViewer;
             legend({'Downsampled','Range','Raw','LFP','Image'})
             movegui(fig_benchmark,'center'), set(fig_benchmark,'visible','on')
         end
-        
+
         UI.buttons.play1.String = char(9654);
         UI.buttons.play2.String = [char(9655) char(9654)];
     end
-    
+
     function goToTimestamp(~,~)
         % Go to a specific timestamp via dialog
         UI.settings.stream = false;
@@ -4626,7 +4626,7 @@ next=UI.nextViewer;
         % Set the window size
         string1 = str2num(UI.elements.lower.windowsSize.String);
         string1 = string1(1);
-        if isnumeric(string1) 
+        if isnumeric(string1)
             if string1 < 0.001
                 string1 = 1;
             elseif string1 > 100
@@ -4688,7 +4688,7 @@ next=UI.nextViewer;
             uiresume(UI.fig);
         end
     end
-    
+
     function setScalingText
         UI.elements.lower.scalingText.String = ['Scaling (range: ',num2str(round(10000./UI.settings.scalingFactor)/10),char(181),'V) '];
     end
@@ -4740,11 +4740,11 @@ next=UI.nextViewer;
                 uiresume(UI.fig);
         end
     end
-    
+
     function getNotes(~,~)
         data.session.general.notes = UI.panel.notes.text.String;
     end
-    
+
     function buttonsChannelTags(src,~)
         % handles the three buttons under the channel tags table
         switch src.String
@@ -4833,7 +4833,7 @@ next=UI.nextViewer;
         UI.settings.showSpikes = ~UI.settings.showSpikes;
         if UI.settings.showSpikes
             UI.panel.spikes.showSpikes.Value = 1;
-            
+
             spikes_fields = fieldnames(data.spikes);
             subfieldstypes = struct2cell(structfun(@class,data.spikes,'UniformOutput',false));
             subfieldssizes = struct2cell(structfun(@size,data.spikes,'UniformOutput',false));
@@ -4864,7 +4864,7 @@ next=UI.nextViewer;
                 YDataList = ['UID';YDataList];
             end
             UI.panel.spikes.setSpikesYData.String = YDataList;
-            
+
             if isempty(UI.panel.spikes.setSpikesYData.Value)
                 UI.panel.spikes.setSpikesYData.Value = 1;
             end
@@ -4872,7 +4872,7 @@ next=UI.nextViewer;
             UI.params.subsetFilter = 1:data.spikes.numcells;
             UI.params.subsetGroups = 1:data.spikes.numcells;
             UI.params.subsetCellType = 1:data.spikes.numcells;
-            
+
             UI.panel.spikes.setSpikesGroupColors.Enable = 'on';
             if UI.panel.spikes.showSpikesBelowTrace.Value == 1
                 UI.panel.spikes.setSpikesYData.Enable = 'on';
@@ -4896,7 +4896,7 @@ next=UI.nextViewer;
             metricsRevision=ce.pipeline.fileFingerprint(metricsFile);
             data.cell_metrics = loadCellMetrics('basepath',basepath,'basename',basename);
             ce.curation.verifyFileRevision(metricsFile,metricsRevision);
-            
+
             % Initialize labels
             if ~isfield(data.cell_metrics, 'labels')
                 data.cell_metrics.labels = repmat({''},1,data.cell_metrics.general.cellCount);
@@ -4905,7 +4905,7 @@ next=UI.nextViewer;
             if ~isfield(data.cell_metrics, 'synapticEffect')
                 data.cell_metrics.synapticEffect = repmat({'Unknown'},1,data.cell_metrics.general.cellCount);
             end
-            
+
             % Initialize groups
             if ~isfield(data.cell_metrics, 'groups')
                 data.cell_metrics.groups = struct();
@@ -4924,7 +4924,7 @@ next=UI.nextViewer;
             subfieldstypes = struct2cell(structfun(@class,data.cell_metrics,'UniformOutput',false));
             subfieldssizes = struct2cell(structfun(@size,data.cell_metrics,'UniformOutput',false));
             subfieldssizes = cell2mat(subfieldssizes);
-            
+
             % Sorting
             idx = ismember(subfieldstypes,{'double','cell'}) & all(subfieldssizes == [1,data.cell_metrics.general.cellCount],2);
             spikes_fields1 = spikes_fields(idx);
@@ -4937,7 +4937,7 @@ next=UI.nextViewer;
                 UI.panel.cell_metrics.sortingMetric.Enable = 'on';
             end
             UI.panel.spikes.setSpikesYData.String{1} = 'Cell metrics';
-            
+
             % Grouping
             idx = ismember(subfieldstypes,{'cell'}) & all(subfieldssizes == [1,data.cell_metrics.general.cellCount],2);
             spikes_fields2 = spikes_fields(idx);
@@ -4951,7 +4951,7 @@ next=UI.nextViewer;
             UI.panel.cell_metrics.defineGroupData.Enable = 'on';
             UI.params.subsetTable = 1:data.cell_metrics.general.cellCount;
             initCellsTable
-            
+
             % Cell type list
             UI.listbox.cellTypes.Enable = 'on';
             [UI.params.cellTypes,~,clusClas] = unique(data.cell_metrics.putativeCellType);
@@ -4960,9 +4960,9 @@ next=UI.nextViewer;
             UI.listbox.cellTypes.String = strcat(UI.params.cellTypes,' (',UI.params.cell_class_count,')');
             UI.listbox.cellTypes.Value = 1:length(UI.params.cellTypes);
             UI.params.subsetCellType = 1:data.cell_metrics.general.cellCount;
-            
+
             UI.panel.spikes.setSpikesGroupColors.String = {'UID','Single color','Electrode groups','Cell metrics'};
-            UI.panel.spikes.setSpikesGroupColors.Value = 4; 
+            UI.panel.spikes.setSpikesGroupColors.Value = 4;
             UI.settings.spikesGroupColors = 4;
         else
             UI.panel.cell_metrics.useMetrics.Value = 0;
@@ -4983,11 +4983,11 @@ next=UI.nextViewer;
         end
         uiresume(UI.fig);
     end
-    
+
     function toggleSpectrogram(~,~)
         numeric_gt_0 = @(n) ~isempty(n) && isnumeric(n) && (n > 0); % numeric and greater than 0
         numeric_gt_oe_0 = @(n) ~isempty(n) && isnumeric(n) && (n >= 0); % Numeric and greater than or equal to 0
-        
+
         if UI.panel.spectrogram.showSpectrogram.Value == 1
             % Channel to use
             channelnumber = str2num(UI.panel.spectrogram.spectrogramChannel.String);
@@ -4999,7 +4999,7 @@ next=UI.nextViewer;
                 MsgLog('The spectrogram channel is not valid',4);
                 return
             end
-            
+
             % Window width
             window1 = str2num(UI.panel.spectrogram.spectrogramWindow.String);
             if numeric_gt_0(window1) && window1<UI.settings.windowDuration
@@ -5010,27 +5010,27 @@ next=UI.nextViewer;
                 MsgLog('The spectrogram window width is not valid',4);
                 return
             end
-            
+
             % Frequency range and step size
             freq_low = str2num(UI.panel.spectrogram.freq_low.String);
             freq_step_size = str2num(UI.panel.spectrogram.freq_step_size.String);
             freq_high = str2num(UI.panel.spectrogram.freq_high.String);
             freq_range = [freq_low : freq_step_size : freq_high];
-            
+
             if numeric_gt_oe_0(freq_low) && numeric_gt_0(freq_step_size) && numeric_gt_0(freq_high) && freq_high > freq_low && numel(freq_range)>1
                 UI.settings.spectrogram.freq_low = freq_low;
                 UI.settings.spectrogram.freq_step_size = freq_step_size;
                 UI.settings.spectrogram.freq_high = freq_high;
                 UI.settings.spectrogram.freq_range = freq_range;
                 UI.settings.spectrogram.show = true;
-                
+
                 % Determining the optioal y-ticks
                 n_min_ticks = 10;
                 y_tick_step_options = [0.1,1,2,5,10,20,50,100,200,500];
-                
-                axis_ticks_optimal = (freq_range(end)-freq_range(1))/n_min_ticks; 
+
+                axis_ticks_optimal = (freq_range(end)-freq_range(1))/n_min_ticks;
                 y_tick_step = interp1(y_tick_step_options,y_tick_step_options,axis_ticks_optimal,'nearest');
-                 
+
                 y_ticks = [y_tick_step*ceil(freq_range(1)/y_tick_step):y_tick_step:y_tick_step*floor(freq_range(end)/y_tick_step)];
                 UI.settings.spectrogram.y_ticks = y_ticks;
             else
@@ -5149,13 +5149,13 @@ next=UI.nextViewer;
         end
         initTraces
         uiresume(UI.fig);
-    end    
-    
+    end
+
     function setSpikesGroupColors(~,~)
         UI.settings.spikesGroupColors = UI.panel.spikes.setSpikesGroupColors.Value;
         uiresume(UI.fig);
     end
-    
+
     function setSpikesYData(~,~)
         UI.settings.spikesYData = UI.panel.spikes.setSpikesYData.String{UI.panel.spikes.setSpikesYData.Value};
         groups = [];
@@ -5207,7 +5207,7 @@ next=UI.nextViewer;
         % initTraces
         uiresume(UI.fig);
     end
-        
+
     function showSpikeWaveforms(~,~)
         numeric_gt_0 = @(n) ~isempty(n) && isnumeric(n) && (n > 0) && (n <= 1); % numeric and greater than 0 and less or equal than 1
         if UI.panel.spikes.showSpikeWaveforms.Value == 1 && isfield(data.session.extracellular,'chanCoords')
@@ -5225,7 +5225,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function showSpikesPCAspace(~,~)
         numeric_gt_0 = @(n) ~isempty(n) && isnumeric(n) && (n > 0) && (n <= data.session.extracellular.nElectrodeGroups); % numeric and greater than 0 and less or equal than nElectrodes
         if UI.panel.spikes.showSpikesPCAspace.Value == 1
@@ -5241,11 +5241,11 @@ next=UI.nextViewer;
             UI.settings.showSpikesPCAspace = false;
             UI.panel.spikes.showSpikesPCAspace.Value = 0;
             MsgLog('The electrode group for the PCA space is not valid',4)
-        end        
+        end
         initTraces
         uiresume(UI.fig);
     end
-        
+
     function showSpikeMatrix(~,~)
         if UI.panel.spikes.showSpikeMatrix.Value == 1
             UI.settings.showSpikeMatrix = true;
@@ -5298,11 +5298,11 @@ next=UI.nextViewer;
         UI.offsets.populationRate = 0.08 * ((UI.settings.detectSpikes && UI.settings.showDetectedSpikesPopulationRate) || (UI.settings.showSpikes && UI.settings.showPopulationRate));
         UI.offsets.detectedSpikes = 0.08 * (UI.settings.detectSpikes && UI.settings.detectedSpikesBelowTrace);
         UI.offsets.detectedEvents = 0.08 * (UI.settings.detectEvents && UI.settings.detectedEventsBelowTrace);
-        UI.offsets.spikeWaveforms = 0.25 * (UI.settings.showWaveformsBelowTrace && ( (UI.settings.showSpikeWaveforms && UI.settings.showSpikes) || (UI.settings.showDetectedSpikeWaveforms && UI.settings.detectSpikes) ) ); 
-        
+        UI.offsets.spikeWaveforms = 0.25 * (UI.settings.showWaveformsBelowTrace && ( (UI.settings.showSpikeWaveforms && UI.settings.showSpikes) || (UI.settings.showDetectedSpikeWaveforms && UI.settings.detectSpikes) ) );
+
         offset_all = 0;
         padding = 0.005;
-        
+
         list = fieldnames(UI.offsets);
         for i = 1:numel(list)
             if UI.offsets.(list{i}) > 0
@@ -5316,7 +5316,7 @@ next=UI.nextViewer;
         end
 
         offset = 0;
-        
+
         for i = 1:numel(list)
             if UI.offsets.(list{i}) == 0
                 UI.dataRange.(list{i}) = [0,1];
@@ -5350,13 +5350,13 @@ next=UI.nextViewer;
                 end
             end
         end
-        
+
         % Filtering channel by channel list
         for j = 1:numel(UI.channels)
             [~,idx] = setdiff(UI.channels{j},UI.settings.channelList);
             UI.channels{j}(idx) = [];
         end
-        
+
         % Filtering channels by brain region list
         for j = 1:numel(UI.channels)
             for k = 1:numel(UI.settings.brainRegionsToHide)
@@ -5364,15 +5364,15 @@ next=UI.nextViewer;
                 UI.channels{j}(ismember(UI.channels{j},channels)) = [];
             end
         end
-        
+
         % Filtering channels by channel coordinates
         for j = 1:numel(UI.channels)
             [~,idx] = setdiff(UI.channels{j},UI.settings.chanCoordsToPlot);
             UI.channels{j}(idx) = [];
         end
-        
+
         channels = [UI.channels{UI.settings.electrodeGroupsToPlot}];
-        
+
         if UI.settings.channelOrder == 1
             UI.channelOrder = [UI.channels{UI.settings.electrodeGroupsToPlot}];
         elseif UI.settings.channelOrder == 2
@@ -5382,7 +5382,7 @@ next=UI.nextViewer;
         elseif UI.settings.channelOrder == 4
             UI.channelOrder = sort([UI.channels{UI.settings.electrodeGroupsToPlot}],'descend');
         end
-        
+
         nChannelsToPlot = numel(UI.channelOrder);
         UI.channelMap = zeros(1,data.session.extracellular.nChannels);
         [idx, idx2]= ismember([data.session.extracellular.electrodeGroups.channels{:}],channels);
@@ -5390,9 +5390,9 @@ next=UI.nextViewer;
         channels_1 = [data.session.extracellular.electrodeGroups.channels{:}];
         UI.channelMap(channels_1(find(idx))) = channels(idx2(idx2~=0));
         padding = UI.settings.ephys_padding + 0.5./numel(UI.channelOrder);
-        
+
         UI.settings.channels_relative_offset = zeros(1,data.session.extracellular.nChannels);
-        
+
         if UI.settings.plotTracesInColumns
             if UI.settings.showChannelNumbers
                 electrodegroup_spacing = 0.13;
@@ -5406,7 +5406,7 @@ next=UI.nextViewer;
         else
             UI.settings.columns = 1;
         end
-        
+
         if nChannelsToPlot == 1
         	channelOffset = 0.5;
         elseif nChannelsToPlot == 0
@@ -5469,7 +5469,7 @@ next=UI.nextViewer;
                 initTraces
             end
         end
-        
+
         if exist('parameters','var') &&~isempty(parameters.events)
             idx = find(strcmp(parameters.events,UI.data.detectecFiles.events));
             if ~isempty(idx)
@@ -5479,7 +5479,7 @@ next=UI.nextViewer;
             end
         end
     end
-    
+
     function initData(basepath,basename)
         UI.channelSelection=[];
         if ~isempty(UI.activityInset) && isvalid(UI.activityInset), UI.activityInset.clear(); end
@@ -5491,13 +5491,13 @@ next=UI.nextViewer;
         UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
         readers.close();
         binaryCache = [];
-        
+
         % Init data and UI settings
         UI.settings.stream = false;
-        
+
         UI.track = true;
         UI.t_total = 0; % Length of the recording in seconds
-        
+
         % Restting UI and imported data
         UI.settings.showKilosort = false;
         UI.settings.showKlusta = false;
@@ -5528,11 +5528,11 @@ next=UI.nextViewer;
         UI.settings.intan_showAux = false;
         UI.settings.intan_showDigital = false;
         UI.settings.spectrogram.show = false;
-        
+
         % Resetting Ephys data analysis
         UI.settings.audioPlay = false;
         UI.panel.audio.playAudio.Value = 0;
-        
+
         UI.settings.instantaneousMetrics.show = false;
         UI.settings.instantaneousMetrics.showPower = false;
         UI.settings.instantaneousMetrics.showSignal = false;
@@ -5544,21 +5544,21 @@ next=UI.nextViewer;
 
         UI.settings.plotRMSnoiseInset = false;
         UI.panel.RMSnoiseInset.showRMSnoiseInset.Value = 0;
-        
+
         UI.settings.spectrogram.show = false;
         UI.panel.spectrogram.showSpectrogram.Value = 0;
-        
+
         UI.settings.CSD.show = false;
         UI.panel.csd.showCSD.Value = 0;
-        
+
         UI.table.cells.Data = {};
         UI.listbox.cellTypes.String = {''};
-        
+
         % Initialize the data
         UI.data.basepath = basepath;
         UI.data.basename = basename;
         cd(UI.data.basepath)
-        
+
         sessionFile=ce.io.canonicalPath(fullfile(basepath,[basename,'.session.mat']));
         sessionRevision='';
         if isfile(sessionFile), sessionRevision=ce.pipeline.fileFingerprint(sessionFile); end
@@ -5570,7 +5570,7 @@ next=UI.nextViewer;
         elseif ~isfield(data,'session')
             data.session = sessionTemplate(UI.data.basepath,'showGUI',true,'basename',basename);
         end
-        
+
         if newSession && isempty(sessionRevision) && isfile(sessionFile)
             createdRevision=ce.pipeline.fileFingerprint(sessionFile);
             createdSession=load(sessionFile,'session');
@@ -5602,7 +5602,7 @@ next=UI.nextViewer;
         end
         UI.t1 = UI.t0;
         UI.t0_track = UI.t0;
-        
+
         % UI.settings.colormap
         try
             if data.session.extracellular.nElectrodeGroups == size(data.session.neuroScope2.colors,1)
@@ -5630,10 +5630,10 @@ next=UI.nextViewer;
             UI.panel.general.plotStyle.Value = UI.settings.plotStyle;
             UI.panel.general.colorScale.Value = UI.settings.greyScaleTraces;
             UI.settings.scalingFactor = data.session.neuroScope2.scalingFactor;
-            setScalingText            
+            setScalingText
             UI.plot_axis1.Color = UI.settings.background;
             UI.plot_axis1.XColor = UI.settings.primaryColor;
-            
+
             if UI.settings.showChannelNumbers
                 set(UI.plot_axis1,'XLim',[-0.015*UI.settings.windowDuration,UI.settings.windowDuration])
             end
@@ -5641,31 +5641,31 @@ next=UI.nextViewer;
                 UI.settings.ephys_padding = 0.015;
             else
                 UI.settings.ephys_padding = 0.05;
-            end            
+            end
         end
-        
+
         UI.settings.leastSignificantBit = data.session.extracellular.leastSignificantBit;
         UI.fig.UserData.leastSignificantBit = UI.settings.leastSignificantBit;
-        
+
         UI.settings.precision = data.session.extracellular.precision;
-        
+
         % Getting notes
         if isfield(data.session.general,'notes')
             UI.panel.notes.text.String = data.session.general.notes;
         end
-        
+
         updateElectrodeGroupsList
         updateChannelTags
         updateChannelList
         updateBrainRegionList
-        
+
         if data.session.extracellular.nElectrodeGroups<2
             UI.settings.extraSpacing = false;
             UI.panel.general.extraSpacing.Value = 0;
         end
-        
+
         UI.fig.Name = ['NeuroScope2   -   session: ', UI.data.basename, ', basepath: ', UI.data.basepath];
-        
+
         if isfield(data.session.extracellular,'fileName') && ~isempty(data.session.extracellular.fileName)
             UI.data.fileName = fullfile(basepath,data.session.extracellular.fileName);
         else
@@ -5673,7 +5673,7 @@ next=UI.nextViewer;
         end
         UI.fid.ephys = readers.open('ephys',UI.data.fileName);
         s1 = dir(UI.data.fileName);
-            
+
         if isfield(data.session.extracellular,'fileNameLFP') && ~isempty(data.session.extracellular.fileNameLFP)
             UI.data.fileNameLFP = fullfile(basepath,data.session.extracellular.fileNameLFP);
         elseif exist(fullfile(basepath,[UI.data.basename '.lfp']),'file')
@@ -5685,7 +5685,7 @@ next=UI.nextViewer;
         end
         UI.fid.lfp = readers.open('lfp',UI.data.fileNameLFP);
         s2 = dir(UI.data.fileNameLFP);
-            
+
         if ~isfield(UI,'priority')
             UI.priority = 'dat';
         elseif strcmpi(UI.priority,'dat')
@@ -5695,7 +5695,7 @@ next=UI.nextViewer;
             UI.settings.plotStyle = 4;
             UI.panel.general.plotStyle.Value = UI.settings.plotStyle;
         end
-        
+
         if ~isempty(s1) && ~strcmp(UI.priority,'lfp')
             UI.t_total = ce.io.binarySampleCount(UI.fid.ephys,data.session.extracellular.nChannels,UI.settings.precision)/data.session.extracellular.sr;
         elseif ~isempty(s2)
@@ -5706,16 +5706,16 @@ next=UI.nextViewer;
             warning('NeuroScope2: Binary data does not exist')
         end
         UI.forceNewData = true;
-        
+
         % Detecting CellExplorer/Buzcode files
         UI.data.detectecFiles = detectCellExplorerFiles(UI.data.basepath,UI.data.basename);
-        
+
         % Events: basename.*.events.mat
         updateEventsDataList
-        
+
         % Timeseries: basename.*.timeseries.mat
         updateTimeSeriesDataList2
-        
+
         if isfield(UI.data.detectecFiles,'states') && ~isempty(UI.data.detectecFiles.states)
             UI.panel.states.files.String = UI.data.detectecFiles.states;
             UI.settings.statesData = UI.data.detectecFiles.states{1};
@@ -5728,10 +5728,10 @@ next=UI.nextViewer;
         else
             UI.panel.behavior.files.String = {''};
         end
-        
+
         % Timeseries files
         updateTimeSeriesDataList
-        
+
         % Defining flexible panel heights for lists of electrode groups, channel tags and analog and digital timeseries
         tableHeights_ElectrodeGroups = max([data.session.extracellular.nElectrodeGroups*18+50,200]);
         if isfield(UI,'channelTags') && ~isempty(UI.channelTags)
@@ -5740,16 +5740,16 @@ next=UI.nextViewer;
             nTags = 1;
         end
         tableHeights_ChannelTags = nTags*18+30;
-        
+
         if isfield(data.session,'timeSeries') && ~isempty(data.session.timeSeries)
             nfiles = numel(fieldnames(data.session.timeSeries));
         else
             nfiles = 0;
         end
         tableHeights_Timeseries3 = nfiles*18+30;
-        
+
         ce.ui.layout.fitScrollingStack(UI.panel.general.main,UI.panel.general.main1);
-        
+
         % Defining flexible panel heights for events and timeseries files
         if isfield(UI.data.detectecFiles,'events')
             nfiles = numel(UI.data.detectecFiles.events);
@@ -5758,14 +5758,14 @@ next=UI.nextViewer;
         end
         % Keep the event browser usable when measured controls fill the sidebar.
         tableHeights_Events = max(180,nfiles*18+50);
-        
+
         if isfield(UI.data.detectecFiles,'timeseries')
             nfiles = numel(UI.data.detectecFiles.timeseries);
         else
             nfiles = 0;
         end
         tableHeights_TimeSeries = nfiles*18+30;
-        
+
         ce.ui.layout.fitScrollingStack(UI.panel.other.main,UI.panel.other.main1);
 
         % Data-derived defaults apply only until the user chooses a height.
@@ -5775,17 +5775,17 @@ next=UI.nextViewer;
         UI.tableSections.events.setAutomaticHeight(tableHeights_Events);
         UI.tableSections.timeSeries.setAutomaticHeight(max(80,tableHeights_TimeSeries));
         UI.sidebarRegistry.flush();
-        
-        
+
+
         % Generating epoch interval-visualization
         delete(UI.epochAxes.Children)
         if isfield(data.session,'epochs')
-            epochVisualization(data.session.epochs,UI.epochAxes,0,1); 
+            epochVisualization(data.session.epochs,UI.epochAxes,0,1);
             if UI.t_total>0
                 set(UI.epochAxes,'XLim',[0,UI.t_total])
             end
         end
-        
+
         refreshOverviewLanes
         UI.recordingOverview.setWindow(UI.t0,UI.settings.windowDuration,UI.t_total);
         reloadBookmarks
@@ -5799,7 +5799,7 @@ next=UI.nextViewer;
         if isfield(data.session.extracellular,'chanCoords') && isfield(data.session.extracellular.chanCoords,'x') &&~isempty(data.session.extracellular.chanCoords.x) && ~isempty(data.session.extracellular.chanCoords.y)
             chanCoordsVisualization(data.session.extracellular.chanCoords,UI.chanCoordsAxes);
             updateChanCoordsColorHighlight
-            
+
             image_toolbox_installed = isToolboxInstalled('Image Processing Toolbox');
             if ~verLessThan('matlab', '9.5') && image_toolbox_installed
                 x_lim_data = [min(data.session.extracellular.chanCoords.x),max(data.session.extracellular.chanCoords.x)];
@@ -5810,14 +5810,14 @@ next=UI.nextViewer;
                 addlistener(UI.plotpoints.roi_ChanCoords,'ROIMoved',@updateChanCoordsPlot);
             end
         end
-        
+
         if newSession
             UI.savedDraft=struct('session',data.session,'events',struct);
             UI.eventRevisions=struct; UI.metricRevision='';
         end
         setRecentSessions
     end
-    
+
     function setRecentSessions
         if isdeployed
             CellExplorer_path = pwd;
@@ -5864,39 +5864,39 @@ next=UI.nextViewer;
             UI.t_total = ce.io.binarySampleCount(UI.fid.ephys,data.session.extracellular.nChannels,UI.settings.precision)/data.session.extracellular.sr;
         elseif ~isempty(s2)
             UI.t_total = ce.io.binarySampleCount(UI.fid.lfp,data.session.extracellular.nChannels,lfpPrecision)/data.session.extracellular.srLfp;
-        end        
+        end
     end
-    
+
     function movingSlider(src,evnt)
         if sliderMovedManually
             UI.t0 = valid_t0((UI.t_total-UI.settings.windowDuration)*evnt.AffectedObject.Value/100);
             UI.elements.lower.time.String = num2str(UI.t0);
             setTimeText(UI.t0)
-            
+
             if ~UI.settings.stickySelection
                 UI.selectedChannels = [];
                 UI.selectedUnits = [];
                 UI.selectedUnits = [];
                 UI.selectedUnitsColors = [];
             end
-            
+
             % Plotting data
             plotData;
-            
+
             % Updating epoch axes
             UI.recordingOverview.setWindow(UI.t0,UI.settings.windowDuration,UI.t_total);
-            UI.settings.stream = false;            
+            UI.settings.stream = false;
         end
         sliderMovedManually = true;
     end
-    
+
     function p1 = plotStates(statesData,clr)
         statesData = statesData - UI.t0;
         ydata = [0 1];
         p1 = patch(UI.plot_axis1,double([statesData,flip(statesData,2)])',[ydata(1);ydata(1);ydata(2);ydata(2)]*ones(1,size(statesData,1)),clr,'EdgeColor',clr,'HitTest','off');
         alpha(p1,0.3);
     end
-    
+
     function finishIntervalSelection(actionType)
         if polygon1.cleanExit
             n_points = numel(polygon1.coords);
@@ -5929,7 +5929,7 @@ next=UI.nextViewer;
         end
         uiresume(UI.fig);
     end
-    
+
     function ClickPlot(~,~)
         UI.settings.stream = false;
         % handles clicks on the main axes
@@ -5943,8 +5943,8 @@ next=UI.nextViewer;
 
         switch selectiontype
 
-            case 'normal' % left mouse button                
-                
+            case 'normal' % left mouse button
+
                 if UI.settings.addEventonClick == 1 % Adding new event
                     data.events.(UI.settings.eventData).added = unique([data.events.(UI.settings.eventData).added;t_click]);
                     refreshOverviewLanes
@@ -5955,7 +5955,7 @@ next=UI.nextViewer;
                 elseif UI.settings.addEventonClick > 1 % Adding new interval
                     polygon1.coords = [polygon1.coords;t_click];
                     polygon1.counter = polygon1.counter +1;
-                    
+
                     n_points = numel(polygon1.coords);
                     polygon1.handle2(polygon1.counter) = line(UI.plot_axis1,polygon1.coords(end)*[1,1]- UI.t0,[0,1],'color',[0.5 0.5 0.5], 'HitTest','off');
                     if n_points>1
@@ -5971,14 +5971,14 @@ next=UI.nextViewer;
                     else
                         % polygon1.handle(polygon1.counter) = [];
                     end
-                    
+
                     if polygon1.counter > 1
                         set(polygon1.handle2(polygon1.counter-1),'Visible','off');
                     end
                 else % Otherwise show cursor time
                     UI.elements.lower.performance.String = ['Cursor: ',num2str(t_click),' sec'];
                 end
-                
+
             case 'alt' % right mouse button
 
                 % Removing/flagging events
@@ -6006,17 +6006,17 @@ next=UI.nextViewer;
                     finishIntervalSelection(UI.settings.addEventonClick)
                     UI.settings.addEventonClick = 0;
                 end
-                
+
             case 'extend' % middle mouse button
 
                 if UI.settings.addEventonClick > 1 % Adding new interval
-                    
-                    if polygon1.counter > 1                        
+
+                    if polygon1.counter > 1
                         polygon1.coords = polygon1.coords(1:end-1);
                         set(polygon1.handle(polygon1.counter),'Visible','off');
                         set(polygon1.handle2(polygon1.counter),'Visible','off');
                         polygon1.counter = polygon1.counter-1;
-                        polygon1.handle2(polygon1.counter) = line(UI.plot_axis1,polygon1.coords(end)*[1,1],[0,1],'color',[0.5 0.5 0.5], 'HitTest','off');                        
+                        polygon1.handle2(polygon1.counter) = line(UI.plot_axis1,polygon1.coords(end)*[1,1],[0,1],'color',[0.5 0.5 0.5], 'HitTest','off');
                     elseif polygon1.counter < 2
                         UI.settings.addEventonClick = 0;
                         set(UI.fig,'Pointer','arrow')
@@ -6024,7 +6024,7 @@ next=UI.nextViewer;
                     end
 
                 elseif UI.settings.showSpikes && ~UI.settings.normalClick
-                    
+
                     [~,In] = min(hypot((spikes_raster.x(:)-um_axes(1,1)),(spikes_raster.y(:)-um_axes(1,2))));
                     UID = spikes_raster.UID(In);
                     if ~isempty(UID)
@@ -6036,7 +6036,7 @@ next=UI.nextViewer;
                     end
 
                 else
-                    
+
                     channels = sort([UI.channels{UI.settings.electrodeGroupsToPlot}]);
                     x1 = (ones(size(ephys.traces(:,channels),2),1)*[1:size(ephys.traces(:,channels),1)]/size(ephys.traces(:,channels),1)*UI.settings.windowDuration/UI.settings.columns)'+UI.settings.channels_relative_offset(channels);
                     y1 = (ephys.traces(:,channels)-UI.channelOffset(channels));
@@ -6069,29 +6069,29 @@ next=UI.nextViewer;
                             UI.elements.lower.performance.String = ['Selected channels: ',num2str(UI.selectedChannels)];
                         end
                     end
-                end                
+                end
             case 'open'
                 resetZoom
-                
+
             otherwise
                 UI.elements.lower.performance.String = ['Cursor: ',num2str(t_click),' sec'];
         end
     end
-    
+
     function ClickEpochs(~,~)
         UI.settings.stream = false;
         um_axes = get(UI.epochAxes,'CurrentPoint');
         t0_CurrentPoint = um_axes(1,1);
-        
+
         switch get(UI.fig, 'selectiontype')
             case 'normal' % left mouse button
-                
+
                 % t0
                 UI.t0 = t0_CurrentPoint;
                 uiresume(UI.fig);
-                
+
             case 'alt' % right mouse button
-                
+
                 % Onset of selected epoch
                 t_startTimes = [];
                 for i = 1:numel(data.session.epochs)
@@ -6106,9 +6106,9 @@ next=UI.nextViewer;
                     UI.t0 = max(t_startTimes);
                     uiresume(UI.fig);
                 end
-                
+
             case 'extend' % middle mouse button
-                
+
                 % Goes to closest event
                 try
                     t_events = data.events.(UI.settings.eventData).time;
@@ -6117,12 +6117,12 @@ next=UI.nextViewer;
                     uiresume(UI.fig);
                 end
             case 'open' % double click
-                
+
             otherwise
-                
+
         end
     end
-    
+
     function resetZoom
         if UI.settings.showChannelNumbers
             set(UI.plot_axis1,'XLim',[-0.015*UI.settings.windowDuration,UI.settings.windowDuration],'YLim',[0,1])
@@ -6130,19 +6130,19 @@ next=UI.nextViewer;
             set(UI.plot_axis1,'XLim',[0,UI.settings.windowDuration],'YLim',[0,1])
         end
     end
-                
+
     function updateChanCoordsPlot(~,~)
         UI.settings.stream = false;
         pos = UI.plotpoints.roi_ChanCoords.Position;
         x1 = [pos(1),pos(1)+pos(3),pos(1)+pos(3),pos(1)];
         y1 = [pos(2),pos(2),pos(2)+pos(4),pos(2)+pos(4)];
         UI.settings.chanCoordsToPlot = find(inpolygon(data.session.extracellular.chanCoords.x,data.session.extracellular.chanCoords.y, x1 ,y1));
-        
+
         updateChanCoordsColorHighlight
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function updateChanCoordsColorHighlight
         if isfield(data.session.extracellular,'chanCoords')
             try
@@ -6163,7 +6163,7 @@ next=UI.nextViewer;
             t0 = 0;
         end
     end
-    
+
     function [channel_out,channel_valid] = validate_channel(channel_field)
         channel_valid = true;
         channelnumber = str2num(channel_field);
@@ -6183,21 +6183,21 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function editBrainregionList(~,~)
         brainRegions = fieldnames(data.session.brainRegions);
         UI.settings.brainRegionsToHide = brainRegions(~[UI.table.brainRegions.Data{:,1}]);
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function buttonChannelList(~,~)
         channelOrder = [data.session.extracellular.electrodeGroups.channels{:}];
         UI.settings.channelList = channelOrder(UI.listbox.channelList.Value);
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function editChannelTags(~,evnt)
         if evnt.Indices(1,2) == 6 & isnumeric(str2num(evnt.NewData))
             data.session.channelTags.(UI.table.channeltags.Data{evnt.Indices(1,1),2}).channels = str2num(evnt.NewData);
@@ -6241,7 +6241,7 @@ next=UI.nextViewer;
             uiresume(UI.fig);
         end
     end
-    
+
     function table_events_click(~,evnt)
         if ~isempty(evnt.Indices) && size(evnt.Indices,1) == 1 && evnt.Indices(2) == 1 && isfield(UI,'colors_events')
             colorpick = UI.colors_events(evnt.Indices(1),:);
@@ -6254,7 +6254,7 @@ next=UI.nextViewer;
             uiresume(UI.fig);
         end
     end
-    
+
     function table_timeseries_click(~,evnt)
         if isfield(UI.data.detectecFiles,'timeseries') && ~isempty(evnt.Indices) && size(evnt.Indices,1) == 1 && evnt.Indices(2) == 1
             colorpick = UI.colors_timeseries(evnt.Indices(1),:);
@@ -6302,7 +6302,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function changeTraceFilter(src,~)
         enabled=UI.panel.general.filterToggle.Value || strcmp(src.Style,'edit');
         if ~enabled, UI.settings.filterTraces=false; uiresume(UI.fig); return; end
@@ -6335,13 +6335,13 @@ next=UI.nextViewer;
 
     function updateElectrodeGroupsList
         % Updates the list of electrode groups
-        
+
         if isfield(data.session.extracellular,'electrodeGroups')
             tableData = {};
             if isfield(data.session.extracellular,'electrodeGroups') && isfield(data.session.extracellular.electrodeGroups,'channels') && isnumeric(data.session.extracellular.electrodeGroups.channels)
                 data.session.extracellular.electrodeGroups.channels = num2cell(data.session.extracellular.electrodeGroups.channels,2)';
             end
-            
+
             if ~isempty(data.session.extracellular.electrodeGroups.channels) && ~isempty(data.session.extracellular.electrodeGroups.channels{1})
                 nTotal = numel(data.session.extracellular.electrodeGroups.channels);
             else
@@ -6350,7 +6350,7 @@ next=UI.nextViewer;
             classColorsHex = rgb2hex(UI.colors);
             classColorsHex = cellstr(classColorsHex(:,2:end));
             colored_string = strcat('<html><BODY bgcolor="',classColorsHex','">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</BODY></html>');
-            
+
             for fn = 1:nTotal
                 tableData{fn,1} = true;
                 tableData{fn,2} = colored_string{fn};
@@ -6361,7 +6361,7 @@ next=UI.nextViewer;
                 else
                     tableData{fn,5} = '';
                 end
-                
+
             end
             UI.table.electrodeGroups.Data = tableData;
         else
@@ -6369,10 +6369,10 @@ next=UI.nextViewer;
         end
         UI.settings.electrodeGroupsToPlot = 1:data.session.extracellular.nElectrodeGroups;
     end
-    
+
     function updateChannelList
         if isfield(data.session.extracellular,'electrodeGroups')
-            
+
             UI.settings.channelList = [data.session.extracellular.electrodeGroups.channels{:}];
             colored_string = DefineChannelListColors;
             UI.listbox.channelList.String = colored_string(UI.settings.channelList);
@@ -6384,7 +6384,7 @@ next=UI.nextViewer;
             UI.listbox.channelList.Max = 1;
             UI.listbox.channelList.Value = 1;
         end
-        
+
         function colored_string = DefineChannelListColors
             groupColorsHex = rgb2hex(UI.colors*0.7);
             groupColorsHex = cellstr(groupColorsHex(:,2:end));
@@ -6392,13 +6392,13 @@ next=UI.nextViewer;
             for fn = 1:size(groupColorsHex,1)
                 channelColorsHex(data.session.extracellular.electrodeGroups.channels{fn}) = groupColorsHex(fn);
             end
-            
+
             classNumbers = cellstr(num2str([1:length(UI.settings.channelList)]'));
             classNumbers = regexprep(classNumbers, ' ', '&nbsp;&nbsp;');
             colored_string = strcat('<html><BODY bgcolor="',channelColorsHex,'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<font color="white">Channel&nbsp;&nbsp;', classNumbers, '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font></BODY>',classNumbers, '.&nbsp;</html>');
         end
     end
-    
+
     function updateBrainRegionList
         if isfield(data.session,'brainRegions') & ~isempty(data.session.brainRegions)
             brainRegions = fieldnames(data.session.brainRegions);
@@ -6415,8 +6415,8 @@ next=UI.nextViewer;
         end
         UI.table.brainRegions.Data =  tableData;
     end
-    
-    function updateEventsDataList        
+
+    function updateEventsDataList
         % Updates the list of events
         tableData = {};
         if isfield(UI.data.detectecFiles,'events') && ~isempty(UI.data.detectecFiles.events)
@@ -6440,7 +6440,7 @@ next=UI.nextViewer;
             UI.table.events_data.Data =  {''};
         end
     end
-    
+
     function updateTimeSeriesDataList2
         if isfield(UI.data.detectecFiles,'timeseries') && ~isempty(UI.data.detectecFiles.timeseries)
             UI.panel.timeseries.files.String = UI.data.detectecFiles.timeseries;
@@ -6448,7 +6448,7 @@ next=UI.nextViewer;
         else
             UI.panel.timeseries.files.String = {''};
         end
-        
+
         % Updates the list of timeseries
         tableData = {'','',false,'Full trace','',''};
         if isfield(UI.data.detectecFiles,'timeseries') && ~isempty(UI.data.detectecFiles.timeseries)
@@ -6474,7 +6474,7 @@ next=UI.nextViewer;
             UI.table.timeseries_data.Data =  tableData;
         end
     end
-    
+
     function updateTimeSeriesDataList % binary files
         if isfield(data.session,'timeSeries') & ~isempty(data.session.timeSeries)
             timeSeries = fieldnames(data.session.timeSeries);
@@ -6484,7 +6484,7 @@ next=UI.nextViewer;
                 tableData{fn,2} = timeSeries{fn};
                 tableData{fn,3} = (data.session.timeSeries.(timeSeries{fn}).fileName);
                 tableData{fn,4} = [num2str(data.session.timeSeries.(timeSeries{fn}).nChannels)];
-                
+
                 % Defining channel labels
                 UI.settings.traceLabels.(timeSeries{fn}) = strcat(repmat({timeSeries{fn}},data.session.timeSeries.(timeSeries{fn}).nChannels,1),num2str([1:data.session.timeSeries.(timeSeries{fn}).nChannels]'));
                 if isfield(data.session,'inputs')
@@ -6528,7 +6528,7 @@ next=UI.nextViewer;
                 else
                     tableData{i,7} = '';
                 end
-                
+
             end
             UI.table.channeltags.Data = tableData;
         else
@@ -6580,7 +6580,7 @@ next=UI.nextViewer;
                 UI.settings.showEvents(table_call_row) = true;
                 showEvents(table_call_row)
                 UI.table.events_data.Data(:,4) = {false};
-                UI.table.events_data.Data{table_call_row,4} = true;                
+                UI.table.events_data.Data{table_call_row,4} = true;
                 setActiveEvents(value1)
             else
                 UI.settings.showEvents(table_call_row) = false;
@@ -6588,7 +6588,7 @@ next=UI.nextViewer;
                 if strcmp(UI.settings.eventData,eventName) && any(UI.settings.showEvents)
                     idx = find(UI.settings.showEvents);
                     eventName = UI.data.detectecFiles.events{idx(1)};
-                    UI.table.events_data.Data{idx(1),4} = true;    
+                    UI.table.events_data.Data{idx(1),4} = true;
                     UI.settings.eventData = eventName;
                     setActiveEvents(true)
                 else
@@ -6598,7 +6598,7 @@ next=UI.nextViewer;
                 uiresume(UI.fig);
             end
         elseif table_call_column==4 % Active
-            if value1                
+            if value1
                 if src.Data{table_call_row,3}
                     UI.settings.eventData = eventName;
                     UI.table.events_data.Data(:,4) = {false};
@@ -6649,12 +6649,12 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function setActiveEvents(state_value1)
         if ishandle(epoch_plotElements.events)
             delete(epoch_plotElements.events)
         end
-        
+
         if state_value1
             UI.panel.events.eventNumber.String = num2str(UI.settings.iEvent);
             UI.panel.events.eventCount.String = ['nEvents: ' num2str(numel(data.events.(UI.settings.eventData).time))];
@@ -6711,7 +6711,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function nextEvent(~,~)
         UI.settings.stream = false;
         if any(UI.settings.showEvents)
@@ -6722,7 +6722,7 @@ next=UI.nextViewer;
                 UI.panel.events.eventNumber.String = num2str(UI.settings.iEvent);
                 UI.t0 = data.events.(UI.settings.eventData).time(UI.settings.iEvent)-UI.settings.windowDuration/2;
                 uiresume(UI.fig);
-            end            
+            end
         end
     end
 
@@ -6807,7 +6807,7 @@ next=UI.nextViewer;
             uiresume(UI.fig);
         end
     end
-    
+
     function flagEvent(~,~)
         UI.settings.stream = false;
         if any(UI.settings.showEvents)
@@ -6828,7 +6828,7 @@ next=UI.nextViewer;
             uiresume(UI.fig);
         end
     end
-    
+
     function addEvent(~,~)
         UI.settings.stream = false;
         if any(UI.settings.showEvents)
@@ -6841,7 +6841,7 @@ next=UI.nextViewer;
             MsgLog('Before adding events you must open an event file',2);
         end
     end
-    
+
     function addInterval(~,~)
         UI.settings.stream = false;
         if any(UI.settings.showEvents)
@@ -6850,7 +6850,7 @@ next=UI.nextViewer;
             end
             UI.settings.addEventonClick = 2;
             UI.streamingText = text(UI.plot_axis1,UI.settings.windowDuration/2,1,'Adding event intervals to active events: Left mouse click to define boundaries of intervals -  complete with right mouse click, cancel last point with middle mouse click','FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','center','color',UI.settings.primaryColor);
-            
+
             hold(UI.plot_axis1, 'on');
             polygon1.handle = gobjects(0);
             polygon1.counter = 0;
@@ -6862,7 +6862,7 @@ next=UI.nextViewer;
             MsgLog('Before adding events you must open an event file',2);
         end
     end
-    
+
     function removeInterval(~,~)
         UI.settings.stream = false;
         if any(UI.settings.showEvents)
@@ -6871,7 +6871,7 @@ next=UI.nextViewer;
             end
             UI.settings.addEventonClick = 3;
             UI.streamingText = text(UI.plot_axis1,UI.settings.windowDuration/2,1,'Removing event intervals from active events: Left click axes to define interval - complete with right click, cancel last point with middle click','FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','center','color',UI.settings.primaryColor);
-            
+
             hold(UI.plot_axis1, 'on');
             polygon1.handle = gobjects(0);
             polygon1.counter = 0;
@@ -6883,7 +6883,7 @@ next=UI.nextViewer;
             MsgLog('Before adding events you must open an event file',2);
         end
     end
-    
+
     function saveEventDraft(name)
         assert(isfield(UI.eventRevisions,name),'ce:curation:MissingRevision','Reload events before saving.');
         file=fullfile(basepath,[basename,'.',name,'.events.mat']);
@@ -6964,7 +6964,7 @@ next=UI.nextViewer;
             end
         end
     end
-    
+
     function initTimeseries(timeserieData,table_call_row)
         % Loading timeserie data
         if exist(fullfile(basepath,[basename,'.',timeserieData,'.timeseries.mat']),'file')
@@ -6975,7 +6975,7 @@ next=UI.nextViewer;
                 end
                 if size(data.timeseries.(timeserieData).data,1) ~= size(data.timeseries.(timeserieData).timestamps,1)
                     data.timeseries.(timeserieData).data = data.timeseries.(timeserieData).data';
-                end                
+                end
             end
             UI.settings.timeseries.(timeserieData).show = true;
             UI.settings.timeseries.(timeserieData).range = 'Full trace';
@@ -6984,7 +6984,7 @@ next=UI.nextViewer;
             UI.table.timeseries_data.Data{table_call_row,5} = '0 1'; % Custom limits
             UI.settings.timeseries.(timeserieData).channels = 1:size(data.timeseries.(timeserieData).data,2);
             UI.table.timeseries_data.Data{table_call_row,6} = num2str(UI.settings.timeseries.(timeserieData).channels); % Channels
-            
+
             UI.settings.timeseries.(timeserieData).lowerBoundary = min(data.timeseries.(timeserieData).data);
             UI.settings.timeseries.(timeserieData).upperBoundary = max(data.timeseries.(timeserieData).data);
         else
@@ -7024,7 +7024,7 @@ next=UI.nextViewer;
                 for i = 1:length(statenames)
                     states_new = [states_new;i*ones(size(states.(statenames{i})))];
                     timestamps = [timestamps;states.(statenames{i})(:,1)];
-                end                
+                end
                 data.states.(UI.settings.statesData).idx.states = states_new;
                 data.states.(UI.settings.statesData).idx.timestamps = timestamps;
                 data.states.(UI.settings.statesData).idx.statenames = statenames;
@@ -7077,7 +7077,7 @@ next=UI.nextViewer;
             end
         end
     end
-    
+
     function timestamps = getTimestampsFromStates
         timestamps = [];
         if isfield(data.states.(UI.settings.statesData),'ints')
@@ -7097,7 +7097,7 @@ next=UI.nextViewer;
         UI.settings.showBehavior = false;
         showBehavior;
     end
-    
+
     function showBehavior(~,~) % Behavior (CellExplorer/buzcode)
         if UI.panel.behavior.showBehavior.Value == 0
             UI.settings.showBehavior = false;
@@ -7136,7 +7136,7 @@ next=UI.nextViewer;
             uiresume(UI.fig);
         end
     end
-    
+
     function previousBehavior(~,~)
         UI.settings.stream = false;
         if UI.settings.showBehavior
@@ -7144,7 +7144,7 @@ next=UI.nextViewer;
             uiresume(UI.fig);
         end
     end
-    
+
     function initAnalysisToolsMenu
         if ~verLessThan('matlab', '9.3')
             menuLabel = 'Text';
@@ -7153,10 +7153,10 @@ next=UI.nextViewer;
             menuLabel = 'Label';
             menuSelectedFcn = 'Callback';
         end
-        
+
         analysisTools = what('analysis_tools');
         analysisToolsPackages = analysisTools.packages;
-        
+
         for j = 1:length(analysisToolsPackages)
             analysisTools = what(['analysis_tools/',analysisToolsPackages{j}]);
             analysisToolsOptions = cellfun(@(X) X(1:end-2),analysisTools.m,'UniformOutput', false);
@@ -7174,9 +7174,9 @@ next=UI.nextViewer;
         UI.settings.stream = false;
         % Spike data
         summaryfig = figure('name','Summary figure','Position',[50 50 1200 900],'visible','off');
-        ax1 = axes(summaryfig,'XLim',[0,UI.t_total],'title','Summary figure','YLim',[0,1],'YTickLabel',[],'Color',UI.settings.background,'Position',[0.05 0.07 0.9 0.88],'XColor','k','TickDir','out'); hold on, 
+        ax1 = axes(summaryfig,'XLim',[0,UI.t_total],'title','Summary figure','YLim',[0,1],'YTickLabel',[],'Color',UI.settings.background,'Position',[0.05 0.07 0.9 0.88],'XColor','k','TickDir','out'); hold on,
         xlabel('Time (s)')
-        
+
         if UI.settings.showSpikes
             dataRange_spikes = UI.dataRange.spikes;
             temp = reshape(struct2array(UI.dataRange),2,[]);
@@ -7186,12 +7186,12 @@ next=UI.nextViewer;
             UI.dataRange.spikes(2) = 0.97;
             spikesBelowTrace = UI.settings.spikesBelowTrace;
             UI.settings.spikesBelowTrace = true;
-            
+
             plotSpikeData(0,UI.t_total,UI.settings.primaryColor,ax1)
-            
+
             UI.dataRange.spikes = dataRange_spikes;
             UI.settings.spikesBelowTrace = spikesBelowTrace;
-            
+
             if UI.settings.useSpikesYData
                 spikes_sorting = UI.settings.spikesYData;
             elseif UI.settings.useMetrics
@@ -7199,24 +7199,24 @@ next=UI.nextViewer;
             else
                 spikes_sorting = 'UID';
             end
-            ylabel(['Neurons (sorting / ydata: ' spikes_sorting,')'],'interpreter','none'), 
+            ylabel(['Neurons (sorting / ydata: ' spikes_sorting,')'],'interpreter','none'),
         end
-        
+
         % KiloSort data
         if UI.settings.showKilosort
             plotKilosortData(UI.t0,UI.t0+UI.settings.windowDuration,'c')
         end
-        
+
         % Klusta data
         if UI.settings.showKlusta
             plotKlustaData(UI.t0,UI.t0+UI.settings.windowDuration,'c')
         end
-        
+
         % Spykingcircus data
         if UI.settings.showSpykingcircus
             plotSpykingcircusData(UI.t0,UI.t0+UI.settings.windowDuration,'c')
         end
-        
+
         % Event data
         if any(UI.settings.showEvents)
             for i = 1:numel(UI.settings.showEvents)
@@ -7226,13 +7226,13 @@ next=UI.nextViewer;
                 end
             end
         end
-        
+
         % Time series
         if any([UI.table.timeseries_data.Data{:,3}])
             for i = 1:length(UI.data.detectecFiles.timeseries)
                 timeserieName = UI.data.detectecFiles.timeseries{i};
                 if UI.settings.timeseries.(timeserieName).show
-                    plotTimeseriesData(timeserieName,UI.t0,UI.t0+UI.settings.windowDuration,UI.colors_timeseries(i,:),2);                    
+                    plotTimeseriesData(timeserieName,UI.t0,UI.t0+UI.settings.windowDuration,UI.colors_timeseries(i,:),2);
                 end
             end
         end
@@ -7241,17 +7241,17 @@ next=UI.nextViewer;
         if UI.settings.showStates
             plotTemporalStates(0,UI.t_total)
         end
-        
+
         % Behavior
         if UI.settings.showBehavior
             plotBehavior(0,UI.t_total,'m')
         end
-        
+
         % Trials
         if UI.settings.showTrials
             plotTrials(0,UI.t_total)
         end
-        
+
         %Plotting epochs
         if isfield(data.session,'epochs')
             colors = 1-(1-lines(numel(data.session.epochs)))*0.7;
@@ -7261,7 +7261,7 @@ next=UI.nextViewer;
                     alpha(p1,0.8);
                 end
                 if isfield(data.session.epochs{i},'startTime') && isfield(data.session.epochs{i},'name') && isfield(data.session.epochs{i},'behavioralParadigm')
-                    text(data.session.epochs{i}.startTime,1,{data.session.epochs{i}.name;data.session.epochs{i}.behavioralParadigm},'color','k','VerticalAlignment', 'bottom','Margin',1,'interpreter','none','HitTest','off') % 
+                    text(data.session.epochs{i}.startTime,1,{data.session.epochs{i}.name;data.session.epochs{i}.behavioralParadigm},'color','k','VerticalAlignment', 'bottom','Margin',1,'interpreter','none','HitTest','off') %
 %                     text(ax1,data.session.epochs{i}.startTime,1,[' ',num2str(i)],'color','k','VerticalAlignment', 'top','Margin',1,'interpreter','none','HitTest','off','fontweight', 'bold')
                 elseif isfield(data.session.epochs{i},'startTime') && isfield(data.session.epochs{i},'name')
                     text(ax1,data.session.epochs{i}.startTime,1,[' ',data.session.epochs{i}.name],'color','k','VerticalAlignment', 'bottom','Margin',1,'interpreter','none','HitTest','off','fontweight', 'bold')
@@ -7270,17 +7270,17 @@ next=UI.nextViewer;
                 end
             end
         end
-        
+
         % Plotting current timepoint
-        plot([UI.t0;UI.t0],[ax1.YLim(1);ax1.YLim(2)],'--b'); 
-        
+        plot([UI.t0;UI.t0],[ax1.YLim(1);ax1.YLim(2)],'--b');
+
         movegui(summaryfig,'center'), set(summaryfig,'visible','on')
     end
-    
+
     function analysis_wrapper(src,~)
         folder1 = src.Parent.Tag;
         function1 = src.Tag;
-        
+
         % Older version of Matlab  did not support below line so introduced the switch
         % out = analysis_tools.(folder1).(function1)('ephys',ephys,'UI',UI,'data',data);
         switch(folder1)
@@ -7329,7 +7329,7 @@ next=UI.nextViewer;
             out.refresh.spikes = false;
         end
     end
-    
+
     function plotCSD(~,~)
         % Current source density plot
         % Original code from FMA
@@ -7344,7 +7344,7 @@ next=UI.nextViewer;
                 y = y - repmat(mean(y),length(timeLine),1);
                 d = -diff(y,2,2);
                 d = interp2(d);
-                
+
                 d = d(1:2:size(d,1),:);
                 timeLine1 = timeLine+UI.settings.channels_relative_offset(channels(1));
                 multiplier = -linspace(max(UI.channelOffset(channels)),min(UI.channelOffset(channels)),size(d,2));
@@ -7355,7 +7355,7 @@ next=UI.nextViewer;
         set(UI.plot_axis1,'clim',[-0.05 0.05])
         shading interp;
     end
-    
+
     function showTrials(~,~)
         if UI.panel.behavior.showTrials.Value == 1
             UI.settings.showTrials = false;
@@ -7407,9 +7407,9 @@ next=UI.nextViewer;
                 uiresume(UI.fig);
             end
         end
-        
+
     end
-    
+
     function tooglePopulationRate(~,~)
         try
             window=ce.data.parseScalarInput(UI.panel.spikes.populationRateWindow.String,'Population-rate window',realmin,inf,false);
@@ -7434,14 +7434,14 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function showKilosort(~,~)
         if UI.panel.spikesorting.showKilosort.Value == 1 && ~isfield(data,'spikes_kilosort')
             [file,path] = uigetfile('*.mat','Please select a KiloSort rez file for this session');
             if ~isequal(file,0)
                 % Loading rez file
                 load(fullfile(path,file),'rez');
-                
+
                 % Importing Kilosort data into spikes struct
                 if size(rez.st3,2)>4
                     spikeClusters = uint32(rez.st3(:,5));
@@ -7450,11 +7450,11 @@ next=UI.nextViewer;
                     spikeTemplates = uint32(rez.st3(:,2));
                     spike_cluster_index = uint32(spikeTemplates); % -1 for zero indexing
                 end
-                
+
                 spike_times = uint64(rez.st3(:,1));
                 spike_amplitudes = rez.st3(:,3);
                 spike_clusters = unique(spike_cluster_index);
-                
+
                 UID = 1;
                 tol_ms = data.session.extracellular.sr/1100; % 1 ms tolerance in timestamp units
                 for i = 1:length(spike_clusters)
@@ -7474,7 +7474,7 @@ next=UI.nextViewer;
                 spikes.numcells = numel(spikes.times);
                 spikes.spindices = generateSpinDices(spikes.times);
                 spikes.spindices(:,3) = spikes.maxWaveformCh1(spikes.spindices(:,2));
-                
+
                 data.spikes_kilosort = spikes;
                 UI.settings.showKilosort = true;
                 uiresume(UI.fig);
@@ -7497,7 +7497,7 @@ next=UI.nextViewer;
         end
         initTraces
     end
-    
+
     function showKlusta(~,~)
         if UI.panel.spikesorting.showKlusta.Value == 1 && ~isfield(data,'spikes_klusta')
             [file,path] = uigetfile('*.xml','Please select the klustakwik xml file for this session');
@@ -7528,25 +7528,25 @@ next=UI.nextViewer;
         end
         initTraces
     end
-    
+
     function showSpykingcircus(~,~)
         if UI.panel.spikesorting.showSpykingcircus.Value == 1 && ~isfield(data,'spikes_spykingcircus')
-            
+
             [file,path] = uigetfile('*.hdf5','Please select the Spyking Circus file for this session (hdf5 clusters)');
             if ~isequal(file,0)
                 % Loading Spyking Circus file
-                result_file = fullfile(path,file); % the user should use result.hdf5 which includes spiketimes of all templates (from the last template matching step) 
+                result_file = fullfile(path,file); % the user should use result.hdf5 which includes spiketimes of all templates (from the last template matching step)
                 info = h5info(result_file);
-                templates_file = replace(result_file,'result','templates'); % to read templates.hdf5 file 
+                templates_file = replace(result_file,'result','templates'); % to read templates.hdf5 file
                 % find max channel and correct for bad channels that are removed
                 %preferred_electrodes = double(h5read(templates_file, '/electrodes')); % prefered electrode for every template may not be the maxCh
                 bad_channels = data.session.channelTags.Bad.channels;
-                bad_channels = sort(bad_channels); % in case they are not stored in Session in ascending order                        
+                bad_channels = sort(bad_channels); % in case they are not stored in Session in ascending order
                 % extract templates for finding max channel
                 temp_shape = double(h5read(templates_file, '/temp_shape'));
                 Ne = temp_shape(1);
-                Nt = temp_shape(2); 
-                N_templates = temp_shape(3)/2; 
+                Nt = temp_shape(2);
+                N_templates = temp_shape(3)/2;
                 temp_x = double(h5read(templates_file, '/temp_x') + 1);
                 temp_y = double(h5read(templates_file, '/temp_y') + 1);
                 temp_z = double(h5read(templates_file, '/temp_data'));
@@ -7554,25 +7554,25 @@ next=UI.nextViewer;
                 templates = reshape(full(tmp(:,1:N_templates)),Nt,Ne,N_templates); %spatiotemporal templates Nt*Ne*N_templates
                 maxCh1 = zeros(N_templates,1);
                 for i = 1:N_templates
-                    template_i = templates(:,:,i);  
+                    template_i = templates(:,:,i);
                     [~, maxCh1(i,1)] = min(min(template_i,[],1));
                 end
-                %correct bad channel removal by Spyking_circus 
+                %correct bad channel removal by Spyking_circus
                 for i = 1:length(bad_channels)
-                    ch = bad_channels(i); 
+                    ch = bad_channels(i);
                     mask = maxCh1>= ch;
-                    maxCh1(mask) = maxCh1(mask)+1; 
-                end                
-                
+                    maxCh1(mask) = maxCh1(mask)+1;
+                end
+
                 for i = 1: N_templates % which is equal to length(info.Groups(4).Datasets) = number of templates
                     spikes.times{i} = double(h5read(result_file,['/spiketimes/',info.Groups(4).Datasets(i).Name]))/data.session.extracellular.sr;
                     template_number = str2num(erase(info.Groups(4).Datasets(i).Name,'temp_'));
                     spikes.cluID(i) = template_number+1; %plus one since temps start with temp_0
                     spikes.total(i) = length(spikes.times{i});
                     spikes.maxWaveformCh1(i)=maxCh1(i); %preferred_electrodes(i);
-                    spikes.ids{i} = spikes.cluID(i)*ones(size(spikes.times{i})); 
+                    spikes.ids{i} = spikes.cluID(i)*ones(size(spikes.times{i}));
                 end
-                
+
                 spikes.numcells = numel(spikes.times);
                 spikes.UID = 1:spikes.numcells;
                 % generateSpinDices
@@ -7580,7 +7580,7 @@ next=UI.nextViewer;
                 [alltimes,sortidx] = sort(cat(1,spikes.times{:})); % Sorting spikes
                 spikes.spindices = [alltimes groups(sortidx)];
 
-                
+
                 % spikes = loadSpikes(data.session,'format','spykingcircus','saveMat',false,'getWaveformsFromDat',false,'getWaveformsFromSource',false);
                 data.spikes_spykingcircus = spikes;
                 UI.settings.showSpykingcircus = true;
@@ -7590,7 +7590,7 @@ next=UI.nextViewer;
                 UI.settings.showSpykingcircus = false;
                 UI.panel.spikesorting.showSpykingcircus.Value = 0;
             end
-            
+
         elseif UI.panel.spikesorting.showSpykingcircus.Value == 1  && isfield(data,'spikes_spykingcircus')
             UI.settings.showSpykingcircus = true;
             uiresume(UI.fig);
@@ -7607,7 +7607,7 @@ next=UI.nextViewer;
     end
 
     function showIntan(src,evnt) % Intan data
-        
+
         evnt_indice = evnt.Indices(1);
         value = evnt.EditData;
         tag = src.Data{evnt_indice,2};
@@ -7615,7 +7615,7 @@ next=UI.nextViewer;
             if value && ~isempty(UI.table.timeseriesdata.Data{evnt_indice,3}) && exist(fullfile(basepath,UI.table.timeseriesdata.Data{evnt_indice,3}),'file')
                 UI.settings.intan_showAnalog = true;
                 UI.fid.timeSeries.adc = readers.open('adc',fullfile(basepath,UI.table.timeseriesdata.Data{evnt_indice,3}));
-                
+
             elseif value
                 UI.table.timeseriesdata.Data{evnt_indice,1} = false;
                 MsgLog('Failed to load Analog file',4);
@@ -7652,7 +7652,7 @@ next=UI.nextViewer;
         initTraces
         uiresume(UI.fig);
     end
-    
+
     function editIntanMeta(~,~)
         [session1,~,statusExit] = gui_session(data.session,[],'inputs');
         if statusExit
@@ -7662,7 +7662,7 @@ next=UI.nextViewer;
             uiresume(UI.fig);
         end
     end
-    
+
     function showTimeseriesBelowTrace(~,~)
         if UI.panel.timeseriesdata.showTimeseriesBelowTrace.Value == 1
             UI.settings.showTimeseriesBelowTrace = true;
@@ -7690,8 +7690,8 @@ next=UI.nextViewer;
     end
 
     function exportPlotData(~,~)
-        UI.settings.stream = false;        
-        
+        UI.settings.stream = false;
+
         content.title = 'Export plot options'; % dialog title
         content.columns = 1; % 1 or 2 columns
         content.field_names = {'format','notes','show_basename','show_scalebar','show_timestamps'}; % name of the variables/fields
@@ -7703,46 +7703,46 @@ next=UI.nextViewer;
         content.field_required = [true false false false false]; % field required?
         content.field_tooltip = {'Export format','Add notes to export?','Show basename?','Show scalebar?','Show timestamp?'};
         content = content_dialog(content);
-        
+
         if ~content.continue
             return
         end
-        % Adding text elements with timestamps and windows size        
+        % Adding text elements with timestamps and windows size
         if content.output2.show_basename
             text_string1 = [' Session: ', UI.data.basename, ',   Basepath: ', UI.data.basepath];
         else
             text_string1 = '';
         end
-        
+
         % Adding notes
         if ~isempty(content.output2.notes) && isempty(text_string1)
-           text_string1 = [' Notes: ', content.output2.notes]; 
+           text_string1 = [' Notes: ', content.output2.notes];
         elseif ~isempty(content.output2.notes)
             text_string1 = [text_string1,'.   Notes: ', content.output2.notes];
         end
-        
+
         if ~isempty(text_string1)
             text(UI.plot_axis1,0,1,text_string1,'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','left', 'color',UI.settings.primaryColor,'Units','normalized','BackgroundColor',UI.settings.textBackground)
         end
-        
+
         if content.output2.show_timestamps
             timestring = [num2str(floor(UI.t0/3600),'%02.0f'),':',num2str(floor(UI.t0/60-floor(UI.t0/3600)*60),'%02.0f'),':',num2str(UI.t0-floor(UI.t0/60)*60,'%02.3f')];
             text_string2 = ['Start time: ', timestring, ' (', num2str(UI.t0), ' sec), Window duration: ', num2str(UI.settings.windowDuration), ' sec '];
             text(UI.plot_axis1,1,1,text_string2,'FontWeight', 'Bold','VerticalAlignment', 'top','HorizontalAlignment','right','color',UI.settings.primaryColor,'Units','normalized','BackgroundColor',UI.settings.textBackground)
         end
-        
+
         % Adding scalebar
         if ~UI.settings.showScalebar && content.output2.show_scalebar
             plot(UI.plot_axis1,[0.005,0.005],[0.93,0.98],'-','linewidth',3,'color',UI.settings.primaryColor)
             text(UI.plot_axis1,0.01,0.955,[num2str(0.05/(UI.settings.scalingFactor)*1000,3),' mV'],'FontWeight', 'Bold','VerticalAlignment', 'middle','HorizontalAlignment','left','color',UI.settings.primaryColor,'BackgroundColor',UI.settings.textBackground)
         end
         drawnow
-        
+
         timestamp = char(datetime('now','TimeZone','local','Format','_dd-MM-yyyy_HH.mm.ss'));
-        
+
         if strcmp(content.output2.format,'Export to .png file (image)')
             full_file_name = fullfile(basepath,[basename,'_NeuroScope',timestamp, '.png']);
-            if ~verLessThan('matlab','9.8') 
+            if ~verLessThan('matlab','9.8')
                 exportgraphics(UI.plot_axis1,full_file_name)
             else
                 set(UI.fig,'Units','Inches');
@@ -7750,10 +7750,10 @@ next=UI.nextViewer;
                 saveas(UI.fig,full_file_name);
             end
             MsgLog(['The .png file was saved to: ' full_file_name],2);
-            
+
         elseif strcmp(content.output2.format,'Export to .pdf file (vector graphics)')
             full_file_name = fullfile(basepath,[basename,'_NeuroScope',timestamp, '.pdf']);
-            if ~verLessThan('matlab','9.8') 
+            if ~verLessThan('matlab','9.8')
                 exportgraphics(UI.plot_axis1,full_file_name,'ContentType','vector')
             else
                 % Renderer is set to painter (vector graphics)
@@ -7763,7 +7763,7 @@ next=UI.nextViewer;
                 set(UI.fig,'Renderer','opengl');
             end
             MsgLog(['The .pdf file was saved to: ' full_file_name,],2);
-            
+
         else % 'Export figure via the export setup dialog'
             % renderer is set to painter (vector graphics)
             set(UI.fig,'Units','Inches','Renderer','painters');
@@ -7774,7 +7774,7 @@ next=UI.nextViewer;
 
     function createVideo(~,~)
         UI.settings.stream = false;
-        
+
         content.title = 'Create video/animation'; % dialog title
         content.columns = 1; % 1 or 2 columns
         content.field_names = {'profile','framerate','duration','playback_speed'}; % name of the variables/fields
@@ -7801,7 +7801,7 @@ next=UI.nextViewer;
 
         MsgLog(['The video was saved to: ' parameters_video.full_file_name],2);
     end
-    
+
     function setTimeSeriesBoundary(~,~)
         UI.settings.timeseries.lowerBoundary = str2num(UI.panel.timeseries.lowerBoundary.String);
         UI.settings.timeseries.upperBoundary = str2num(UI.panel.timeseries.upperBoundary.String);
@@ -7815,12 +7815,12 @@ next=UI.nextViewer;
         UI.panel.timeseries.lowerBoundary.String = num2str(UI.settings.timeseries.lowerBoundary);
         uiresume(UI.fig);
     end
-    
+
     function changeColormap(~,~)
         colormapList = {'lines','hsv','jet','colorcube','prism','parula','hot','cool','spring','summer','autumn','winter','gray','bone','copper','pink','white'};
         initial_colormap = UI.settings.colormap;
         color_idx = find(strcmp(UI.settings.colormap,colormapList));
-        
+
         colormap_dialog = dialog('Position', [0, 0, 300, 350],'Name','Change colormap of ephys traces','visible','off'); movegui(colormap_dialog,'center'), set(colormap_dialog,'visible','on')
         colormap_uicontrol = uicontrol('Parent',colormap_dialog,'Style', 'ListBox', 'String', colormapList, 'Position', [10, 50, 280, 270],'Value',color_idx,'Max',1,'Min',1,'Callback',@(src,evnt)previewColormap);
         uicontrol('Parent',colormap_dialog,'Style','pushbutton','Position',[10, 10, 135, 30],'String','OK','Callback',@(src,evnt)close_dialog);
@@ -7832,21 +7832,21 @@ next=UI.nextViewer;
         % [idx,~] = listdlg('PromptString','Select colormap','ListString',colormapList,'ListSize',[250,400],'InitialValue',temp,'SelectionMode','single','Name','Colormap','Callback',@previewColormap);
         function close_dialog
             idx = colormap_uicontrol.Value;
-            
+
             UI.settings.colormap = colormapList{idx};
-            
+
             % Generating colormap
             UI.colors = eval([UI.settings.colormap,'(',num2str(data.session.extracellular.nElectrodeGroups),')']);
             updateChanCoordsColorHighlight
             refreshOverviewLanes
-            
+
             % Updating table colors
             classColorsHex = rgb2hex(UI.colors);
             classColorsHex = cellstr(classColorsHex(:,2:end));
             UI.table.electrodeGroups.Data(:,2) = strcat('<html><BODY bgcolor="',classColorsHex','">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</BODY></html>');
             delete(colormap_dialog);
             uiresume(UI.fig);
-            
+
         end
         function cancel_dialog
             % Closes dialog
@@ -7857,7 +7857,7 @@ next=UI.nextViewer;
             plotData;
             delete(colormap_dialog);
         end
-        
+
         function previewColormap
             % Previewing colormap
             idx = colormap_uicontrol.Value;
@@ -7883,15 +7883,15 @@ next=UI.nextViewer;
             if ~isempty(answer{1}) && numeric_answer >= 0.5 && numeric_answer <= 5
                 UI.settings.linewidth = numeric_answer;
             end
-        end        
+        end
         uiresume(UI.fig);
     end
-    
+
     function changeSpikesColormap(~,~)
         colormapList = {'lines','hsv','jet','colorcube','prism','parula','hot','cool','spring','summer','autumn','winter','gray','bone','copper','pink','white'};
         initial_colormap = UI.settings.spikesColormap;
         color_idx = find(strcmp(UI.settings.spikesColormap,colormapList));
-        
+
         colormap_dialog = dialog('Position', [0, 0, 300, 350],'Name','Change colormap of spikes','visible','off'); movegui(colormap_dialog,'center'), set(colormap_dialog,'visible','on')
         colormap_uicontrol = uicontrol('Parent',colormap_dialog,'Style', 'ListBox', 'String', colormapList, 'Position', [10, 50, 280, 270],'Value',color_idx,'Max',1,'Min',1,'Callback',@(src,evnt)previewColormap);
         uicontrol('Parent',colormap_dialog,'Style','pushbutton','Position',[10, 10, 135, 30],'String','OK','Callback',@(src,evnt)close_dialog);
@@ -7904,7 +7904,7 @@ next=UI.nextViewer;
             UI.settings.spikesColormap = colormapList{colormap_uicontrol.Value};
             delete(colormap_dialog);
             uiresume(UI.fig);
-            
+
         end
         function cancel_dialog
             % Closes dialog
@@ -7912,17 +7912,17 @@ next=UI.nextViewer;
             plotData;
             delete(colormap_dialog);
         end
-        
+
         function previewColormap
             % Previewing colormap
             color_idx = colormap_uicontrol.Value;
-            if ~isempty(color_idx)                
+            if ~isempty(color_idx)
                 UI.settings.spikesColormap = colormapList{color_idx};
                 plotData;
             end
         end
     end
-    
+
     function setColorGroups(src,~)
         UI.menu.display.colorgroups.option(1).Checked = 'off';
         UI.menu.display.colorgroups.option(2).Checked = 'off';
@@ -7931,7 +7931,7 @@ next=UI.nextViewer;
         if src.Position == 1
             UI.menu.display.colorgroups.option(1).Checked = 'on';
             UI.settings.colorByChannels = 1;
-            
+
         elseif src.Position == 2
             prompt = {'Number of color groups (1-50)'};
             dlgtitle = 'Color groups';
@@ -7947,7 +7947,7 @@ next=UI.nextViewer;
                 UI.menu.display.colorgroups.option(src.Position).Checked = 'on';
                 UI.settings.colorByChannels = 2;
             end
-        
+
         elseif src.Position == 3
             prompt = {'Number of channels per group (1-50)'};
             dlgtitle = 'Color groups';
@@ -7967,7 +7967,7 @@ next=UI.nextViewer;
         UI.menu.display.colorgroups.option(UI.settings.colorByChannels).Checked = 'on';
         uiresume(UI.fig);
     end
-    
+
     function columnTraces(~,~)
         UI.settings.plotTracesInColumns = ~UI.settings.plotTracesInColumns;
         if UI.settings.plotTracesInColumns
@@ -7982,7 +7982,7 @@ next=UI.nextViewer;
     function changeBackgroundColor(~,~)
             backgroundColor = userSetColor(UI.plot_axis1.Color,'Background color');
             primaryColor = userSetColor(UI.plot_axis1.XColor,'Primary color (ticks, text, and rasters)');
-            
+
             UI.settings.background = backgroundColor;
             UI.settings.textBackground = [backgroundColor,0.7];
             UI.settings.primaryColor = primaryColor;
@@ -7990,9 +7990,9 @@ next=UI.nextViewer;
             UI.plot_axis1.Color = UI.settings.background;
             uiresume(UI.fig);
     end
-    
+
     function colorpick_out = userSetColor(colorpick1,title1)
-        if verLessThan('matlab','9.9') 
+        if verLessThan('matlab','9.9')
             try
                 colorpick_out = uisetcolor(colorpick1,title1);
             catch
@@ -8002,12 +8002,12 @@ next=UI.nextViewer;
             colorpick_out = uicolorpicker(colorpick1,title1);
         end
     end
-    
+
     function setTimeText(t0)
         timestring = [num2str(floor(t0/3600),'%02.0f'),':',num2str(floor(t0/60-floor(t0/3600)*60),'%02.0f'),':',num2str(t0-floor(t0/60)*60,'%02.3f')];
         UI.elements.lower.timeText.String = ['Time (s) ', timestring];
     end
-    
+
     function toggleDebug(~,~)
         UI.settings.debug = ~UI.settings.debug;
         if UI.settings.debug
@@ -8017,7 +8017,7 @@ next=UI.nextViewer;
         end
         uiresume(UI.fig);
     end
-    
+
     function loadFromFolder(~,~)
         UI.settings.stream=false;
         path1=uigetdir(pwd,'Please select the data folder');
