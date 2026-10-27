@@ -129,6 +129,15 @@ UI.sidebarRegistry.register('general_bookmarks',UI.bookmarkSection);
 UI.bookmarkStore=[];
 UI.recordingOverview=ce.ui.neuroscope.RecordingOverview(UI.epochAxes,@jumpToOverview);
 UI.overviewBinding=ce.ui.layout.bindSection(UI.recordingOverview,UI.panel.general.main,UI.panel.general.main1);
+UI.summaryJob=[]; UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
+summaryOwner=UI.fig;
+summaryCleanup=onCleanup(@() ce.ui.neuroscope.SummaryJob.cancelOwner(summaryOwner)); %#ok<NASGU>
+summaryCallbacks=struct('source',@(~,~) loadSummaryCache,'build',@(~,~) buildSummary, ...
+    'cancel',@(~,~) cancelSummary,'show',@(~,~) updateSummaryPlot);
+[UI.summarySection,UI.summaryControls]=ce.ui.neuroscope.buildSummarySection(UI.panel.general.main,UI.settings,summaryCallbacks);
+contents=UI.panel.general.main.Contents; epochIndex=find(contents==UI.panel.epochs.main,1);
+UI.panel.general.main.Contents=[contents(1:epochIndex);contents(end);contents(epochIndex+1:end-1)];
+UI.sidebarRegistry.register('general_summary',UI.summarySection);
 initData(basepath,basename);
 initInputs
 initTraces
@@ -249,6 +258,114 @@ end
 % % % % % % % % % % % % % % % % % % % % % %
 % Embedded functions 
 % % % % % % % % % % % % % % % % % % % % % %
+
+    function stopSummaryJob
+        if isfield(UI,'summaryJob') && ~isempty(UI.summaryJob)
+            if isvalid(UI.summaryJob), delete(UI.summaryJob); end
+            UI.summaryJob=[];
+        end
+    end
+
+    function cancelSummary
+        if isempty(UI.summaryJob) || ~isvalid(UI.summaryJob), return; end
+        stopSummaryJob
+        UI.summaryControls.cancel.Enable='off';
+        UI.summaryControls.build.Enable='on';
+        UI.summaryControls.status.String='Build cancelled; previous summary retained.';
+    end
+
+    function directory=summaryDirectory
+        directory=fullfile(fileparts(layoutPreferencesFile),'NeuroScope2-summaries');
+    end
+
+    function loadSummaryCache
+        stopSummaryJob
+        UI.summaryControls.cancel.Enable='off'; UI.summaryControls.build.Enable='off';
+        UI.signalSummary=[]; UI.summaryIdentity=[];
+        try
+            if UI.summaryControls.source.Value==1
+                file=UI.data.fileNameLFP; sr=data.session.extracellular.srLfp; precision=lfpPrecision;
+            else
+                file=UI.data.fileName; sr=data.session.extracellular.sr; precision=UI.settings.precision;
+            end
+            UI.summaryIdentity=ce.io.recordingSummaryIdentity(file,data.session.extracellular.nChannels,precision,sr,UI.settings.leastSignificantBit);
+            UI.summaryControls.build.Enable='on';
+            UI.signalSummary=ce.io.recordingSummaryCache(summaryDirectory,UI.summaryIdentity);
+            if isempty(UI.signalSummary)
+                UI.summaryControls.status.String='Not built. Build scans this signal once.';
+            else
+                UI.summaryControls.status.String='Loaded cached signal summary.';
+            end
+            omitted=0; if ~isempty(UI.signalSummary), omitted=UI.signalSummary.invalidCount; end
+            UI.summaryControls.status.TooltipString=sprintf('All channels; unfiltered RMS/peak. Nonfinite values excluded: %g. Axis labels show the full-scale value. Build / rebuild forces a new scan.',omitted);
+        catch exception
+            UI.summaryControls.status.String='Summary unavailable: see tooltip.';
+            UI.summaryControls.status.TooltipString=exception.message;
+        end
+        updateSummaryPlot
+    end
+
+    function buildSummary
+        stopSummaryJob
+        % Refresh identity so an explicit rebuild can follow a changed file.
+        previous=UI.signalSummary;
+        loadSummaryCache
+        if isempty(UI.summaryIdentity), return; end
+        if isempty(UI.signalSummary) && ~isempty(previous) && isequal(previous.identity,UI.summaryIdentity)
+            UI.signalSummary=previous; updateSummaryPlot
+        end
+        try
+            UI.summaryJob=ce.ui.neuroscope.SummaryJob(UI.fig,UI.summaryIdentity,@summaryProgress,@summaryCompleted,@summaryFailed);
+            UI.summaryControls.build.Enable='off'; UI.summaryControls.cancel.Enable='on';
+            UI.summaryControls.status.String='Building summary: 0%';
+            UI.summaryJob.start();
+        catch exception
+            summaryFailed(exception);
+        end
+    end
+
+    function summaryProgress(fraction)
+        UI.summaryControls.status.String=sprintf('Building summary: %.0f%%',100*fraction);
+    end
+
+    function summaryCompleted(result)
+        if ~isequal(result.identity,UI.summaryIdentity), return; end
+        try
+            ce.io.recordingSummaryCache(summaryDirectory,UI.summaryIdentity,result);
+            UI.signalSummary=result;
+            UI.summaryControls.status.String='Summary ready and cached.';
+            UI.summaryControls.status.TooltipString=sprintf('All %d channels. Nonfinite values excluded: %g. Full-scale labels are in microvolts and total spikes/second.',result.identity.channels,result.invalidCount);
+        catch exception
+            if ismember(exception.identifier,{'ce:overview:SourceChanged','ce:overview:InvalidSource','ce:overview:MissingSource'})
+                UI.signalSummary=[]; summaryFailed(exception); return
+            end
+            % The complete result is useful even if the personal cache is unwritable.
+            UI.signalSummary=result;
+            UI.summaryControls.status.String='Summary ready; cache save failed.';
+            UI.summaryControls.status.TooltipString=exception.message;
+        end
+        stopSummaryJob
+        UI.summaryControls.build.Enable='on'; UI.summaryControls.cancel.Enable='off';
+        updateSummaryPlot
+    end
+
+    function summaryFailed(exception)
+        stopSummaryJob
+        if ismember(exception.identifier,{'ce:overview:SourceChanged','ce:overview:InvalidSource','ce:overview:MissingSource'})
+            UI.signalSummary=[];
+        end
+        UI.summaryControls.build.Enable='on'; UI.summaryControls.cancel.Enable='off';
+        UI.summaryControls.status.String='Summary failed: see tooltip.';
+        UI.summaryControls.status.TooltipString=exception.message;
+        updateSummaryPlot
+    end
+
+    function updateSummaryPlot
+        names={'LFP','Raw'}; signal=UI.signalSummary; activity=UI.activitySummary;
+        if ~UI.summaryControls.show.Value, signal=[]; activity=[]; end
+        UI.recordingOverview.setSeries(ce.ui.neuroscope.summarySeries(signal,names{UI.summaryControls.source.Value},activity));
+        UI.overviewBinding.flush();
+    end
 
     function refreshOverviewLanes
         events=struct; states=struct;
@@ -4531,6 +4648,15 @@ end
             MsgLog('Spikes does not exist',4);
             return
         end
+        if UI.t_total>0 && isempty(UI.activitySummary)
+            try
+                UI.activitySummary=ce.processing.spikeActivitySummary(data.spikes.times,UI.t_total);
+                updateSummaryPlot
+            catch exception
+                UI.summaryControls.status.String='Spike summary unavailable: see tooltip.';
+                UI.summaryControls.status.TooltipString=exception.message;
+            end
+        end
         UI.settings.showSpikes = ~UI.settings.showSpikes;
         if UI.settings.showSpikes
             UI.panel.spikes.showSpikes.Value = 1;
@@ -5235,6 +5361,8 @@ end
     end
     
     function initData(basepath,basename)
+        stopSummaryJob
+        UI.signalSummary=[]; UI.activitySummary=[]; UI.summaryIdentity=[];
         readers.close();
         binaryCache = [];
         
@@ -5508,6 +5636,9 @@ end
         refreshOverviewLanes
         UI.recordingOverview.setWindow(UI.t0,UI.settings.windowDuration,UI.t_total);
         reloadBookmarks
+        UI.summaryControls.source.Value=1;
+        if ~isfile(UI.data.fileNameLFP), UI.summaryControls.source.Value=2; end
+        loadSummaryCache
 
         % Generating Probe layout visualization (Channel coordinates)
         UI.settings.chanCoordsToPlot = 1:data.session.extracellular.nChannels;

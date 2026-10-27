@@ -1,0 +1,20 @@
+{
+  "sourceBytes": 3.88801152E+9,
+  "channels": 128,
+  "sampleRate": 1250,
+  "precision": "int16",
+  "durationSeconds": 12150.036,
+  "buildSeconds": 7.8312564166666663,
+  "timerBuildSeconds": 16.529757666666665,
+  "saveSeconds": 0.025496916666666668,
+  "medianCacheLoadSeconds": 0.016746458333333332,
+  "cacheBytes": 140461,
+  "steps": 1854,
+  "medianStepSeconds": 0.004037,
+  "maxStepSeconds": 0.016821208333333334,
+  "maxReadValues": 1.048576E+6,
+  "levels": 6,
+  "firstBinReferencePassed": true,
+  "sourceIdentityUnchanged": true,
+  "sessionFingerprintUnchanged": true
+}

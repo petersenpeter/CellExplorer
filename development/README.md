@@ -1833,3 +1833,74 @@ The [wide](benchmarks/neuroscope-overview-lanes-2026-10-27/neuroscope-overview-l
 and [narrow](benchmarks/neuroscope-overview-lanes-2026-10-27/neuroscope-overview-lanes-240.png)
 previews were inspected on MATLAB R2024b/Java 11/macOS. Physical gestures, other
 platforms, large-recording throughput and full scientific validation remain separate.
+
+
+## Cached recording signal/activity summary (2026-10-27)
+
+In **General → Signal / activity summary**, choose **LFP** or **Raw**, then press
+**Build / rebuild**. LFP is selected initially when its file exists. Building scans
+the selected signal once in bounded chunks, with progress and **Cancel**. A matching
+completed cache loads automatically when the recording is opened or metadata is
+refreshed. **Show summary** hides/shows the rows without recomputing them. Click a
+summary curve to navigate to that time.
+
+The blue signal curve shows RMS across all channels and samples in each bin; the
+gray curve shows maximum absolute amplitude. These are unfiltered values scaled by
+the session's least-significant bit, including DC offsets. The row label gives its
+full-scale amplitude in microvolts. Zero-valued bins remain zero; wholly nonfinite
+bins appear as gaps, with excluded-value counts in the status tooltip. These are
+visual summaries, not artifact/dropout classifications or replacements for metrics.
+
+Loading spikes through **Spikes → Show spikes** adds total spikes/second across all
+loaded units. Its row label gives the full-scale rate. This summary is retained in
+memory and is independent of cell/channel display filters; toggling the raster does
+not change its population. Spike data is not loaded automatically just to make the
+overview. Signal summaries are persisted; spike summaries are recomputed when the
+loaded spike data needs a new summary.
+
+`RecordingSummaryBuilder` owns its binary reader and processes at most 1,048,576
+scalar values per step (or one frame for an exceptionally large channel count).
+`SummaryJob` schedules those steps on a MATLAB timer, yielding between chunks.
+This is cooperative work on MATLAB's thread, not a background worker; an individual
+slow disk read can still delay the UI. Closing the viewer, changing sources or
+refreshing metadata cancels its job and closes only its owned reader. Cancellation
+and failures publish no partial cache. If saving a completed result fails, the
+viewer can still display it and reports the save failure.
+
+Signal caches live in `NeuroScope2-summaries` beside the personal layout file, outside
+the recording directory. Their identity includes canonical source path, size,
+modification time, channel count, precision, sample rate, gain, byte order and schema
+version. Source identity is checked during building and again on cache load/save;
+the cache payload has a checksum and uses staged replacement. This avoids hashing
+the entire recording just to open the viewer. A rewrite that preserves both size
+and modification time is not detectable by this identity: use **Build / rebuild**
+to force a scan. These caches target completed recordings, not live acquisition.
+
+The builder stores up to 4,096 base bins plus count-weighted coarser levels down to
+128 bins. Peak aggregation retains brief extremes. The sidebar selects a level of
+at most 512 bins; ordinary navigation reuses graphics and performs no summary scan.
+Tests cover exact numerical references, weighted aggregation, nonfinite data,
+precision and scaling, read bounds, source changes, cache corruption, cancellation,
+reader ownership and combined summary/annotation graphics. Live scenario `21`
+exercises both sources, real timer completion, cancellation, cached metadata refresh,
+spike loading, display toggles, navigation and wide/narrow layouts.
+
+Validation: **338 component tests passed**. The nine summary tests and live scenario
+21 passed again after the final cache and timer changes. Existing live scenarios
+14 and 20 passed; scenario 18 passed twice. Code Analyzer checked 11 changed/new
+MATLAB files with no parse errors. The [wide preview](benchmarks/neuroscope-signal-summary-2026-10-27/neuroscope-signal-summary-330.png)
+and [narrow preview](benchmarks/neuroscope-signal-summary-2026-10-27/neuroscope-signal-summary-240.png)
+were inspected on MATLAB R2024b/Java 11/macOS.
+
+The read-only tutorial benchmark used its 3,888,011,520-byte LFP file: 128 channels,
+1,250 Hz, 12,150.036 seconds. Direct computation took **7.83 s**, timer-scheduled
+computation **16.53 s**, and median cache loading **16.75 ms** over five reads.
+The cache was 140,461 bytes. Each read contained at most 1,048,576 scalar values;
+median and maximum direct step times were 4.04 and 16.82 ms. The scheduler batches
+steps for roughly 25 ms before yielding, rather than paying a timer delay per read.
+The first bin matched an independent direct calculation. Source size/mtime and the
+session-file fingerprint remained unchanged. [Benchmark data](benchmarks/neuroscope-signal-summary-2026-10-27/benchmark.json)
+records the measurements. These are local repeated-read timings; the scheduled
+benchmark uses the actual job/timer with a hidden owner figure, without full-viewer
+rendering. Physical gestures, other platforms and full scientific pipeline
+validation remain separate checks.

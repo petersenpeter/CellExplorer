@@ -1875,3 +1875,50 @@ were visually inspected on MATLAB R2024b Update 9/Java 11/macOS. Tests exercised
 callbacks and navigation methods with temporary synthetic data. Physical pointer
 gestures, other platforms, large-recording throughput and full scientific pipeline
 validation remain separate checks.
+
+
+### Cached signal and population-activity overview (2026-10-27)
+
+Implemented the initial cached recording-summary slice. A measured General-tab
+section offers LFP/raw selection, explicit build/rebuild, cancellation, progress
+and display visibility. Signal rows show all-channel RMS and absolute peak amplitude
+in physical units; loaded spikes add total population spikes/second. Rows share
+the existing overview's time axis, visible-window highlight and navigation.
+
+Processing is isolated in `ce.processing.RecordingSummaryBuilder` and
+`spikeActivitySummary`; personal cache identity/persistence lives in `ce.io`.
+The UI schedules bounded signal reads between callbacks and cancels on source,
+session or owner changes. Initial builds are explicit; reopening uses a matching
+cache. The first implementation stores six resolutions for a sufficiently long
+recording and renders at most 512 bins. Counts weight the RMS aggregation, while
+maximum absolute peaks retain brief extremes. Nonfinite values are excluded and
+empty bins remain gaps. Raster filters do not alter the all-unit spike summary.
+
+Cache invalidation uses path, size, modification time and interpretation parameters,
+with checks during processing and cache load/save. The cache itself is checksummed
+and staged before replacement. Source files are read-only. Size/mtime-preserving
+rewrites require explicit rebuilding; continuous acquisition and cross-process
+locking are outside this implementation. Spike summaries are retained in memory,
+while signal pyramids persist beside personal layout preferences.
+
+This completes the first signal/activity-summary implementation alongside the
+previous event/state lanes. Probe-quality views, richer hover details, broader
+CellExplorer rendering work and session-editor previews remain follow-up work.
+
+Validation: **338 component tests passed**, with all nine summary tests repeated
+after the final cache-consistency and bounded-work scheduler changes. Live scenario
+21 passed with real timers; existing scenarios 14 and 20 passed, and scenario 18
+passed twice. Code Analyzer checked 11 modified/new MATLAB files with no parse
+errors. `git diff --check` passed. The [wide](benchmarks/neuroscope-signal-summary-2026-10-27/neuroscope-signal-summary-330.png)
+and [narrow](benchmarks/neuroscope-signal-summary-2026-10-27/neuroscope-signal-summary-240.png)
+previews were visually inspected on MATLAB R2024b Update 9/Java 11/macOS.
+
+A read-only benchmark of the supplied 3.89 GB, 128-channel tutorial LFP took 7.83 s
+for direct computation and 16.53 s through the timer scheduler. The 140 KB cache
+loaded in a median 16.75 ms over five reads. The scheduler batches bounded reads
+within roughly 25 ms of work before yielding. A direct first-bin numerical reference,
+source size/mtime checks and session fingerprint checks passed. The
+[benchmark JSON](benchmarks/neuroscope-signal-summary-2026-10-27/benchmark.json)
+contains the full measurements. Timings reflect local repeated reads; the timer
+benchmark uses a hidden owner figure without full-viewer rendering. Physical
+gestures, other platforms and full scientific pipeline validation remain separate.

@@ -49,6 +49,7 @@ for scenario=scenarios
         if scenario>=9
             time=(1:n)/2000; samples=round(120*sin(2*pi*8*time+(0:15)')+30*cos(2*pi*120*time));
         end
+        if scenario==21, samples=round(samples.*repelem([1 .25 2 0],n/4)); end
         fid=fopen(fullfile(folder,'synthetic.dat'),'w'); fwrite(fid,samples,session.extracellular.precision); fclose(fid);
         fid=fopen(fullfile(folder,'synthetic.lfp'),'w'); fwrite(fid,samples(:,1:2:end),'int16'); fclose(fid);
         ce.io.writeMat(fullfile(folder,'synthetic.session.mat'),struct('session',session));
@@ -56,7 +57,7 @@ for scenario=scenarios
             events=struct('timestamps',[1.9 2.1;2.9 3.1;3.9 4.1],'peaks',[2;3;4]);
             ce.io.writeMat(fullfile(folder,'synthetic.layout.events.mat'),struct('layout',events));
         end
-        if scenario==12
+        if ismember(scenario,[12 21])
             spikes=struct('UID',1:4,'numcells',4,'sr',2000,'shankID',1:4,'maxWaveformCh1',[1 5 9 13], ...
                 'processinginfo',struct('version',3,'function','loadSpikes'));
             spikes.times=arrayfun(@(k) ((.05:.1:5.85)+k*.01)',1:4,'UniformOutput',false);
@@ -134,7 +135,7 @@ summary.sourceUnchanged=true; disp(summary);
     function exercise(~,~)
         if completed, return; end
         figs=findall(0,'Type','figure'); fig=[];
-        if ismember(scenario,[14 15 16 17 18 20])
+        if ismember(scenario,[14 15 16 17 18 20 21])
             for candidate=figs(:)'
                 if startsWith(candidate.Name,'Session metadata')
                     editor=state(findCallback(candidate,'performStructValidation'));
@@ -178,7 +179,53 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==20
+                if scenario==21
+                    controls=s.UI.summaryControls; view=s.UI.recordingOverview;
+                    if phase==0
+                        assert(controls.source.Value==1 && isempty(s.UI.signalSummary));
+                        controls.build.Callback([],[]); controls.cancel.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(isempty(current.UI.summaryJob)); % A tiny source may finish before Cancel is dispatched.
+                        controls.build.Callback([],[]); awaitSummary(fig);
+                        current=state(findCallback(fig,'loadFromFile')); lfpSummary=current.UI.signalSummary;
+                        assert(strcmp(lfpSummary.identity.precision,'int16') && numel(view.Series)==1);
+                        assert(any(lfpSummary.levels{1}.rms==0),'Quiet intervals must remain visible as zero amplitude.');
+                        directory=fullfile(folder,'NeuroScope2-summaries');
+                        [~,file]=ce.io.recordingSummaryCache(directory,lfpSummary.identity); baseline=ce.pipeline.fileFingerprint(file);
+                        controls.build.Callback([],[]); controls.cancel.Callback([],[]);
+                        if contains(controls.status.String,'cancelled'), assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); end
+                        assert(isequaln(ce.io.recordingSummaryCache(directory,lfpSummary.identity),lfpSummary));
+                        current=state(findCallback(fig,'loadFromFile')); assert(isequaln(current.UI.signalSummary,lfpSummary));
+                        controls.source.Value=2; controls.source.Callback([],[]);
+                        controls.build.Callback([],[]); awaitSummary(fig);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(strcmp(current.UI.signalSummary.identity.precision,'int32'));
+                        s.UI.panel.spikes.showSpikes.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(current.UI.activitySummary.units==4 && numel(view.Series)==2);
+                        controls.show.Value=0; controls.show.Callback([],[]); assert(isempty(view.Series));
+                        controls.show.Value=1; controls.show.Callback([],[]); assert(numel(view.Series)==2);
+                        view.jumpTime(2); phase=1; return
+                    else
+                        assert(s.UI.t0==2 && isempty(s.UI.summaryJob)); handles=view.SeriesGraphics;
+                        view.setWindow(2.5,1,6); assert(isequal(handles,view.SeriesGraphics));
+                        s.UI.uitabgroup.Selection=1;
+                        for width=[330 240]
+                            s.UI.grid_panels.Widths=[width -1]; drawnow; pause(.15); settleSections(s);
+                            bounds=getpixelposition(s.UI.panel.epochs.main); stack=getpixelposition(s.UI.panel.general.main);
+                            s.UI.panel.general.main1.VerticalOffsets=max(0,stack(4)-bounds(2)-bounds(4)); drawnow; pause(.1);
+                            capture(fig,sprintf('signal-summary-%d',width));
+                        end
+                        controls.source.Value=1; controls.source.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(~isempty(current.UI.signalSummary) && contains(controls.status.String,'cached'));
+                        % Metadata refresh must cancel an active build and reuse the complete cache.
+                        controls.build.Callback([],[]); s.UI.channelActions.edit.Callback(s.UI.channelActions.edit,[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(metadataVisits==1 && isempty(current.UI.summaryJob) && ~isempty(current.UI.signalSummary));
+                        assert(strcmp(current.UI.signalSummary.identity.precision,'int16'));
+                    end
+                elseif scenario==20
                     view=s.UI.recordingOverview;
                     row=find(strcmp(s.UI.data.detectecFiles.events,'overview'));
                     if phase==0
@@ -431,7 +478,7 @@ summary.sourceUnchanged=true; disp(summary);
                                 section{1}.setCollapsed(true); settleSections(s);
                                 section{1}.setCollapsed(false); settleSections(s);
                             end
-                            assert(numel(s.UI.panel.general.main.Heights)==11);
+                            assert(numel(s.UI.panel.general.main.Heights)==12);
                         end
                         current=state(findCallback(fig,'loadFromFile'));
                         assert(isequaln(current.ephys.raw,raw) && isequaln(current.UI.settings,settings));
@@ -823,6 +870,15 @@ summary.sourceUnchanged=true; disp(summary);
             for k=1:numel(s.UI.analysisSectionBindings), s.UI.analysisSectionBindings{k}.flush(); end
             drawnow;
         end
+    end
+    function awaitSummary(fig)
+        started=tic;
+        while toc(started)<15
+            pause(.04); drawnow; current=state(findCallback(fig,'loadFromFile'));
+            if isempty(current.UI.summaryJob), break; end
+        end
+        assert(isempty(current.UI.summaryJob) && ~isempty(current.UI.signalSummary), ...
+            'Summary build did not complete: %s',current.UI.summaryControls.status.TooltipString);
     end
     function capture(fig,label)
         if isempty(captureFile), return; end
