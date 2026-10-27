@@ -1972,3 +1972,51 @@ navigation are excluded from these timings. Source size/mtime and session-file
 fingerprints were unchanged. See the
 [benchmark](benchmarks/neuroscope-channel-quality-2026-10-27/benchmark.json) and
 [tutorial preview](benchmarks/neuroscope-channel-quality-2026-10-27/tutorial-channel-quality.png).
+
+### CellExplorer population rendering and selection (2026-10-27)
+
+Implemented the first CellExplorer renderer slice. Standard 2-D population
+backgrounds and density curves, the cell-type separation plot, and the embedding
+population now survive ordinary cell navigation. The selected-cell cross updates
+in place; connection lines are refreshed inside a separate graphics layer using
+the existing connection calculations and drawing order.
+
+The new `ce.ui.PopulationViewCache` compares exact display inputs rather than
+counts: metric values, UID/batch identity, visible indices, group membership,
+colors, annotation groups, preferences, labels and axis settings. Changing filters,
+classification, plotted metrics or representation invalidates the background.
+Initialization resets the caches. Missing/replaced graphics trigger the normal
+renderer; navigation removes transient hover graphics and restores plot limits.
+Each panel retains only its current background. Scientific data and curation
+remain in their established owners.
+
+Reference/ground-truth comparison rendering for the first two panels and the
+custom 3-D/raincloud modes keep their previous paths. Cell-specific and custom
+extension plots still redraw normally. This milestone does not complete all
+CellExplorer rendering work or claim a sub-100-ms end-to-end interface.
+
+Validation: **348 component tests passed**, including four cache ownership,
+invalidation and transient-graphics tests. Paired 151-cell runs against commit
+`8781c01` matched all 12 population-render snapshots through navigation, log-scale
+changes, reclassification, filters, metric changes and missing-graphics recovery.
+Median navigation including drawing decreased from **348 ms to 215 ms** in that
+fixture; displayed processing time decreased from **239 ms to 106 ms**. The
+existing tutorial viewer-load smoke also passed its table, sorted selection,
+filter, reload, comparison, replacement and rollback checks. Source metric-file
+fingerprints remained unchanged; edits and recovery files were temporary.
+
+The 1,510-cell repeated-session fixture also matched all 12 snapshots. Median
+navigation decreased from **317 ms to 251 ms**, with displayed processing time
+decreasing from **208 ms to 133 ms**. Its ten copies had distinct temporary
+save/recovery destinations. The smaller benchmark ran previous/current and the
+larger current/previous, each measuring five advances with `drawnow` and excluding
+startup from navigation timings. These are local MATLAB R2024b Update 9/Java 11/
+macOS measurements, not independent scientific recordings or a cross-platform
+performance claim. Four changed/new MATLAB files passed the parse-error check;
+`git diff --check` passed. See the
+[benchmark](benchmarks/cellexplorer-population-cache-2026-10-27/benchmark.json) and
+[preview](benchmarks/cellexplorer-population-cache-2026-10-27/preview.png).
+
+Further renderer work can target the remaining single-cell/custom plots and
+comparison backgrounds. The next planned cross-UI slice remains session-editor
+previews and validation.

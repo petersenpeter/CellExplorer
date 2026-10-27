@@ -1965,3 +1965,59 @@ reads. Direct RMS/range references, source size/mtime checks and the session-fil
 fingerprint passed. [Benchmark JSON](benchmarks/neuroscope-channel-quality-2026-10-27/benchmark.json)
 records the measurements. Physical pointer gestures and other platforms remain
 manual verification items.
+
+## CellExplorer population rendering
+
+Ordinary cell navigation now retains the backgrounds of the custom 2-D population
+plot (including its density curves), the cell-type separation plot, and the
+dimensionality-reduction plot. The selected-cell cross moves in place. Synaptic
+connection lines are rebuilt in a separate graphics layer, preserving their
+existing drawing order and selected/upstream/downstream behavior. Single-cell
+plots continue through their existing renderers.
+
+`ce.ui.PopulationViewCache` retains graphics and display inputs, not scientific
+calculations. Its keys compare actual metric values, UID/batch identity, visible
+indices, grouping/color data, preferences, annotations and axis settings. Curation,
+filter, metric, palette and representation changes rebuild the background.
+Session initialization resets the caches. Deleted/replaced axes or background
+objects also force a rebuild. Temporary hover/selection graphics are discarded
+on navigation and original plot limits are restored, retaining the existing
+navigation/zoom behavior.
+
+The custom 3-D and raincloud modes keep their existing rendering path. Reference
+and ground-truth comparisons also retain the existing renderer for the first two
+panels; the embedding panel can still reuse its population background. Cache
+storage is bounded to the current background per panel. This is the first
+CellExplorer renderer improvement, not a complete conversion of custom plots.
+
+`tests/integration/benchmarkPopulationNavigation` exercises actual viewer
+callbacks at the `uiwait` boundary, including `drawnow`, without timer-polling
+latency. It uses temporary copies of tutorial metrics, disables preference writes,
+and redirects curation/recovery to the fixture. Optional `viewerFile` selects an
+earlier viewer implementation for paired comparisons. The snapshots compare plot
+coordinates, colors, marker/line properties, density curves, labels, axis limits,
+selected cell and classification state across navigation, log-scale changes,
+reclassification, filtering, metric changes and missing-graphics recovery.
+
+Validation: **348 component tests passed**. All 12 rendered snapshots matched the
+previous viewer (`8781c01`) for both 151 cells and a repeated-session 1,510-cell
+batch. The existing tutorial viewer-load smoke passed tables, selection, filters,
+reinitialization, comparisons, reload, replacement and rollback. Four modified/new
+MATLAB files passed the parse-error check; `git diff --check` passed. The
+[preview](benchmarks/cellexplorer-population-cache-2026-10-27/preview.png) was inspected.
+
+| Fixture | Previous median navigation | Cached median navigation |
+| --- | ---: | ---: |
+| 151 cells | 348 ms | 215 ms |
+| 1,510 cells | 317 ms | 251 ms |
+
+These are medians over five advances, including drawing, on MATLAB R2024b Update 9
+with Java 11/macOS. The displayed processing times were 239 to 106 ms and 208 to
+133 ms respectively. The smaller fixture ran previous/current; the larger ran
+current/previous. Startup is excluded from navigation timings. The batch repeats
+the tutorial ten times with distinct temporary save/recovery destinations; it is a
+scaling fixture, not independent scientific recordings. Synthetic connection pairs
+exercise selected-cell overlays. Source metric-file fingerprints were unchanged.
+The [benchmark JSON](benchmarks/cellexplorer-population-cache-2026-10-27/benchmark.json)
+contains individual timings and cache counts. These local results do not establish
+performance for every custom layout, platform or physical pointer interaction.

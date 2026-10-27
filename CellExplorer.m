@@ -669,6 +669,16 @@ function updateUI
         [az,el] = view(UI.axes(1));
     end
 
+    populationAxes1=[UI.axes(1),h_scatter2,h_scatter3];
+    populationKey1=populationRenderKey(plotX,plotY);
+    populationKey1.rawX=cell_metrics.(UI.plot.xTitle);
+    populationKey1.rawY=cell_metrics.(UI.plot.yTitle);
+    cachePopulation1=any(UI.preferences.customPlotHistograms==[1 2]) && populationCacheAllowed;
+    if cachePopulation1 && UI.populationCaches{1}.restore(populationKey1,populationAxes1)
+        set(UI.fig,'CurrentAxes',UI.axes(1));
+        updatePopulationOverlay(plotX,plotY,plotConnections(1));
+    else
+    UI.populationCaches{1}.invalidate();
     % Deleting children of axes
     delete(UI.axes(1).Children)
     delete(h_scatter2.Children)
@@ -1366,6 +1376,8 @@ function updateUI
             end
         end
     end
+    if cachePopulation1, UI.populationCaches{1}.capture(populationKey1,populationAxes1); end
+    end
     UI.zoom.global{1}(1,:) = xlim;
     UI.zoom.global{1}(2,:) = ylim;
     UI.zoom.global{1}(3,:) = zlim;
@@ -1376,7 +1388,15 @@ function updateUI
     % % % % % % % % % % % % % % % % % % % % % %
     
     if strcmp(UI.panel.subfig_ax(2).Visible,'on')
-
+        populationKey2=populationRenderKey(cell_metrics.troughToPeak*1000,cell_metrics.acg_tau_rise);
+        populationKey2.limits={fig2_axislimit_x,fig2_axislimit_y};
+        if populationCacheAllowed && UI.populationCaches{2}.restore(populationKey2,UI.axes(2))
+            set(UI.fig,'CurrentAxes',UI.axes(2));
+            updatePopulationOverlay(cell_metrics.troughToPeak*1000,cell_metrics.acg_tau_rise,plotConnections(2));
+            xlim21=xlim; ylim21=ylim;
+        else
+        UI.populationCaches{2}.invalidate();
+        delete(findobj(UI.axes(2),'Tag','cePopulationConnections'));
         d = findobj(UI.panel.subfig_ax(2),'Type','line');
         delete(d)
         d = findobj(UI.panel.subfig_ax(2),'Type','image');
@@ -1492,6 +1512,8 @@ function updateUI
             xlim(xlim21), ylim(log10(ylim21))
             yyaxis right
         end
+        if populationCacheAllowed, UI.populationCaches{2}.capture(populationKey2,UI.axes(2)); end
+        end
         UI.zoom.global{2}(1,:) = xlim21;
         UI.zoom.global{2}(2,:) = ylim21;
         UI.zoom.global{2}(3,:) = [0 1];
@@ -1503,6 +1525,13 @@ function updateUI
     % % % % % % % % % % % % % % % % % % % % % %
     
     if strcmp(UI.panel.subfig_ax(3).Visible,'on')
+        populationKey3=populationRenderKey(tSNE_metrics.plot(:,1)',tSNE_metrics.plot(:,2)');
+        populationKey3.limits={fig3_axislimit_x,fig3_axislimit_y};
+        if UI.populationCaches{3}.restore(populationKey3,UI.axes(3))
+            set(UI.fig,'CurrentAxes',UI.axes(3));
+            updatePopulationOverlay(tSNE_metrics.plot(:,1)',tSNE_metrics.plot(:,2)',plotConnections(3));
+        else
+        UI.populationCaches{3}.invalidate();
         delete(UI.axes(3).Children)
         set(UI.fig,'CurrentAxes',UI.axes(3))
 %         set(UI.axes(3),'ButtonDownFcn',@ClicktoSelectFromPlot), hold on
@@ -1515,6 +1544,8 @@ function updateUI
             ylim(UI.axes(3),fig3_axislimit_y);
         end
         plotGroupData(tSNE_metrics.plot(:,1)',tSNE_metrics.plot(:,2)',plotConnections(3),highlightCurrentCell)
+        UI.populationCaches{3}.capture(populationKey3,UI.axes(3));
+        end
         UI.zoom.global{3}(1,:) = xlim;
         UI.zoom.global{3}(2,:) = ylim;
         UI.zoom.global{3}(3,:) = [0 1];
@@ -3678,6 +3709,44 @@ end
     end
     
     
+    function allowed=populationCacheAllowed
+        allowed=strcmp(UI.preferences.referenceData,'None') && strcmp(UI.preferences.groundTruthData,'None');
+    end
+
+    function key=populationRenderKey(x,y)
+        % Exact values, not matching counts: colors/group membership can change
+        % after curation even when the cell count and plotted variables do not.
+        key=struct;
+        key.x=x; key.y=y; key.UID=cell_metrics.UID;
+        if isfield(cell_metrics,'batchIDs'), key.batchIDs=cell_metrics.batchIDs; end
+        key.subset=UI.params.subset; key.classes=UI.classes; key.cells=UI.cells;
+        key.preferences=UI.preferences; key.plot=UI.plot; key.labels=UI.labels;
+        key.groupData=UI.groupData1; key.groupLabels=groups_ids;
+        key.clicked=UI.params.ClickedCells; key.highlight=highlightCurrentCell;
+        key.scales=[UI.checkbox.logx.Value,UI.checkbox.logy.Value,UI.checkbox.logz.Value];
+        for field={'tags','groups','groundTruthClassification'}
+            if isfield(cell_metrics,field{1}), key.(field{1})=cell_metrics.(field{1}); end
+        end
+    end
+
+    function drawPopulationConnections(layer,x,y,enabled)
+        delete(layer.Children);
+        if enabled~=1, return; end
+        ax=ancestor(layer,'axes'); previous=ax.Children;
+        plotPutativeConnections(x,y,UI.monoSyn.disp);
+        created=ax.Children(~ismember(ax.Children,previous));
+        for child=created(:)', child.Parent=layer; end
+        if ~isempty(created), layer.Children=created; end
+    end
+
+    function updatePopulationOverlay(x,y,connections)
+        ax=gca;
+        layer=findobj(ax,'Type','hggroup','Tag','cePopulationConnections');
+        if ~isempty(layer), drawPopulationConnections(layer,x,y,connections); end
+        selected=findobj(ax,'Type','line','Tag','cePopulationSelected');
+        if highlightCurrentCell, set(selected,'XData',x(ii),'YData',y(ii)); end
+    end
+
     function plotGroupData(plotX1,plotY1,plotConnections1,highlightCurrentCell)
         if ~isempty(UI.classes.colors)
             ce_gscatter(plotX1(UI.params.subset), plotY1(UI.params.subset), UI.classes.plot(UI.params.subset), UI.classes.colors,UI.preferences.markerSize,'.');
@@ -3696,14 +3765,13 @@ end
         end
         
         % Plots putative connections
-        if plotConnections1 == 1
-            plotPutativeConnections(plotX1,plotY1,UI.monoSyn.disp)
-        end
+        connectionLayer=hggroup('Parent',gca,'Tag','cePopulationConnections','HitTest','off');
+        drawPopulationConnections(connectionLayer,plotX1,plotY1,plotConnections1);
         
         % Plots X marker for selected cell
         if highlightCurrentCell
-            line(plotX1(ii), plotY1(ii),'Marker','x','LineStyle','none','color','w', 'LineWidth', 3., 'MarkerSize',22,'HitTest','off');
-            line(plotX1(ii), plotY1(ii),'Marker','x','LineStyle','none','color','k', 'LineWidth', 1.5, 'MarkerSize',20,'HitTest','off');
+            line(plotX1(ii), plotY1(ii),'Marker','x','LineStyle','none','color','w', 'LineWidth', 3., 'MarkerSize',22,'HitTest','off','Tag','cePopulationSelected');
+            line(plotX1(ii), plotY1(ii),'Marker','x','LineStyle','none','color','k', 'LineWidth', 1.5, 'MarkerSize',20,'HitTest','off','Tag','cePopulationSelected');
         end
         
         % Plots tagged cells ('tags','groups','groundTruthClassification')
@@ -11055,6 +11123,7 @@ end
     end
 
     function initializeSession(preserveCuration)
+        UI.populationCaches={ce.ui.PopulationViewCache,ce.ui.PopulationViewCache,ce.ui.PopulationViewCache};
         if nargin < 1, preserveCuration = false; end
         if ~preserveCuration, ii = 1; end
         hover2highlight.handle1 = [];
