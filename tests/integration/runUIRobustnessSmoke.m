@@ -349,6 +349,12 @@ summary.sourceUnchanged=true; disp(summary);
                     dialogAction=@(child) remainingDialog(child,'groupSave'); button.Callback(button,[]); dialogAction=[];
                     current=state(findCallback(fig,'performStructValidation'));
                     assert(current.session.extracellular.nElectrodeGroups==2 && isequal(current.session.extracellular.electrodeGroups.channels{1},[3 1]));
+                    s.UI.table.electrodeGroups.Data{1,1}=true;
+                    button=findall(fig,'Style','pushbutton','Tag','electrodeGroups','String',char(8595)); button.Callback(button,[]);
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(isequal(current.session.extracellular.electrodeGroups.channels{2},[3 1]));
+                    assert(current.session.brainRegions.CA1.electrodeGroups==2);
+
                     assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); s.UI.button.cancel.Callback([],[]);
                 elseif scenario==39
                     before=s.session;

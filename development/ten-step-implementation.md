@@ -90,3 +90,21 @@ Validation: three import/generation tests and background scenarios 24 and 41
 passed (Cancel/Apply, malformed inputs, producer failure, epoch name matching and
 coordinate generation with no source writes). Live database service behavior was
 not exercised; no database connection or external writes were needed.
+
+## 6. Cohesive extraction and record identity
+
+Coordinate generation now lives in `+ce/+processing`; the two original public
+functions forward with compatible outputs/defaults. The resource/caller audit
+found no private-path or `inputname` dependency; atlas lookup remains in the
+existing transform, and CCF export still names its local variable `ccf`. Pipeline
+implementation fingerprints include the new coordinate implementation.
+
+`ce.data.reindexSessionRecords` now owns epoch/group reorder and deletion.
+Tracking references follow epoch identity; region/tag references follow electrode
+groups, and labels move with their groups. Removed references become unassigned;
+physical channel IDs and custom record fields are retained.
+
+Validation: six reindex/import tests and background scenarios 37, 40, 41 passed,
+including the real group-move callback. Seven implemented coordinate layouts
+match commit `8202f46` exactly. The legacy advertised `poly4` option has no formula
+implementation and still raises an error; no new geometry formula was invented.

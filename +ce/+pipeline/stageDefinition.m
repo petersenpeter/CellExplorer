@@ -91,7 +91,7 @@ switch name
         definition.requiredOutputs = {'trilat_x','trilat_y','peakVoltage_expFit','general.chanCoords'};
         definition.outputs = [definition.requiredOutputs, {'ccf_x','ccf_y','ccf_z','general.ccf'}];
         definition.dependencies = {'ce.pipeline.stages.localizeWaveforms','ce.pipeline.resolveGeometry', ...
-            'ce.pipeline.localizationInputs','get_bad_channels','generateChanCoords','trilat','trilat3'};
+            'ce.pipeline.localizationInputs','get_bad_channels','generateChanCoords','ce.processing.generateChannelCoordinates','trilat','trilat3'};
     case 'waveform_shape'
         definition.requiredOutputs = {'waveforms.filt','waveforms.time','peakVoltage', ...
             'troughToPeak','troughtoPeakDerivative','ab_ratio','polarity'};

@@ -97,10 +97,10 @@ calc_CellMetrics/exist_LFP.m,+ce/+io,public-or-external-use-review,planned,Revie
 calc_CellMetrics/findBrainRegion.m,+ce/+data,public-or-external-use-review,planned,Review callers and compatibility before moving.
 calc_CellMetrics/fitACG_example.m,examples,public-or-external-use-review,planned,Script/demo behavior and external data dependencies require review.
 calc_CellMetrics/fit_ACG.m,+ce/+metrics,public-or-external-use-review,planned,Legacy implementation retained; called by acg_metrics stage; optional useParallel and plotting guard added without formula changes.
-calc_CellMetrics/generateChanCoords.m,+ce/+data,public-or-external-use-review,planned,Legacy numerical generator retained; ce.pipeline.resolveGeometry owns coordinate-source precedence and validation.
+calc_CellMetrics/generateChanCoords.m,+ce/+processing,compatibility-wrapper,migrated,Formula-preserving generateChannelCoordinates implementation; public wrapper retained.
 calc_CellMetrics/generateChanCoords_Neuropixel1.m,+ce/+data,public-or-external-use-review,planned,Review callers and compatibility before moving.
 calc_CellMetrics/generateChanCoords_Neuropixel2.m,+ce/+data,public-or-external-use-review,planned,Review callers and compatibility before moving.
-calc_CellMetrics/generateCommonCoordinates.m,+ce/+data,public-or-external-use-review,planned,Review callers and compatibility before moving.
+calc_CellMetrics/generateCommonCoordinates.m,+ce/+processing,compatibility-wrapper,migrated,Common-coordinate generation extracted; default plots and MAT export preserved; draft callers opt out.
 calc_CellMetrics/generateMetricsList.m,+ce/+data,public-or-external-use-review,planned,Review callers and compatibility before moving.
 calc_CellMetrics/generateSpinDices.m,+ce/+processing,public-or-external-use-review,planned,Review callers and compatibility before moving.
 calc_CellMetrics/generate_FiringRateMap_1D.m,+ce/+metrics,public-or-external-use-review,planned,Review callers and compatibility before moving.

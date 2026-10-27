@@ -2235,7 +2235,8 @@ uiwait(UI.fig)
             newOrder = 1:length(session.epochs);
             newOrder1 = newOrder+offset;
             [~,newOrder] = sort(newOrder1);
-            session.epochs = session.epochs(newOrder);
+            session=ce.data.reindexSessionRecords(session,'epochs',newOrder);
+            updateBehaviorsList;
             updateEpochsList
             UI.table.epochs.Data(find(ismember(newOrder,find(cell2move))),1) = {true};
         else
@@ -2250,7 +2251,8 @@ uiwait(UI.fig)
             newOrder = 1:length(session.epochs);
             newOrder1 = newOrder-offset;
             [~,newOrder] = sort(newOrder1);
-            session.epochs = session.epochs(newOrder);
+            session=ce.data.reindexSessionRecords(session,'epochs',newOrder);
+            updateBehaviorsList;
             updateEpochsList
             UI.table.epochs.Data(find(ismember(newOrder,find(cell2move))),1) = {true};
         else
@@ -2290,7 +2292,8 @@ uiwait(UI.fig)
     function deleteEpoch
         % Deletes any selected Epochs
         if ~isempty(UI.table.epochs.Data) && ~isempty(find([UI.table.epochs.Data{:,1}], 1))
-            session.epochs(find([UI.table.epochs.Data{:,1}])) = [];
+            session=ce.data.reindexSessionRecords(session,'epochs',find(~[UI.table.epochs.Data{:,1}]));
+            updateBehaviorsList;
             updateEpochsList
         else
             helpdlg('Please select the epoch(s) to delete','Error')
@@ -3019,7 +3022,8 @@ uiwait(UI.fig)
         group = src.Tag;
         % Deletes group(s)
         if ~isempty(UI.table.(group).Data) && ~isempty(find([UI.table.(group).Data{:,1}], 1))
-            session.extracellular.(group).channels([UI.table.(group).Data{:,1}]) = [];
+            session=ce.data.reindexSessionRecords(session,group,find(~[UI.table.(group).Data{:,1}]));
+            updateTagList; updateBrainRegionList;
             if strcmp(group,'electrodeGroups')
                 session.extracellular.nElectrodeGroups = size(session.extracellular.(group).channels,2);
             else
@@ -3120,7 +3124,8 @@ uiwait(UI.fig)
                 newOrder1 = newOrder-offset;
             end
             [~,newOrder] = sort(newOrder1);
-            session.extracellular.(src.Tag).channels = session.extracellular.(src.Tag).channels(newOrder);
+            session=ce.data.reindexSessionRecords(session,src.Tag,newOrder);
+            updateTagList; updateBrainRegionList;
             updateChannelGroupsList(src.Tag)
             UI.table.(src.Tag).Data(find(ismember(newOrder,find(cell2move))),1) = {true};
         else

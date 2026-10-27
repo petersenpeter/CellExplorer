@@ -5,7 +5,7 @@ if common
     assert(isnumeric(counts) && all(isfinite(counts) & counts>0 & counts==fix(counts)) && ...
         sum(counts)==draft.extracellular.nChannels,'ce:data:CoordinateChannels', ...
         'Probe channel counts must cover the recording exactly.');
-    draft.extracellular.ccf=generateCommonCoordinates(draft,'plots',false,'saveMat',false);
+    draft.extracellular.ccf=ce.processing.generateCommonCoordinates(draft,'plots',false,'saveMat',false);
     return
 end
 % The legacy generator concatenates groups then sorts channels. Require full
@@ -18,7 +18,7 @@ if isfield(draft.animal,'probeImplants') && ~isempty(draft.animal.probeImplants)
     file=fullfile(root,'+ChanCoords',[draft.animal.probeImplants{1}.probe,'.probes.chanCoords.channelInfo.mat']);
 end
 if isfile(file), loaded=load(file,'chanCoords'); coords=loaded.chanCoords;
-else, coords=generateChanCoords(draft); end
+else, coords=ce.processing.generateChannelCoordinates(draft); end
 assert(isnumeric(coords.x) && isnumeric(coords.y) && numel(coords.x)==draft.extracellular.nChannels && ...
     numel(coords.y)==draft.extracellular.nChannels,'ce:data:CoordinateChannels','Coordinate arrays must identify every physical channel.');
 draft.extracellular.chanCoords=coords;
