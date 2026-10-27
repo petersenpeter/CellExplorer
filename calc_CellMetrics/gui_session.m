@@ -1905,7 +1905,9 @@ uiwait(UI.fig)
             tableData(:,1) = {false};
             for fn = 1:nEntries
                 tableData{fn,2} = Fieldnames{fn};
-                tableData{fn,3} = session.timeSeries.(Fieldnames{fn}).fileName;
+                if isfield(session.timeSeries.(Fieldnames{fn}),'fileName')
+                    tableData{fn,3} = session.timeSeries.(Fieldnames{fn}).fileName;
+                end
                 if isfield(session.timeSeries.(Fieldnames{fn}),'precision') && ~isempty(session.timeSeries.(Fieldnames{fn}).precision)
                     tableData{fn,4} = session.timeSeries.(Fieldnames{fn}).precision;
                 end
@@ -2144,6 +2146,8 @@ uiwait(UI.fig)
     end
 
     function addInput(regionIn)
+        originalRecord=struct;
+        if exist('regionIn','var'), originalRecord=session.inputs.(regionIn); end
         % Add new input to session struct
         if exist('regionIn','var')
             InitInput = regionIn;
@@ -2184,17 +2188,17 @@ uiwait(UI.fig)
             inputsTextfield.Enable = 'off';
         end
         uicontrol('Parent',UI.dialog.inputs,'Style', 'text', 'String', 'Equipment', 'Position', [250, 173, 240, 20],'HorizontalAlignment','left');
-        inputsEquipment = uicontrol('Parent',UI.dialog.inputs,'Style', 'Edit', 'String', InitEquipment, 'Position', [250, 150, 240, 25],'HorizontalAlignment','left');
+        inputsEquipment = uicontrol('Tag','ce_inputsEquipment','Parent',UI.dialog.inputs,'Style', 'Edit', 'String', InitEquipment, 'Position', [250, 150, 240, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.inputs,'Style', 'text', 'String', 'Channels', 'Position', [10, 123, 230, 20],'HorizontalAlignment','left');
-        inputsChannels = uicontrol('Parent',UI.dialog.inputs,'Style', 'Edit', 'String', initChannels, 'Position', [10, 100, 230, 25],'HorizontalAlignment','left');
+        inputsChannels = uicontrol('Tag','ce_inputsChannels','Parent',UI.dialog.inputs,'Style', 'Edit', 'String', initChannels, 'Position', [10, 100, 230, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.inputs,'Style', 'text', 'String', 'Input type', 'Position', [250, 123, 240, 20],'HorizontalAlignment','left');
         inputsType = uicontrol('Parent',UI.dialog.inputs,'Style', 'popup', 'String', UI.list.inputsType , 'Position', [250, 100, 240, 25],'HorizontalAlignment','left');
-        UIsetValue(inputsType,initInputType)
+        setRecordPopupValue(inputsType,initInputType)
         
         uicontrol('Parent',UI.dialog.inputs,'Style', 'text', 'String', 'Description', 'Position', [10, 73, 230, 20],'HorizontalAlignment','left');
-        inputsDescription = uicontrol('Parent',UI.dialog.inputs,'Style', 'Edit', 'String', initDescription, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
+        inputsDescription = uicontrol('Tag','ce_inputsDescription','Parent',UI.dialog.inputs,'Style', 'Edit', 'String', initDescription, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.inputs,'Style','pushbutton','Position',[10, 10, 230, 30],'String','Save input','Callback',@(src,evnt)CloseInputs_dialog);
         uicontrol('Parent',UI.dialog.inputs,'Style','pushbutton','Position',[250, 10, 240, 30],'String','Cancel','Callback',@(src,evnt)CancelInputs_dialog);
@@ -2203,31 +2207,21 @@ uiwait(UI.fig)
         uiwait(UI.dialog.inputs);
         
         function CloseInputs_dialog
-            if ~strcmp(inputsTextfield.String,'') && isvarname(inputsTextfield.String)
-                Selectedinput = inputsTextfield.String;
-                if ~isempty(inputsChannels.String)
-                    try
-                        session.inputs.(Selectedinput).channels = ce.data.parseNumericText(inputsChannels.String,'Numeric field',true);
-                    catch
-                        helpdlg('Channels not formatted correctly','Error')
-                        uicontrol(inputsChannels);
-                        return
-                    end
-                end
-                if ~isempty(inputsEquipment.String)
-                    session.inputs.(Selectedinput).equipment = inputsEquipment.String;
-                end
-                if ~isempty(inputsType.String)
-                    session.inputs.(Selectedinput).inputType = inputsType.String{inputsType.Value};
-                end
-                if ~isempty(inputsDescription.String)
-                    session.inputs.(Selectedinput).description = inputsDescription.String;
-                end
+            try
+                key=inputsTextfield.String;
+                assert(isvarname(key),'ce:data:InputName','Enter a valid input name.');
+                assert(exist('regionIn','var') || ~isfield(session.inputs,key), ...
+                    'ce:data:InputExists','An input with that name already exists.');
+                values=struct('channels',inputsChannels.String,'equipment',inputsEquipment.String, ...
+                    'inputType',inputsType.String{inputsType.Value},'description',inputsDescription.String);
+                candidate=ce.data.inputRecordCandidate(originalRecord,values,session);
+                commitSessionRecord('inputs',key,candidate,@updateInputsList);
+            catch exception
+                helpdlg(exception.message,'Input not applied'); return
             end
             delete(UI.dialog.inputs);
-            updateInputsList;
         end
-        
+
         function CancelInputs_dialog
             delete(UI.dialog.inputs);
         end
@@ -2817,7 +2811,8 @@ uiwait(UI.fig)
         if exist('regionIn','var')
             InitAnalysis = regionIn;
             if ~isempty(session.analysisTags.(regionIn))
-                initValue = num2str(session.analysisTags.(regionIn));
+                initValue = session.analysisTags.(regionIn);
+                if isnumeric(initValue), initValue=num2str(initValue); end
             else
                 initValue = '';
             end
@@ -2827,7 +2822,7 @@ uiwait(UI.fig)
         end
         
         % Opens dialog
-        UI.dialog.analysis = dialog('Position', [300, 300, 500, 150],'Name','Analysis tag','WindowStyle','modal'); movegui(UI.dialog.analysis,'center')
+        UI.dialog.analysis = dialog('Position', [300, 300, 500, 190],'Name','Analysis tag','WindowStyle','modal'); movegui(UI.dialog.analysis,'center')
         
         uicontrol('Parent',UI.dialog.analysis,'Style', 'text', 'String', 'Analysis tag name', 'Position', [10, 123, 480, 20],'HorizontalAlignment','left');
         analysisName = uicontrol('Parent',UI.dialog.analysis,'Style', 'Edit', 'String', InitAnalysis, 'Position', [10, 100, 480, 25],'HorizontalAlignment','left');
@@ -2835,35 +2830,31 @@ uiwait(UI.fig)
             analysisName.Enable = 'off';
         end
         uicontrol('Parent',UI.dialog.analysis,'Style', 'text', 'String', 'Value', 'Position', [10, 73, 480, 20],'HorizontalAlignment','left');
-        analysisValue = uicontrol('Parent',UI.dialog.analysis,'Style', 'Edit', 'String', initValue, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
+        analysisValue = uicontrol('Tag','ce_analysisValue','Parent',UI.dialog.analysis,'Style', 'Edit', 'String', initValue, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.analysis,'Style','pushbutton','Position',[10, 10, 230, 30],'String','Save tag','Callback',@(src,evnt)CloseAnalysis_dialog);
         uicontrol('Parent',UI.dialog.analysis,'Style','pushbutton','Position',[250, 10, 240, 30],'String','Cancel','Callback',@(src,evnt)CancelAnalysis_dialog);
         
+        analysisType=uicontrol('Parent',UI.dialog.analysis,'Style','popupmenu','String',{'Text','Numeric'}, ...
+            'Position',[250 155 240 25],'Tag','ceAnalysisValueType');
+        if exist('regionIn','var') && isnumeric(session.analysisTags.(regionIn)), analysisType.Value=2; end
         uicontrol(analysisName);
         uiwait(UI.dialog.analysis);
         
         function CloseAnalysis_dialog
-            if ~strcmp(analysisName.String,'') && isvarname(analysisName.String)
-                SelectedTag = analysisName.String;
-                if ~isempty(analysisValue.String)
-                    try
-                        if any(isletter(analysisValue.String))
-                            session.analysisTags.(SelectedTag) = analysisValue.String;
-                        else
-                            session.analysisTags.(SelectedTag) = ce.data.parseNumericText(analysisValue.String,'Numeric field',true);
-                        end
-                    catch
-                       helpdlg('Values not formatted correctly','Error')
-                        uicontrol(analysisValue);
-                        return
-                    end
-                end
+            try
+                key=analysisName.String;
+                assert(isvarname(key),'ce:data:AnalysisName','Enter a valid tag name.');
+                assert(exist('regionIn','var') || ~isfield(session.analysisTags,key), ...
+                    'ce:data:AnalysisExists','An analysis tag with that name already exists.');
+                candidate=ce.data.analysisTagValue(analysisValue.String,analysisType.String{analysisType.Value});
+                commitSessionRecord('analysisTags',key,candidate,@updateAnalysisList);
+            catch exception
+                helpdlg(exception.message,'Tag not applied'); return
             end
             delete(UI.dialog.analysis);
-            updateAnalysisList;
         end
-        
+
         function CancelAnalysis_dialog
             delete(UI.dialog.analysis);
         end
@@ -3082,7 +3073,7 @@ uiwait(UI.fig)
                 initElectrodeGroups = num2str(size(session.extracellular.(group).channels,2)+1);
             else
                 initElectrodeGroups = 1;
-                session.extracellular.nElectrodeGroups = 0;
+                % New groups are committed only by Save.
             end
             initChannels = '';
             initLabel = '';
@@ -3095,10 +3086,10 @@ uiwait(UI.fig)
         spikeGroupsSpikeGroups = uicontrol('Parent',UI.dialog.electrodes,'Style', 'Edit', 'String', initElectrodeGroups, 'Position', [10, 250, 480, 25],'HorizontalAlignment','left','enable', 'off');
         
         uicontrol('Parent',UI.dialog.electrodes,'Style', 'text', 'String', ['Channels (nChannels = ',num2str(session.extracellular.nChannels),')'], 'Position', [10, 223, 480, 20],'HorizontalAlignment','left');
-        spikeGroupsChannels = uicontrol('Parent',UI.dialog.electrodes,'Style', 'Edit', 'String', initChannels, 'Position', [10, 100, 480, 125],'HorizontalAlignment','left','Min',1,'Max',10);
+        spikeGroupsChannels = uicontrol('Tag','ce_spikeGroupsChannels','Parent',UI.dialog.electrodes,'Style', 'Edit', 'String', initChannels, 'Position', [10, 100, 480, 125],'HorizontalAlignment','left','Min',1,'Max',10);
         
         uicontrol('Parent',UI.dialog.electrodes,'Style', 'text', 'String', 'Label', 'Position', [10, 73, 480, 20],'HorizontalAlignment','left');
-        spikeGroupsLabel = uicontrol('Parent',UI.dialog.electrodes,'Style', 'Edit', 'String', initLabel, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
+        spikeGroupsLabel = uicontrol('Tag','ce_spikeGroupsLabel','Parent',UI.dialog.electrodes,'Style', 'Edit', 'String', initLabel, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.electrodes,'Style','pushbutton','Position',[10, 10, 230, 30],'String','Save','Callback',@(src,evnt)save_and_close_dialog);
         uicontrol('Parent',UI.dialog.electrodes,'Style','pushbutton','Position',[250, 10, 240, 30],'String','Cancel','Callback',@(src,evnt)cancel_dialog);
@@ -3107,26 +3098,23 @@ uiwait(UI.fig)
         uiwait(UI.dialog.electrodes);
         
         function save_and_close_dialog
-            spikeGroup = str2double(spikeGroupsSpikeGroups.String);
-            if ~isempty(spikeGroupsChannels.String)
-                try
-                    session.extracellular.(group).channels{spikeGroup} = ce.data.parseNumericText(spikeGroupsChannels.String,'Numeric field',true);
-                catch
-                    helpdlg(['Channels not formatted correctly'],'Error')
-                    uicontrol(spikeGroupsChannels);
-                    return
-                end
+            original=session.extracellular;
+            try
+                spikeGroup=str2double(spikeGroupsSpikeGroups.String);
+                before=struct; if isfield(original,group), before=original.(group); end
+                count=ce.data.parseScalarInput(UI.edit.nChannels.String,'nChannels',1,inf,true);
+                candidate=ce.data.channelGroupCandidate(before,spikeGroup,spikeGroupsChannels.String,spikeGroupsLabel.String,count);
+                session.extracellular.(group)=candidate;
+                if strcmp(group,'electrodeGroups'), session.extracellular.nElectrodeGroups=numel(candidate.channels);
+                else, session.extracellular.nSpikeGroups=numel(candidate.channels); end
+                updateChannelGroupsList(group);
+            catch exception
+                session.extracellular=original; updateChannelGroupsList(group);
+                helpdlg(exception.message,'Group not applied'); return
             end
-            session.extracellular.(group).label{spikeGroup} = spikeGroupsLabel.String;
             delete(UI.dialog.electrodes);
-            if strcmp(group,'electrodeGroups')
-                session.extracellular.nElectrodeGroups = size(session.extracellular.(group),2);
-            else
-                session.extracellular.nSpikeGroups = size(session.extracellular.(group),2);
-            end
-            updateChannelGroupsList(group)
         end
-        
+
         function cancel_dialog
             delete(UI.dialog.electrodes);
         end
@@ -3214,19 +3202,23 @@ uiwait(UI.fig)
     end
 
     function editElectrodeTableData(src,evnt)
-        edit_group = evnt.Indices(1,1);
-        if evnt.Indices(1,2)==3
-            try
-                session.extracellular.(src.Tag).channels{edit_group} = ce.data.parseNumericText(evnt.NewData,'Numeric field',true);
-            catch
-                helpdlg('Channels not formatted correctly','Error')
-            end
-            updateChannelGroupsList(src.Tag)
-        elseif evnt.Indices(1,2)==4
-            session.extracellular.(src.Tag).label{edit_group} = evnt.NewData;
+        index=evnt.Indices(1); column=evnt.Indices(2);
+        if ~ismember(column,[3 4]), return; end
+        original=session.extracellular.(src.Tag);
+        channels=original.channels{index}; label='';
+        if isfield(original,'label') && numel(original.label)>=index, label=original.label{index}; end
+        if column==3, channels=evnt.EditData; else, label=evnt.EditData; end
+        try
+            count=ce.data.parseScalarInput(UI.edit.nChannels.String,'nChannels',1,inf,true);
+            candidate=ce.data.channelGroupCandidate(original,index,channels,label,count);
+            session.extracellular.(src.Tag)=candidate;
+            updateChannelGroupsList(src.Tag);
+        catch exception
+            session.extracellular.(src.Tag)=original; updateChannelGroupsList(src.Tag);
+            helpdlg(exception.message,'Group not applied');
         end
-    end    
-    
+    end
+
     function editSpikeSortingTableData(src,evnt)
         editSessionRecordTable(src,evnt,'sorting','spikeSorting', ...
             {'','method','format','relativePath','channels','spikeSorter','notes','cellMetrics','manuallyCurated'},@updateSpikeSortingList);
@@ -3284,24 +3276,16 @@ uiwait(UI.fig)
     end
     
     function editInputsTableData(src,evnt)
-        edit_group = evnt.Indices(1,1);
-        input = src.Data{edit_group,2};
-        if evnt.Indices(1,2)==3
-            try
-                session.inputs.(input).channels = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Channels not formatted correctly. Must be numeric','Error')
-            end
-            updateInputsList
-        elseif evnt.Indices(1,2)==4
-            session.inputs.(input).inputType = evnt.EditData;
-        elseif evnt.Indices(1,2)==5
-            session.inputs.(input).equipment = evnt.EditData;
-        elseif evnt.Indices(1,2)==6
-            session.inputs.(input).description = evnt.EditData;
+        column=evnt.Indices(2); if ~ismember(column,3:6), return; end
+        key=src.Data{evnt.Indices(1),2}; fields={'channels','inputType','equipment','description'};
+        try
+            candidate=ce.data.inputRecordCandidate(session.inputs.(key),struct(fields{column-2},evnt.EditData),session);
+            commitSessionRecord('inputs',key,candidate,@updateInputsList);
+        catch exception
+            updateInputsList; helpdlg(exception.message,'Input not applied');
         end
     end
-    
+
     function editTimeSeriesTableData(src,evnt)
         editSessionRecordTable(src,evnt,'timeSeries','timeSeries', ...
             {'','','fileName','precision','nChannels','sr','nSamples','leastSignificantBit','equipment'},@updateTimeSeriesList);

@@ -28,7 +28,7 @@ writeStub('db_is_active','function value=db_is_active; value=false; end');
 writeStub('trackGoogleAnalytics','function trackGoogleAnalytics(varargin); end');
 writeStub('msgbox','function value=msgbox(varargin); value=[]; end');
 writeStub('warndlg','function value=warndlg(varargin); disp(varargin{1}); value=[]; end');
-if any(ismember(scenarios,[35 36 37 38 39])), writeStub('helpdlg','function value=helpdlg(varargin); disp(varargin{1}); value=[]; end'); end
+if any(ismember(scenarios,[35 36 37 38 39 40])), writeStub('helpdlg','function value=helpdlg(varargin); disp(varargin{1}); value=[]; end'); end
 writeStub('uiputfile','function [file,folder]=uiputfile(varargin); file=0; folder=0; end');
 addpath(folder); cd(folder); clear gui_session NeuroScope2 uiwait; rehash;
 name=ce.io.basenameFromBasepath(source); sourceFile=fullfile(source,[name,'.session.mat']);
@@ -40,7 +40,7 @@ for scenario=scenarios
     completed=false; phase=0; metadataVisits=0;
     session=original; session.general.basePath=folder;
     if ismember(scenario,[27 28 29]), session.bookmarks=struct('name',{'First','Second'},'time',{1,2}); end
-    if ismember(scenario,[23 24 27 28 29 35 36 37 38 39])
+    if ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40])
         session.general.duration=2; session.extracellular.nChannels=4;
         session.extracellular.sr=100; session.extracellular.nSamples=200;
         session.extracellular.precision='int16'; session.extracellular.fileName='preview.dat';
@@ -77,9 +77,14 @@ for scenario=scenarios
             session.spikeSorting{1}.method='Lab custom sorter'; session.spikeSorting{1}.format='Custom files';
         end
     end
-    if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39])
+    if scenario==40
+        session.inputs=struct('Light',struct('channels',1,'inputType','adc','equipment','old','description','old','custom',81));
+        session.analysisTags=struct('Code','001');
+        session.timeSeries.adc=struct('nChannels',8);
+    end
+    if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40])
         file=fullfile(folder,[name,'.session.mat']);
-        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39]), file=fullfile(folder,'edited-metadata.mat'); end
+        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39 40]), file=fullfile(folder,'edited-metadata.mat'); end
         ce.io.writeMat(file,struct('session',session));
         baseline=ce.pipeline.fileFingerprint(file);
     else
@@ -219,7 +224,7 @@ for scenario=scenarios
     if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
     try
-        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39]), [returned,~,status]=gui_session('edited-metadata.mat');
+        if ismember(scenario,[1 23 24 27 28 29 35 36 37 38 39 40]), [returned,~,status]=gui_session('edited-metadata.mat');
         elseif scenario<=3, [returned,~,status]=gui_session(session);
         else, NeuroScope2('basepath',folder,'basename','synthetic','layoutPreferencesFile',fullfile(folder,'layout.mat'),'sidebarExtensions',extensions); end
     catch exception
@@ -230,7 +235,7 @@ for scenario=scenarios
     if isappdata(0,'ceSwitchFile'), rmappdata(0,'ceSwitchFile'); end
     if ~isempty(failure), rethrow(failure); end
     assert(completed,'GUI test did not complete.');
-    if ismember(scenario,[1 3 23 24 27 29 35 36 37 38 39])
+    if ismember(scenario,[1 3 23 24 27 29 35 36 37 38 39 40])
         assert(status==0 && isequaln(returned,session),'Cancel/close must restore input metadata.');
     elseif scenario==28
         assert(status==1 && strcmp(returned.bookmarks(1).name,'Edited') && returned.bookmarks(1).time==2.5);
@@ -261,7 +266,7 @@ summary.sourceUnchanged=true; disp(summary);
         if completed, return; end
         if ~isempty(dialogAction)
             child=gobjects(0);
-            for title={'Channel tag','Brain region','Epoch','Behavior','Spike sorting','Time serie'}
+            for title={'Channel tag','Brain region','Epoch','Behavior','Spike sorting','Time serie','Input','Analysis tag','Electrode group'}
                 child=[child;findall(0,'Type','figure','Name',title{1})]; %#ok<AGROW>
             end
             if ~isempty(child), dialogAction(child(1)); return; end
@@ -302,15 +307,34 @@ summary.sourceUnchanged=true; disp(summary);
             end
         end
         for candidate=figs(:)'
-            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
+            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
                 fig=candidate; break
             end
         end
         if isempty(fig), error('test:MissingFigure','The GUI reached its wait boundary without a figure.'); end
         try
-            if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39])
+            if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36 37 38 39 40])
                 s=state(findCallback(fig,'performStructValidation'));
-                if scenario==39
+                if scenario==40
+                    before=s.session;
+                    s.UI.table.inputs.Data{1,1}=true;
+                    dialogAction=@(child) remainingDialog(child,'inputCancel'); press(s.UI.tabs.inputs,'Edit input'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(before,current.session));
+                    dialogAction=@(child) remainingDialog(child,'inputSave'); press(s.UI.tabs.inputs,'Edit input'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(isequal(current.session.inputs.Light.channels,[8 3]) && isempty(current.session.inputs.Light.description));
+                    assert(current.session.inputs.Light.custom==81);
+                    s.UI.table.analysis.Data{1,1}=true;
+                    dialogAction=@(child) remainingDialog(child,'analysisSave'); button=findall(fig,'Style','pushbutton','TooltipString','Edit selected analysis tag'); button.Callback(button,[]); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(isequal(current.session.analysisTags.Code,'001'));
+                    s.UI.table.electrodeGroups.Data{1,1}=true;
+                    button=findall(fig,'Style','pushbutton','Tag','electrodeGroups','String','Edit');
+                    dialogAction=@(child) remainingDialog(child,'groupSave'); button.Callback(button,[]); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(current.session.extracellular.nElectrodeGroups==2 && isequal(current.session.extracellular.electrodeGroups.channels{1},[3 1]));
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); s.UI.button.cancel.Callback([],[]);
+                elseif scenario==39
                     before=s.session;
                     row=find(strcmp(s.UI.table.timeSeries.Data(:,2),'customStream'),1);
                     s.UI.table.timeSeries.Data{row,1}=true;
@@ -1661,6 +1685,23 @@ summary.sourceUnchanged=true; disp(summary);
         if strcmp(collection,'timeSeries'), record=value.timeSeries.adc;
         else, record=value.(collection){1}; end
     end
+    function remainingDialog(child,action)
+        if startsWith(action,'input')
+            channels=findall(child,'Tag','ce_inputsChannels'); channels.String='9';
+            press(child,'Save input'); assert(isgraphics(child));
+            if strcmp(action,'inputCancel'), press(child,'Cancel'); return; end
+            channels.String='8 3'; control=findall(child,'Tag','ce_inputsDescription'); control.String='';
+            press(child,'Save input'); assert(~isgraphics(child));
+        elseif strcmp(action,'analysisSave')
+            control=findall(child,'Tag','ce_analysisValue'); assert(strcmp(control.String,'001'));
+            press(child,'Save tag'); assert(~isgraphics(child));
+        else
+            channels=findall(child,'Tag','ce_spikeGroupsChannels'); channels.String='1 1';
+            press(child,'Save'); assert(isgraphics(child)); channels.String='3 1';
+            press(child,'Save'); assert(~isgraphics(child));
+        end
+    end
+
     function recordDialog(child,kind,action)
         kinds={'epoch','tracking','sorting','timeSeries'}; k=find(strcmp(kinds,kind),1);
         labels={'Save epoch','Save behavior','Save sorting','Save time serie'}; label=labels{k};

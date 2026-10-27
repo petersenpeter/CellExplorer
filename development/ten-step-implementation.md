@@ -59,3 +59,17 @@ remain scientific session metadata. Explicit metadata Save retains legacy fields
 
 Validation: two preference tests and background scenarios 7, 8, 26, 31, 33 passed,
 covering invalid legacy hints, bookmarks, stale session revisions and handoffs.
+
+## 4. Remaining record dialogs
+
+Input edits now validate channel IDs against their own stream (ADC/digital/ephys),
+retain custom fields and allow clearing optional text. Analysis tags explicitly
+select Text or Numeric, preserving numeric-looking strings and exponent syntax.
+Electrode/spike-group edits validate unique bounded channels before committing,
+retain labels/custom fields and update counts from the channel list. Cancel and
+failed validation leave the draft intact. Missing optional time-series filenames
+no longer prevent the editor from opening.
+
+Validation: three candidate tests, background editor scenarios 1, 36, 37 and the
+new scenario 40 passed; the latter exercises failed/retried/cancelled input saves,
+text-tag preservation, bounded group edits and unchanged session-file bytes.
