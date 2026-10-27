@@ -1829,3 +1829,49 @@ messages remain. `git diff --check` passed. Validation used MATLAB R2024b Update
 Java 11 and macOS with temporary synthetic recordings and copied tutorial metadata.
 Physical gestures, other platforms, large-recording performance and full scientific
 pipeline validation remain separate checks.
+
+
+### Event/state lanes in the recording overview (2026-10-27)
+
+Added labeled lanes below the existing epoch strip for visible event datasets,
+manual additions, flagged events and state categories. Bars navigate to original
+event times or state onsets. The window highlight spans the lanes, and measured
+panel height follows their count. Event/state toggles, annotation edits and
+metadata refresh update the lanes without changing navigation controls or table
+height preferences. Empty gaps remain visible for explicit state intervals;
+state colors follow the trace colormap, including its preview/restore actions.
+
+New `overviewLanes` and `overviewGeometry` helpers separate annotation extraction
+and bounded display geometry from UI callbacks. The overview reads already-loaded
+data; it does not scan the recording. Invalid and out-of-range rows are filtered
+for display without source mutation. More than 1,024 intervals in a row use 1,024
+occupancy bins (marked `~`), limiting that row to 4,096 vertices. Dense display may
+merge sub-bin gaps, while navigation retains original timestamps. Ordinary pans
+reuse lane handles and geometry. The component regression includes 100,001 events.
+
+Visual review exposed a sidebar reflow defect: narrowing from 330 to 240 pixels
+could leave Bookmarks at 214 pixels despite a requested height of 338. The uix
+height arrays were correct, but an enclosing redraw had overwritten child geometry;
+equal assignments subsequently skipped redraw through `AbortSet`. `SectionBinding`
+now reapplies the existing content order only when actual height differs from the
+requested height, forcing geometry to catch up through the public container API.
+A subsequent deferred pass verifies the result outside the enclosing redraw.
+A component regression checks restored geometry/order/drafts, and scenario 20
+checks the neighboring bookmark panel after deferred reflow and before capture.
+
+This completes the initial clickable event/state lane slice. Cached amplitude/
+activity summaries, richer hover details, probe-quality views and broader
+CellExplorer/session-editor improvements remain open. No numerical processing
+formulas or research files were changed.
+
+Final verification: **329 component tests passed**. Live scenario 20 passed after
+the deferred geometry repair, including the neighboring-panel height assertions.
+Existing scenarios 14, 16 and 17 passed, and scenario 18 passed twice. All successful
+live checks preserved the tutorial source-session fingerprint. Code Analyzer checked
+all eight changed/new MATLAB files with no parse errors; advisory messages remain.
+`git diff --check` passed. The [330-pixel preview](benchmarks/neuroscope-overview-lanes-2026-10-27/neuroscope-overview-lanes-330.png)
+and [240-pixel preview](benchmarks/neuroscope-overview-lanes-2026-10-27/neuroscope-overview-lanes-240.png)
+were visually inspected on MATLAB R2024b Update 9/Java 11/macOS. Tests exercised
+callbacks and navigation methods with temporary synthetic data. Physical pointer
+gestures, other platforms, large-recording throughput and full scientific pipeline
+validation remain separate checks.

@@ -1786,3 +1786,50 @@ and scenario 18 passed twice. Tutorial source-session fingerprints were unchange
 Code Analyzer checked 37 modified/new MATLAB files with no parse errors. Physical
 gestures, other platforms and large-recording performance remain manual/separate
 checks; this checkpoint does not claim a full scientific pipeline validation.
+
+
+## Event and state overview lanes (2026-10-27)
+
+The General-tab recording overview now includes annotation lanes below the epoch
+strip. Enable an event dataset or **Show states** in the Other tab to populate
+them. Each visible event dataset gets an `Events:` row; nonempty manual additions
+and flags get separate `Added:` and `Flags:` rows. State categories get individual
+`State:` rows, leaving gaps empty and matching the trace view's selected colormap.
+Hiding a dataset removes its lanes. Metadata
+refresh clears them along with the viewer's existing visibility reset.
+
+Click a bar to navigate to its event time (or interval onset when no valid event
+time is available); state bars navigate to their onset. The visible-window outline
+spans all rows. Panel height follows the row count through the measured layout
+binding, without altering the compact Navigation controls or table heights.
+
+The overview uses already-loaded annotations and does not scan raw recording
+bytes. Nonfinite/reversed rows and wholly out-of-range intervals are omitted from
+this display; crossing intervals are clipped without modifying the source data.
+State durations require explicit interval pairs (`ints`, or top-level category
+fields); no durations are inferred from `idx` timestamps alone.
+
+Sparse intervals keep their boundaries, with a visible stroke for timestamp-only
+events. Above 1,024 intervals per lane, the display uses 1,024 occupied time bins;
+`~` marks these rows. This bounds geometry to at most 4,096 vertices per lane.
+Gaps smaller than a bin may disappear in a dense overview. Navigation still uses
+original times. Geometry is prepared on annotation/duration changes and reused
+while panning; the scientific trace/event data is unchanged.
+
+`testOverviewLanes` covers annotation extraction, edited events, invalid rows,
+clipping, state gaps, dense geometry, exact navigation and graphic recovery/reuse.
+Live smoke scenario `20` covers event/state selection, navigation, flag/unflag,
+wide/narrow layout, hiding datasets and metadata refresh with temporary data.
+The cached raw-signal summary and richer hover details remain follow-up work.
+
+Visual review also caught stale neighboring-section geometry after narrowing the
+sidebar. The layout binding now verifies geometry on a deferred pass and reapplies
+the existing layout order when necessary, preserving wrapped bookmark controls.
+
+Verification: **329 component tests passed**. Live scenarios 14, 16, 17 and 20
+passed; scenario 18 passed twice. Source-session fingerprints remained unchanged.
+Code Analyzer checked eight modified/new MATLAB files with no parse errors.
+The [wide](benchmarks/neuroscope-overview-lanes-2026-10-27/neuroscope-overview-lanes-330.png)
+and [narrow](benchmarks/neuroscope-overview-lanes-2026-10-27/neuroscope-overview-lanes-240.png)
+previews were inspected on MATLAB R2024b/Java 11/macOS. Physical gestures, other
+platforms, large-recording throughput and full scientific validation remain separate.

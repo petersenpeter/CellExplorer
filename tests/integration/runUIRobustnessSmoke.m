@@ -67,7 +67,7 @@ for scenario=scenarios
             ce.io.writeMat(fullfile(folder,'synthetic.spikes.cellinfo.mat'),struct('spikes',spikes));
             ce.io.writeMat(fullfile(folder,'synthetic.cell_metrics.cellinfo.mat'),struct('cell_metrics',cell_metrics));
         end
-        if scenario==13
+        if ismember(scenario,[13 20])
             demo=struct('ints',struct('Rest',[.5 1.5;4 5],'Run',[2 3]), ...
                 'idx',struct('timestamps',[.5;2;4],'states',[1;2;1],'statenames',{{'Rest','Run'}}));
             time=(.1:.02:5.9)';
@@ -75,6 +75,11 @@ for scenario=scenarios
                 'trials',struct('runs',struct('start',[.5;2.5;4.5],'end',[1.5;3.5;5.5],'nTrials',3)));
             ce.io.writeMat(fullfile(folder,'synthetic.demo.states.mat'),struct('demo',demo));
             ce.io.writeMat(fullfile(folder,'synthetic.track.behavior.mat'),struct('track',track));
+        end
+        if scenario==20
+            overview=struct('timestamps',[.5 .7;2.1 2.3;4.8 5.1],'peaks',[.6;2.2;4.95], ...
+                'added',1.1,'added_intervals',[3.1 3.4],'flagged',2);
+            ce.io.writeMat(fullfile(folder,'synthetic.overview.events.mat'),struct('overview',overview));
         end
         if scenario==14
             layoutEvents=struct('timestamps',[.2 .4],'peaks',.3);
@@ -129,7 +134,7 @@ summary.sourceUnchanged=true; disp(summary);
     function exercise(~,~)
         if completed, return; end
         figs=findall(0,'Type','figure'); fig=[];
-        if ismember(scenario,[14 15 16 17 18])
+        if ismember(scenario,[14 15 16 17 18 20])
             for candidate=figs(:)'
                 if startsWith(candidate.Name,'Session metadata')
                     editor=state(findCallback(candidate,'performStructValidation'));
@@ -173,7 +178,60 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==19
+                if scenario==20
+                    view=s.UI.recordingOverview;
+                    row=find(strcmp(s.UI.data.detectecFiles.events,'overview'));
+                    if phase==0
+                        s.UI.table.events_data.Data{row,3}=true;
+                        s.UI.table.events_data.CellEditCallback(s.UI.table.events_data,struct('Indices',[row 3],'EditData',true));
+                        s.UI.panel.states.files.Value=find(strcmp(s.UI.panel.states.files.String,'demo'));
+                        s.UI.panel.states.files.Callback([],[]);
+                        assert(isequal({view.Lanes.Name},{'Events: overview','Added: overview','Flags: overview','State: Rest','State: Run'}));
+                        assert(isequal(vertcat(view.Lanes(4:5).Color),feval(s.UI.settings.colormap,2)), ...
+                            'State colors must match the trace view.');
+                        setappdata(fig,'laneHandles',view.LaneGraphics);
+                        s.UI.elements.lower.windowsSize.String='0.5'; s.UI.elements.lower.windowsSize.Callback([],[]);
+                        view.jumpLane(1,2.25); phase=1; return
+                    elseif phase==1
+                        assert(abs(s.UI.t0-2.2)<1e-6);
+                        assert(isequal(view.LaneGraphics,getappdata(fig,'laneHandles')),'Navigation should reuse lane graphics.');
+                        view.jumpLane(4,4.8); phase=2; return
+                    else
+                        assert(s.UI.t0==4 && view.PreferredHeight==195);
+                        assert(isequal(view.LaneGraphics,getappdata(fig,'laneHandles')));
+                        s.UI.uitabgroup.Selection=1; fig.WindowState='normal'; fig.Position=[100 100 1100 900];
+                        for width=[330 240]
+                            s.UI.grid_panels.Widths=[width -1]; drawnow; pause(.15); drawnow;
+                            bookmarkBounds=getpixelposition(s.UI.bookmarkSection.Panel);
+                            assert(bookmarkBounds(4)>=s.UI.bookmarkSection.PreferredHeight-1,'Deferred reflow must resize the neighboring bookmark section.');
+                            settleSections(s); s.UI.overviewBinding.flush();
+                            bounds=getpixelposition(s.UI.panel.epochs.main); stack=getpixelposition(s.UI.panel.general.main);
+                            s.UI.panel.general.main1.VerticalOffsets=max(0,stack(4)-bounds(2)-bounds(4)); drawnow;
+                            assert(bounds(4)>=view.PreferredHeight-1);
+                            bookmarkBounds=getpixelposition(s.UI.bookmarkSection.Panel);
+                            assert(bookmarkBounds(4)>=s.UI.bookmarkSection.PreferredHeight-1,'Overview must not clip its neighboring bookmark section.');
+                            capture(fig,sprintf('overview-lanes-%d',width));
+                        end
+                        s.UI.elements.lower.time.String='1.95'; s.UI.elements.lower.time.Callback([],[]);
+                        s.UI.panel.events.flagEvent.Callback([],[]);
+                        assert(~any(strcmp({view.Lanes.Name},'Flags: overview')),'Unflagging must remove the flags lane.');
+                        s.UI.panel.events.flagEvent.Callback([],[]);
+                        assert(any(strcmp({view.Lanes.Name},'Flags: overview')),'Flagging must restore the flags lane.');
+                        s.UI.table.events_data.Data{row,3}=false;
+                        s.UI.table.events_data.CellEditCallback(s.UI.table.events_data,struct('Indices',[row 3],'EditData',false));
+                        assert(isequal({view.Lanes.Name},{'State: Rest','State: Run'}));
+                        s.UI.panel.states.showStates.Callback([],[]);
+                        assert(isempty(view.Lanes) && view.PreferredHeight==65);
+                        s.UI.table.events_data.Data{row,3}=true;
+                        s.UI.table.events_data.CellEditCallback(s.UI.table.events_data,struct('Indices',[row 3],'EditData',true));
+                        s.UI.panel.states.files.Callback([],[]);
+                        assert(numel(view.Lanes)==5);
+                        s.UI.channelActions.edit.Callback(s.UI.channelActions.edit,[]);
+                        current=state(findCallback(fig,'loadFromFile')); settleSections(current);
+                        assert(metadataVisits==1 && isempty(view.Lanes) && view.PreferredHeight==65);
+                        assert(~any(current.UI.settings.showEvents) && ~current.UI.settings.showStates);
+                    end
+                elseif scenario==19
                     controls=s.UI.bookmarkControls;
                     if phase==0
                         assert(isempty(s.UI.bookmarkStore.Entries),'Run scenario 19 with a fresh temporary bookmark store.');

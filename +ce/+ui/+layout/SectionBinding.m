@@ -27,6 +27,7 @@ classdef SectionBinding < handle
             % Explicit settling is also useful before captures or geometry checks.
             if ~isvalid(obj) || obj.Applying || obj.Deleting, return; end
             obj.Applying=true; cleanup=onCleanup(@() obj.unlock()); %#ok<NASGU>
+            verifyGeometry=false;
             for pass=1:8
                 obj.Pending=false;
                 if ~isvalid(obj) || obj.Deleting || ~isvalid(obj.Section) || ...
@@ -48,14 +49,27 @@ classdef SectionBinding < handle
                 if numel(heights)~=count || numel(minimums)~=count
                     obj.Pending=true; return
                 end
+                verifyGeometry=verifyGeometry || heights(index)~=obj.Section.PreferredHeight || minimums(index)~=obj.Section.PreferredHeight;
                 heights(index)=obj.Section.PreferredHeight; minimums(index)=obj.Section.PreferredHeight;
                 % Resize the viewport contents before laying out its children.
                 % A synchronous child redraw can otherwise retain positions from
                 % the old stack height when the scroll extent shrinks.
                 if ~isempty(obj.Scroller), ce.ui.layout.fitScrollingStack(obj.Stack,obj.Scroller,heights,minimums); end
                 obj.Stack.Heights=heights; obj.Stack.MinimumHeights=minimums;
+                % A surrounding uix redraw can overwrite child geometry after
+                % a nested height update. Equal height assignments then skip
+                % redraw (AbortSet). Reapply the existing order to refresh the
+                % geometry without changing child ownership or size settings.
+                bounds=getpixelposition(obj.Section.Panel);
+                if abs(bounds(4)-heights(index))>.5
+                    obj.Stack.Contents=obj.Stack.Contents;
+                    verifyGeometry=true;
+                end
                 if ~obj.Pending, break; end
             end
+            % Verify once more outside any enclosing container redraw. It may
+            % still overwrite positions after this callback has returned.
+            obj.Pending=obj.Pending || verifyGeometry;
         end
         function delete(obj)
             if obj.Deleting, return; end

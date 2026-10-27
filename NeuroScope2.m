@@ -128,6 +128,7 @@ UI.panel.general.main.Contents=[contents(1:epochIndex);contents(end);contents(ep
 UI.sidebarRegistry.register('general_bookmarks',UI.bookmarkSection);
 UI.bookmarkStore=[];
 UI.recordingOverview=ce.ui.neuroscope.RecordingOverview(UI.epochAxes,@jumpToOverview);
+UI.overviewBinding=ce.ui.layout.bindSection(UI.recordingOverview,UI.panel.general.main,UI.panel.general.main1);
 initData(basepath,basename);
 initInputs
 initTraces
@@ -248,6 +249,23 @@ end
 % % % % % % % % % % % % % % % % % % % % % %
 % Embedded functions 
 % % % % % % % % % % % % % % % % % % % % % %
+
+    function refreshOverviewLanes
+        events=struct; states=struct;
+        if isfield(UI.data.detectecFiles,'events') && isfield(data,'events')
+            for laneIndex=find(UI.settings.showEvents(:)')
+                if laneIndex<=numel(UI.data.detectecFiles.events)
+                    laneName=UI.data.detectecFiles.events{laneIndex};
+                    if isfield(data.events,laneName), events.(laneName)=data.events.(laneName); end
+                end
+            end
+        end
+        if UI.settings.showStates && isfield(data,'states') && isfield(data.states,UI.settings.statesData)
+            states=data.states.(UI.settings.statesData);
+        end
+        UI.recordingOverview.setLanes(ce.ui.neuroscope.overviewLanes(events,states,UI.settings.colormap));
+        UI.overviewBinding.flush();
+    end
 
     function reloadBookmarks
         try
@@ -675,7 +693,7 @@ end
         [UI.notesSection,UI.panel.notes]=ce.ui.neuroscope.buildNotesSection(UI.panel.general.main,UI.settings,@getNotes);
 
         % Epochs
-        UI.panel.epochs.main = uipanel('Parent',UI.panel.general.main,'title','Recording overview (epochs / bookmarks)');
+        UI.panel.epochs.main = uipanel('Parent',UI.panel.general.main,'title','Recording overview');
         UI.epochAxes = axes('Parent',UI.panel.epochs.main,'Units','Normalize','Position',[.08 .28 .84 .66],'YLim',[0,1],'YTick',[],'ButtonDownFcn',@ClickEpochs,'XTick',[]); axis tight %,'Color',UI.settings.background,'XColor',UI.settings.primaryColor,'TickLength',[0.005, 0.001],'XMinorTick','on',,'Clipping','off');
         
         % Time series data
@@ -5487,6 +5505,7 @@ end
             end
         end
         
+        refreshOverviewLanes
         UI.recordingOverview.setWindow(UI.t0,UI.settings.windowDuration,UI.t_total);
         reloadBookmarks
 
@@ -5618,6 +5637,7 @@ end
                 UI.settings.addEventonClick = 0;
             end
 %             plotStates(states);
+            refreshOverviewLanes
         end
         uiresume(UI.fig);
     end
@@ -5639,6 +5659,7 @@ end
                 
                 if UI.settings.addEventonClick == 1 % Adding new event
                     data.events.(UI.settings.eventData).added = unique([data.events.(UI.settings.eventData).added;t_click]);
+                    refreshOverviewLanes
                     UI.elements.lower.performance.String = ['Event added: ',num2str(t_click),' sec'];
                     UI.settings.addEventonClick = 0;
                     uiresume(UI.fig);
@@ -5680,6 +5701,7 @@ end
                         [~,idx] = min(abs(eventsInWindow-t_click));
                         t_click = data.events.(UI.settings.eventData).added(idx3(idx));
                         data.events.(UI.settings.eventData).added(idx3(idx)) = [];
+                        refreshOverviewLanes
                         UI.elements.lower.performance.String = ['Event deleted: ',num2str(t_click),' sec'];
                         UI.settings.addEventonClick = 0;
                         uiresume(UI.fig);
@@ -6318,6 +6340,7 @@ end
             UI.settings.showEvents(table_call_row) = false;
             UI.table.events_data.Data{table_call_row,3} = false;
         end
+        refreshOverviewLanes
         initTraces
         uiresume(UI.fig);
     end
@@ -6334,13 +6357,12 @@ end
                 data.events.(UI.settings.eventData).flagged = [];
             end
             UI.panel.events.flagCount.String = ['nFlags: ', num2str(numel(data.events.(UI.settings.eventData).flagged))];
-            t_stamps = data.events.(UI.settings.eventData).time;
-            epoch_plotElements.events = line(UI.epochAxes,t_stamps,0.1*ones(size(t_stamps)),'color',UI.settings.primaryColor, 'HitTest','off','Marker',UI.settings.rasterMarker,'LineStyle','none');
         else
             UI.panel.events.eventNumber.String = '';
             UI.panel.events.flagCount.String = '';
             UI.panel.events.eventCount.String =  '';
         end
+        refreshOverviewLanes
     end
 
     function processing_steps(~,~)
@@ -6498,6 +6520,7 @@ end
                 end
             end
             UI.panel.events.flagCount.String = ['nFlags: ', num2str(numel(data.events.(UI.settings.eventData).flagged))];
+            refreshOverviewLanes
             uiresume(UI.fig);
         end
     end
@@ -6688,6 +6711,7 @@ end
             UI.settings.showStates = false;
             UI.panel.states.showStates.Value = 0;
         end
+        refreshOverviewLanes
         initTraces
         uiresume(UI.fig);
     end
@@ -7486,6 +7510,7 @@ end
             % Generating colormap
             UI.colors = eval([UI.settings.colormap,'(',num2str(data.session.extracellular.nElectrodeGroups),')']);
             updateChanCoordsColorHighlight
+            refreshOverviewLanes
             
             % Updating table colors
             classColorsHex = rgb2hex(UI.colors);
@@ -7500,6 +7525,7 @@ end
             UI.settings.colormap = initial_colormap;
             UI.colors = eval([UI.settings.colormap,'(',num2str(data.session.extracellular.nElectrodeGroups),')']);
             updateChanCoordsColorHighlight
+            refreshOverviewLanes
             plotData;
             delete(colormap_dialog);
         end
@@ -7511,6 +7537,7 @@ end
                 UI.settings.colormap = colormapList{idx};
                 UI.colors = eval([UI.settings.colormap,'(',num2str(data.session.extracellular.nElectrodeGroups),')']);
                 updateChanCoordsColorHighlight
+                refreshOverviewLanes
                 plotData;
             end
         end

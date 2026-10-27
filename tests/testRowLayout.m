@@ -23,6 +23,16 @@ verifyEqual(t,t.TestData.scroll.MinimumHeights,s.PreferredHeight+6);
 verifyEqual(t,field.String,'10');
 verifyError(t,@() s.addField('gain','Duplicate','edit'),'ce:ui:DuplicateRow');
 end
+function testBindingRepairsStaleChildGeometry(t)
+s=t.TestData.section; field=s.addField('draft','Draft','edit','String','unsaved'); settle(t);
+expected=s.PreferredHeight; order=t.TestData.stack.Contents;
+% Reproduce a late ancestor redraw overwriting geometry with an older height.
+bounds=getpixelposition(s.Panel); bounds(4)=expected-15; s.Panel.Position=bounds;
+verifyEqual(t,t.TestData.stack.Heights,expected);
+t.TestData.listener.flush(); bounds=getpixelposition(s.Panel);
+verifyEqual(t,bounds(4),expected,'AbsTol',.5);
+verifyEqual(t,t.TestData.stack.Contents,order); verifyEqual(t,field.String,'unsaved');
+end
 function testHideCollapseAndRemovePreserveDraftAndReleaseHeight(t)
 s=t.TestData.section;
 s.addField('first','First','edit','String','1'); field=s.addField('second','Second','edit','String','unsaved'); settle(t);
