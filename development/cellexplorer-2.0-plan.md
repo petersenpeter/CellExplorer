@@ -40,6 +40,7 @@ documented. Resolve resources relative to their owner, not the working directory
 
 The companion `migration-inventory.csv` records the files in `calc_CellMetrics`
 and `util`, proposed ownership, compatibility requirements, and migration status.
+The inventory also records root entry-point extractions as that work proceeds.
 Proposed ownership is a review map, not permission to move vendor/private/native
 files independently of their callers or bundled assets. Public-use status is
 conservative because repository searches cannot prove external callers absent.
@@ -126,6 +127,41 @@ annotation and pending-review disk journals, startup recovery and undo after
 recovery. Live same-sorting annotation conflicts now have editing-session guards
 and explicit three-way reconciliation. Broader state separation, reconciliation
 of stale recovery journals, and remaining interface/navigation work are open.
+
+## Agreed completion sequence (27 October 2026)
+
+The next work follows these four tracks in order. Completion means meeting the
+acceptance checks, not just adding package directories or controls.
+
+1. **Protect edits and session transitions.** Guard NeuroScope2 event/metric saves
+   using the revision loaded for editing; retain drafts after conflicts/failures.
+   Add Save/Discard/Cancel for dirty close/switch, preserve partial-save outcomes,
+   and prepare/validate candidate recordings before replacing the active session.
+   Verify missing/corrupt targets, canceled transitions and failed saves on temporary
+   fixtures. Existing metadata guards and recovery work remain the foundation.
+2. **Resume codebase restructuring.** Extract cohesive loader/format, processing,
+   and UI-controller groups from the legacy buckets and large entry points.
+   Update the migration inventory with each batch; preserve public wrappers,
+   resources, vendor topology and caller-sensitive behavior. Each batch must have
+   relevant numerical, I/O or UI regression coverage before moving to the next.
+3. **Complete pipeline coverage and reference validation.** Expand the managed
+   stage/headless contracts to remaining supported preparation/import paths;
+   address sidecar and multi-file recovery gaps. Exercise declared dependencies,
+   identity, cache invalidation and deterministic outputs on synthetic fixtures and
+   representative reference recordings. Record remaining platform/format limits.
+4. **Finish UI/plot modernization and release preparation.** Explicitly migrate
+   all four remaining NeuroScope2 insets onto the shared framework:
+   - [ ] PCA
+   - [ ] Amplitude distribution
+   - [ ] Spike count
+   - [ ] Spike matrix
+   Preserve calculations, physical channel/unit identities and existing controls;
+   share positioning/lifecycle, backgrounds and selection conventions where
+   applicable. Validate navigation, resize, mode changes, missing data and cleanup.
+   Finish the remaining CellExplorer/session-editor improvements, measure response
+   times, and perform cross-interface, platform, export and compatibility checks
+   before preparing a release candidate. No release is implied by completing a
+   single inset or by the component suite alone.
 
 ## Verification and rollout
 
@@ -2391,3 +2427,49 @@ Validation: **383 component tests**, GUI scenarios **25, 27, 28, 29 and 30**,
 and **12 MATLAB parse checks** passed on MATLAB R2024b Update 9/Java 11/macOS.
 `git diff --check` passed. Research sessions and personal bookmark files were not
 modified by the checks.
+
+
+### Four-track execution: safe departures and controller boundary (27 October 2026)
+
+Recorded the agreed sequence near the top of this plan, explicitly including PCA,
+amplitude-distribution, spike-count and spike-matrix inset migrations in track 4.
+
+The first implementation slice guards NeuroScope2 event and metric saves with
+editing-session revisions, tracks scientific drafts, and adds Save/Discard/Cancel
+for normal close and switch. Save failures keep the viewer open, successful partial
+saves clear only their own dirty state, and Discard prevents metadata autosave from
+writing the discarded draft. Notes text is read even before focus-loss callbacks.
+Immediate session bookmark saves update the clean baseline independently.
+
+The public `NeuroScope2` entry now hosts isolated controllers in
+`ce.ui.neuroscope.createViewer`. Switches prepare the candidate's readers and first
+plot while hidden before releasing the current view. Initialization errors dispose
+only of the candidate resources; the old recording, drafts and directory survive.
+A non-nested host loop bounds the call stack across repeated switches. The inventory
+now includes this root entry-point extraction in addition to its original 200
+legacy-directory entries. Resource lookup and scientific formulas are preserved;
+the large controller still needs smaller responsibility-based extractions.
+
+This advances tracks 1 and 2. Track 3's remaining managed pipeline/reference coverage
+and track 4's four inset migrations are still open. Crash/forced-delete recovery,
+separation of personal viewer settings, explicit spike/metric UID reconciliation,
+and remaining metadata subdialog transactions remain on the robustness backlog.
+
+
+Validation for this slice: **387 component tests passed**. GUI scenarios **4, 6,
+7, 8, 12, 18, 21, 22, 25, 26, 30, 31, 32 and 33** passed across focused runs.
+The new cases cover uncommitted notes, save/discard/cancel, external event/metric
+changes, partial saves, failed-candidate resource cleanup and successful handoff.
+An unreadable candidate is rejected even when the trace loader reports its error
+without throwing; directly opening an empty recording retains its existing UI
+behavior. Initial checks exposed a retained-workspace cleanup issue and a harness
+cleanup gap; both were corrected before the successful focused runs. Some GUI runs
+were stopped and rerun in isolation; this is not a claim of one uninterrupted run.
+Research sessions were not used as write targets. Verification used MATLAB R2024b
+Update 9/Java 11/macOS; compiled builds, other platforms and crash recovery remain
+outside this validation.
+
+Final verification also passed **7 MATLAB parse checks** and the consecutive-switch
+case with a dotted basename and explicit LFP selection. Six core trace/scientific
+rendering function bodies were compared against the prior commit and are unchanged.
+`git diff --check` passed.

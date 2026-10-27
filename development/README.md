@@ -2318,3 +2318,49 @@ explicit ring callback: HitTest-off rings previously intercepted the hit without
 forwarding it to the point underneath. GUI scenario 25 exercises that route and
 checks clearing across the linked views. The session GUI's new Bookmarks section
 is shown in the [editor preview](benchmarks/session-bookmarks-2026-10-27/bookmarks-editor.png).
+
+
+### Guarded NeuroScope2 departures and controller ownership (27 October 2026)
+
+NeuroScope2 now checks unsaved session metadata, loaded event drafts and loaded
+cell-metric drafts before normal window close or recording switch. Save, Discard
+and Cancel apply to those drafts. Failed saves keep the viewer open; a successful
+partial save clears only its own dirty state. Closing also reads the notes edit
+control before comparing drafts, including text whose edit callback has not fired.
+Viewer navigation/settings alone do not trigger the scientific-draft prompt.
+
+Event and metric saves are bound to the file revision loaded for editing. Event
+replacement preserves companion MAT variables and archives exact prior bytes in
+`revisions_events/`; metric saving uses the existing identity-aware snapshot
+writer. Metadata and event/metric conflicts retain the local draft and external
+file. These are optimistic revision checks, not cross-process locks or a single
+transaction across all files. Unchanged viewer settings may fail to save on a
+concurrent metadata conflict without preventing an otherwise clean close.
+
+`NeuroScope2.m` is now the public host loop; `ce.ui.neuroscope.createViewer` owns
+one isolated viewer's callbacks/state. A session switch prepares the new viewer,
+readers and initial trace plot while hidden. It replaces the old viewer only after
+that succeeds. Failure closes the candidate's owned readers/figure, restores the
+working directory and retains the previous recording and drafts. The host loop
+avoids nested viewer run loops across repeated switches. The controller still
+contains substantial legacy code; smaller extractions remain on the roadmap.
+
+Existing resource lookup through the public CellExplorer location and MATLAB path
+is preserved. The moved code has no caller-sensitive `mfilename`, `inputname` or
+`nargout` use, or root-private dependency. Legacy preference, loader, plotting and
+format helpers remain explicit migration follow-ups; this is a controller boundary,
+not a claim that all NeuroScope2 internals have been decomposed.
+
+The normal-close/switch safeguards do not provide crash recovery or protect drafts
+against forced `delete`/process termination. Persistent NeuroScope2 recovery and
+separating personal viewer preferences from scientific metadata remain follow-ups.
+
+
+Verification for this boundary: **387 component tests** and GUI scenarios **4, 6,
+7, 8, 12, 18, 21, 22, 25, 26, 30, 31, 32 and 33** passed across focused runs using
+temporary fixtures and frozen tutorial metadata. Candidate readiness is checked
+separately from exception handling, so a trace-read error cannot silently replace
+the previous recording with an empty view. Initial cleanup failures and interrupted
+GUI runs were resolved with focused reruns; no compiled/cross-platform claim is
+made. The agreed four-track continuation, including all four remaining inset
+migrations, is recorded near the top of `cellexplorer-2.0-plan.md`.

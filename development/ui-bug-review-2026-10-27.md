@@ -108,10 +108,22 @@ manual saves and rejected closing saves. Event/metric persistence, dirty-close
 recovery, separation of viewer settings and transactional switching remain open;
 this follow-up does not resolve the entire P0 item.
 
+## Guarded departures and controller follow-up (27 October 2026)
+
+Normal NeuroScope2 close/switch now offers Save/Discard/Cancel for scientific
+drafts and keeps the viewer open after failed saves. Event/metric writes now check
+the revision captured on load. Session switches prepare an isolated candidate and
+its first plot before replacing the original; failed candidates release their own
+figure/readers. These changes address the ordinary-save and failed-switch portions
+of the P0/P1 findings above. Forced deletion/process interruption recovery, personal
+viewer-state separation, UID mapping and the separate numerical filter concern are
+still open. The implementation now lives in `ce.ui.neuroscope.createViewer`, behind
+the compatible public entry point.
+
 ## Recommended next order
 
-1. NeuroScope2 guarded persistence and dirty-close/switch behavior.
-2. Transactional session switching and explicit spike/metric identity mapping.
+1. NeuroScope2 persistent draft recovery and personal viewer-state separation.
+2. Explicit spike/metric identity mapping and remaining transition edge cases.
 3. Session subdialog candidate records and remaining staged imports.
 4. Remaining analysis-input validation, then separate numerical filter tests.
 5. Resume plotting/performance work with these data-integrity checks in place.

@@ -30,7 +30,7 @@ addpath(folder); cd(folder); clear gui_session NeuroScope2 uiwait; rehash;
 name=ce.io.basenameFromBasepath(source); sourceFile=fullfile(source,[name,'.session.mat']);
 sourceHash=ce.pipeline.fileFingerprint(sourceFile); loaded=load(sourceFile,'session'); original=loaded.session;
 warmup=figure('Visible','off'); drawnow; delete(warmup);
-summary=struct; failure=[]; completed=false; phase=0; metadataVisits=0; bookmarkExpected='';
+summary=struct; failure=[]; completed=false; phase=0; metadataVisits=0; bookmarkExpected=''; transitionState=struct;
 for scenario=scenarios
     fprintf('Starting UI smoke scenario %d.\n',scenario);
     completed=false; phase=0; metadataVisits=0;
@@ -99,11 +99,11 @@ for scenario=scenarios
             legacy.add('Personal position',2);
             legacyBaseline=ce.pipeline.fileFingerprint(legacy.File);
         end
-        if scenario==10
+        if ismember(scenario,[10 32])
             events=struct('timestamps',[1.9 2.1;2.9 3.1;3.9 4.1],'peaks',[2;3;4]);
             ce.io.writeMat(fullfile(folder,'synthetic.layout.events.mat'),struct('layout',events));
         end
-        if ismember(scenario,[12 21])
+        if ismember(scenario,[12 21 32])
             spikes=struct('UID',1:4,'numcells',4,'sr',2000,'shankID',1:4,'maxWaveformCh1',[1 5 9 13], ...
                 'processinginfo',struct('version',3,'function','loadSpikes'));
             spikes.times=arrayfun(@(k) ((.05:.1:5.85)+k*.01)',1:4,'UniformOutput',false);
@@ -163,6 +163,25 @@ for scenario=scenarios
             's.general.notes=''imported notes''; end']);
         clear sessionTemplate listdlg uigetfile uigetdir; rehash;
     end
+    if ismember(scenario,[31 32 33])
+        setappdata(0,'ceDepartureChoice','Cancel');
+        writeStub('questdlg','function answer=questdlg(varargin); answer=getappdata(0,''ceDepartureChoice''); end');
+        rehash;
+    end
+    if scenario==33
+        transitionState.candidate=fullfile(folder,'candidate'); mkdir(transitionState.candidate);
+        session.general.name='candidate.with.dots'; session.general.basePath=transitionState.candidate;
+        session.extracellular.fileNameLFP='candidate.with.dots.lfp';
+        ce.io.writeMat(fullfile(transitionState.candidate,'candidate.with.dots.session.mat'),struct('session',session));
+        copyfile(fullfile(folder,'synthetic.dat'),fullfile(transitionState.candidate,'synthetic.dat'));
+        copyfile(fullfile(folder,'synthetic.lfp'),fullfile(transitionState.candidate,'candidate.with.dots.lfp'));
+        transitionState.invalid=fullfile(folder,'invalid'); mkdir(transitionState.invalid);
+        invalidSession=session; invalidSession.general.name='invalid'; invalidSession.general.basePath=transitionState.invalid;
+        invalidSession.extracellular.fileName='broken.dat';
+        ce.io.writeMat(fullfile(transitionState.invalid,'invalid.session.mat'),struct('session',invalidSession));
+        fid=fopen(fullfile(transitionState.invalid,'broken.dat'),'w'); fwrite(fid,1,'int32'); fclose(fid);
+        writeStub('uigetfile','function [file,folder]=uigetfile(varargin); value=getappdata(0,''ceSwitchFile''); file=value.file; folder=value.folder; end'); rehash;
+    end
     extensions={};
     if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
@@ -174,6 +193,8 @@ for scenario=scenarios
         failure=exception;
     end
     rmappdata(0,'ceUIRobustnessCallback');
+    if isappdata(0,'ceDepartureChoice'), rmappdata(0,'ceDepartureChoice'); end
+    if isappdata(0,'ceSwitchFile'), rmappdata(0,'ceSwitchFile'); end
     if ~isempty(failure), rethrow(failure); end
     assert(completed,'GUI test did not complete.');
     if ismember(scenario,[1 3 23 24 27 29])
@@ -187,7 +208,9 @@ for scenario=scenarios
     else
         assert(strcmp(fopen(sentinel),fullfile(folder,'unrelated-reader.txt')),'Viewer closed an unrelated file.'); fclose(sentinel);
     end
-    if scenario==26
+    if scenario==31
+        assert(strcmp(transitionState.hash,ce.pipeline.fileFingerprint(fullfile(folder,'synthetic.session.mat'))));
+    elseif scenario==26
         assert(strcmp(bookmarkExpected,ce.pipeline.fileFingerprint(bookmarkFile)), ...
             'Closing a stale viewer must preserve session metadata and bookmarks.');
     elseif scenario==18
@@ -373,7 +396,87 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==30
+                if scenario==31
+                    file=fullfile(folder,'synthetic.session.mat'); before=ce.pipeline.fileFingerprint(file);
+                    s.UI.panel.notes.text.String='Unsaved close draft'; % Close must flush an uncommitted edit control.
+                    fig.CloseRequestFcn([],[]); assert(isgraphics(fig));
+                    current=state(findCallback(fig,'loadFromFile')); assert(strcmp(current.data.session.general.notes,'Unsaved close draft'));
+                    assert(strcmp(before,ce.pipeline.fileFingerprint(file)));
+                    setappdata(0,'ceDepartureChoice','Save');
+                    external=load(file); external.session.general.notes='External notes'; ce.io.writeMat(file,external);
+                    transitionState.hash=ce.pipeline.fileFingerprint(file);
+                    fig.CloseRequestFcn([],[]); assert(isgraphics(fig));
+                    current=state(findCallback(fig,'loadFromFile')); assert(strcmp(current.data.session.general.notes,'Unsaved close draft'));
+                    assert(strcmp(transitionState.hash,ce.pipeline.fileFingerprint(file)));
+                    setappdata(0,'ceDepartureChoice','Discard'); completed=true; fig.CloseRequestFcn([],[]); return
+                elseif scenario==32
+                    row=find(strcmp(s.UI.data.detectecFiles.events,'layout'));
+                    s.UI.table.events_data.Data{row,3}=true;
+                    s.UI.table.events_data.CellEditCallback(s.UI.table.events_data,struct('Indices',[row 3],'EditData',true));
+                    s.UI.panel.events.eventNumber.String='2'; s.UI.panel.events.eventNumber.Callback([],[]);
+                    s.UI.panel.events.flagEvent.Callback([],[]);
+                    current=state(findCallback(fig,'loadFromFile')); assert(isequal(current.data.events.layout.flagged,2));
+                    eventFile=fullfile(folder,'synthetic.layout.events.mat'); before=ce.pipeline.fileFingerprint(eventFile);
+                    s.UI.panel.events.saveEvent.Callback([],[]);
+                    current=state(findCallback(fig,'loadFromFile')); stored=load(eventFile);
+                    assert(isequal(stored.layout.flagged,2) && ~strcmp(before,current.UI.eventRevisions.layout));
+                    s.UI.panel.events.flagEvent.Callback([],[]); % New dirty event draft.
+                    external=load(eventFile); external.layout.externalNote='external'; ce.io.writeMat(eventFile,external);
+                    eventHash=ce.pipeline.fileFingerprint(eventFile);
+                    s.UI.panel.events.saveEvent.Callback([],[]);
+                    assert(strcmp(eventHash,ce.pipeline.fileFingerprint(eventFile)));
+                    s.UI.panel.spikes.showSpikes.Callback([],[]); s.UI.panel.cell_metrics.useMetrics.Callback([],[]);
+                    current=state(findCallback(fig,'loadFromFile'));
+                    metricFile=fullfile(folder,'synthetic.cell_metrics.cellinfo.mat'); metricHash=current.UI.metricRevision;
+                    s.UI.menu.cellExplorer.saveCellMetrics.MenuSelectedFcn([],[]);
+                    current=state(findCallback(fig,'loadFromFile'));
+                    assert(~strcmp(metricHash,current.UI.metricRevision));
+                    external=load(metricFile); external.cell_metrics.labels{1}='External label'; ce.io.writeMat(metricFile,external);
+                    metricHash=ce.pipeline.fileFingerprint(metricFile);
+                    s.UI.menu.cellExplorer.saveCellMetrics.MenuSelectedFcn([],[]);
+                    assert(strcmp(metricHash,ce.pipeline.fileFingerprint(metricFile)));
+                    % Save metadata succeeds before the event conflict; only that draft becomes clean.
+                    s.UI.panel.notes.text.String='Saved before event conflict'; s.UI.panel.notes.text.Callback([],[]);
+                    setappdata(0,'ceDepartureChoice','Save'); fig.CloseRequestFcn([],[]); assert(isgraphics(fig));
+                    current=state(findCallback(fig,'loadFromFile'));
+                    changes=ce.curation.neuroscopeDraftChanges(current.data,current.UI.savedDraft);
+                    assert(~changes.session && isequal(changes.events,{'layout'}));
+                    assert(strcmp(eventHash,ce.pipeline.fileFingerprint(eventFile)));
+                    setappdata(0,'ceDepartureChoice','Discard'); completed=true; fig.CloseRequestFcn([],[]); return
+                elseif scenario==33
+                    if phase==0
+                        transitionState.original=fig;
+                        file=fullfile(folder,'synthetic.session.mat'); before=ce.pipeline.fileFingerprint(file);
+                        s.UI.panel.notes.text.String='Retained switch draft'; s.UI.panel.notes.text.Callback([],[]);
+                        switchFile=findCallback(fig,'loadFromRecentFiles');
+                        switchFile(struct('Text',fullfile(transitionState.candidate,'candidate.with.dots')),[]);
+                        assert(isgraphics(fig) && strcmp(before,ce.pipeline.fileFingerprint(file)));
+                        setappdata(0,'ceDepartureChoice','Discard');
+                        readerIds=fopen('all');
+                        switchFile(struct('Text',fullfile(transitionState.invalid,'invalid.mat')),[]);
+                        assert(isequal(sort(fopen('all')),sort(readerIds)),'Failed candidate leaked file readers.');
+                        assert(isgraphics(fig) && strcmp(before,ce.pipeline.fileFingerprint(file)) && strcmp(pwd,folder));
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(strcmp(current.data.session.general.notes,'Retained switch draft') && isequal(current.ephys.raw,s.ephys.raw));
+                        allFigures=findall(0,'Type','figure'); names=get(allFigures,'Name');
+                        if ischar(names), names={names}; end
+                        assert(sum(startsWith(names,'NeuroScope2'))==1,'Failed candidate leaked a figure.');
+                        setappdata(0,'ceDepartureChoice','Save'); phase=1;
+                        switchFile(struct('Text',fullfile(transitionState.candidate,'candidate.with.dots')),[]);
+                        assert(~isgraphics(fig)); return
+                    else
+                        assert(strcmp(s.UI.data.basename,'candidate.with.dots') && ~isgraphics(transitionState.original));
+                        stored=load(fullfile(folder,'synthetic.session.mat'));
+                        assert(strcmp(stored.session.general.notes,'Retained switch draft'));
+                        if phase==1
+                            setappdata(0,'ceSwitchFile',struct('file','candidate.with.dots.lfp','folder',transitionState.candidate));
+                            phase=2; openFile=findCallback(fig,'loadFromFile'); openFile([],[]);
+                            assert(~isgraphics(fig)); return
+                        end
+                        assert(s.UI.settings.plotStyle==4 && s.ephys.sr==1000,'Selecting an LFP file must retain the stream choice.');
+                        completed=true; fig.CloseRequestFcn([],[]); return
+                    end
+                elseif scenario==30
                     file=fullfile(folder,'synthetic.session.mat'); before=ce.pipeline.fileFingerprint(file);
                     edit=findCallback(fig,'viewSessionMetaData'); edit([],[]);
                     current=state(findCallback(fig,'loadFromFile'));
@@ -1319,7 +1422,7 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true; delete(fig);
             end
         catch exception
-            failure=exception; completed=true; delete(figs(isgraphics(figs)));
+            failure=exception; completed=true; delete(findall(0,'Type','figure'));
         end
     end
     function settleSections(s)
