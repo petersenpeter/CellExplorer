@@ -93,6 +93,7 @@ int_gt_0 = @(n,sr) (isempty(n)) || (n <= 0 ) || (n >= sr/2) || isnan(n);
 initUI
 if exist('parameters','var') && ~isempty(parameters.initialStream), UI.priority=parameters.initialStream; end
 UI.departed=false; UI.nextViewer=[];
+UI.journal=ce.curation.ViewerDraftJournal(basepath); UI.recoveryTimer=[]; UI.recoveryError='';
 UI.fig.CloseRequestFcn=@requestClose;
 tabs=struct('general',UI.panel.general.main,'spikes',UI.panel.spikedata.main, ...
     'other',UI.panel.other.main,'analysis',UI.panel.analysis.main);
@@ -163,6 +164,14 @@ catch exception
 end
 
     function next=runViewer
+% Recovery is offered only for the active viewer, never a hidden candidate.
+recovered=recoverDraft(UI.sessionFile,data.session);
+if ~isequaln(recovered,data.session)
+    data.session=recovered; initData(basepath,basename); initTraces; UI.preparedFrame=false;
+end
+UI.recoveryTimer=timer('ExecutionMode','fixedSpacing','Period',10,'BusyMode','drop', ...
+    'TimerFcn',@(~,~) checkpointDrafts);
+start(UI.recoveryTimer);
 % Maximazing figure to full screen
 if ~verLessThan('matlab', '9.4')
     set(UI.fig,'WindowState','maximize'), set(UI.fig,'visible','on')
@@ -244,21 +253,9 @@ end
 % Using google analytics for anonymous tracking of usage
 trackGoogleAnalytics('NeuroScope2',1);
 
-% Saving session metadata
-if UI.settings.saveMetadata && ~UI.departed
-    session = data.session;
-    session.neuroScope2.t0 = UI.t0;
-    session.neuroScope2.colors = UI.colors;
-    for i_setting = 1:length(UI.settings.to_save)
-        session.neuroScope2.(UI.settings.to_save{i_setting}) =  UI.settings.(UI.settings.to_save{i_setting});
-    end
-
-    try
-        ce.curation.saveSessionSnapshot(session,UI.sessionFile,UI.sessionRevision);
-    catch exception
-        warning('NeuroScope2:MetadataSave','Session metadata was not saved on closing: %s',exception.message)
-    end
-end
+% Unexpected exits retain recovery drafts rather than silently saving sources.
+checkpointDrafts;
+stopRecoveryTimer;
 
 next=UI.nextViewer;
     end
@@ -4703,6 +4700,7 @@ next=UI.nextViewer;
         end
         result=ce.curation.saveSessionSnapshot(session,UI.sessionFile,UI.sessionRevision);
         UI.sessionRevision=result.hash; data.session=session; UI.savedDraft.session=session;
+        retireDraft(UI.sessionFile);
     end
 
     function saveSessionMetadata(~,~)
@@ -4832,6 +4830,9 @@ next=UI.nextViewer;
                 data.cell_metrics.groups = struct();
             end
             UI.metricRevision=metricsRevision; UI.savedDraft.cell_metrics=data.cell_metrics;
+            candidate=recoverDraft(metricsFile,data.cell_metrics);
+            [UI.metricToSpike,UI.spikeToMetric]=ce.data.spikeMetricOrder(data.spikes,candidate);
+            data.cell_metrics=candidate;
 
         elseif ~exist(fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']),'file')
             UI.panel.cell_metrics.useMetrics.Value = 0;
@@ -6562,6 +6563,7 @@ next=UI.nextViewer;
                 end
                 UI.eventRevisions.(UI.settings.eventData)=eventRevision;
                 UI.savedDraft.events.(UI.settings.eventData)=data.events.(UI.settings.eventData);
+                data.events.(UI.settings.eventData)=recoverDraft(eventFile,data.events.(UI.settings.eventData));
             end
             UI.settings.showEvents(table_call_row) = true;
         else
@@ -6812,6 +6814,7 @@ next=UI.nextViewer;
         file=fullfile(basepath,[basename,'.',name,'.events.mat']);
         result=ce.curation.saveEventSnapshot(data.events.(name),file,name,UI.eventRevisions.(name));
         UI.eventRevisions.(name)=result.hash; UI.savedDraft.events.(name)=data.events.(name);
+        retireDraft(file);
     end
 
     function saveEvent(~,~)
@@ -6829,6 +6832,7 @@ next=UI.nextViewer;
         file=fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']);
         result=ce.curation.saveMetricSnapshot(data.cell_metrics,file,UI.metricRevision);
         UI.metricRevision=result.hash; UI.savedDraft.cell_metrics=data.cell_metrics;
+        retireDraft(file);
     end
 
     function saveCellMetrics(~,~)
@@ -7998,7 +8002,7 @@ next=UI.nextViewer;
             MsgLog(['Recording not switched; current edits retained: ',exception.message],4);
             return
         end
-        UI.nextViewer=candidate; UI.departed=true;
+        UI.nextViewer=candidate; UI.departed=true; stopRecoveryTimer; retireDraft;
         stopSummaryJob; readers.close(); delete(UI.fig);
     end
 
@@ -8039,10 +8043,11 @@ next=UI.nextViewer;
 
     function requestClose(~,~)
         if ~isfield(UI,'savedDraft') || ~authorizeDeparture, return; end
-        UI.departed=true; delete(UI.fig);
+        UI.departed=true; stopRecoveryTimer; retireDraft; delete(UI.fig);
     end
 
     function cleanupViewer
+        checkpointDrafts; stopRecoveryTimer;
         readers.close();
         if isfield(UI,'fig') && isgraphics(UI.fig)
             ce.ui.neuroscope.SummaryJob.cancelOwner(UI.fig);
@@ -8050,6 +8055,59 @@ next=UI.nextViewer;
         end
     end
 
+
+    function value=recoverDraft(file,value)
+        if ~UI.settings.allow_dialogs, return; end
+        candidates=UI.journal.discover(file);
+        for item=candidates
+            if ~isempty(item.error)
+                warning('NeuroScope2:RecoveryConflict','Recovery retained at %s: %s',item.file,item.error);
+                continue
+            end
+            choice=questdlg(sprintf('Restore unsaved draft from %s?\nSource files will not be changed.',datestr(item.record.savedAt)), ...
+                'Recover unsaved edits','Restore','Keep for later','Keep for later');
+            if strcmp(choice,'Restore')
+                value=UI.journal.restore(item);
+            end
+            return
+        end
+    end
+
+    function checkpointDrafts
+        if ~isfield(UI,'savedDraft') || UI.departed, return; end
+        try
+            if isgraphics(UI.panel.notes.text), data.session.general.notes=UI.panel.notes.text.String; end
+            changes=ce.curation.neuroscopeDraftChanges(data,UI.savedDraft);
+            if changes.session, UI.journal.checkpoint(UI.sessionFile,UI.sessionRevision,data.session); end
+            for name=changes.events
+                file=fullfile(basepath,[basename,'.',name{1},'.events.mat']);
+                UI.journal.checkpoint(file,UI.eventRevisions.(name{1}),data.events.(name{1}));
+            end
+            if changes.metrics
+                UI.journal.checkpoint(fullfile(basepath,[basename,'.cell_metrics.cellinfo.mat']),UI.metricRevision,data.cell_metrics);
+            end
+            UI.recoveryError='';
+        catch exception
+            if ~strcmp(UI.recoveryError,exception.message)
+                warning('NeuroScope2:RecoveryWrite','Recovery checkpoint failed: %s',exception.message);
+                UI.recoveryError=exception.message;
+            end
+        end
+    end
+
+    function stopRecoveryTimer
+        if isfield(UI,'recoveryTimer') && ~isempty(UI.recoveryTimer) && isvalid(UI.recoveryTimer)
+            stop(UI.recoveryTimer); delete(UI.recoveryTimer); UI.recoveryTimer=[];
+        end
+    end
+
+    function retireDraft(file)
+        try
+            if nargin, UI.journal.retire(file); else, UI.journal.retire(); end
+        catch exception
+            warning('NeuroScope2:RecoveryRetire','Recovery retained: %s',exception.message);
+        end
+    end
 
     function openWebsite(src,~)
         % Opens the CellExplorer website in your browser

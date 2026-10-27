@@ -28,3 +28,22 @@ spike row order. CellExplorer return values are checked before replacing the dra
 Validation: two identity tests passed, plus background GUI scenarios 32 and 34
 (save conflicts, spike-only selection and all four spike insets). Tutorial source
 fingerprints remained unchanged. The component regression run is recorded below.
+
+Component baseline after step 1: **410 tests passed**.
+
+## 2. Recovery journals
+
+NeuroScope checkpoints changed session/event/metric drafts every ten seconds and
+on controller cleanup, in `.cellexplorer/neuroscope-recovery`. Separate viewer IDs
+prevent one viewer from overwriting another's journal. Restoring checks exact
+source bytes; conflicts retain the journal for reconciliation. Restore is offered
+when opening the session or the corresponding event/metric source. Successful
+Save retires only that source's accepted journals; Discard retires only journals
+owned/accepted by the departing viewer. Failed session handoffs retain them.
+Unexpected exits no longer silently save session metadata. CellExplorer's existing
+annotation/review recovery remains in place. Changes since the last completed
+checkpoint can still be lost on a hard process kill.
+
+Validation: three journal tests cover recovery without source writes, changed
+sources, independent viewers and partial retirement. Background transition tests
+31–33 cover Save/Discard/Cancel, partial saves and failed session handoffs.
