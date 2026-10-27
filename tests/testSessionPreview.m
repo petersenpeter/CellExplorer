@@ -100,3 +100,16 @@ view.invalid(MException('test:Invalid','extracellular.sr: invalid number')); ver
 verifyEqual(t,numel(view.Groups.String),2);
     function navigate(path), selected=path; end
 end
+
+function testUnchangedPreviewReusesGraphicsAndRetainsView(t)
+f=figure('Visible','off'); cleanup=onCleanup(@() delete(f)); %#ok<NASGU>
+v=ce.ui.SessionPreview(uipanel(f),@(~,~) [],@(~) []);
+model=ce.data.sessionPreview(t.TestData.session); v.update(model,'first.mat');
+point=v.Probe; count=v.RenderUpdates; v.ProbeAxes.XLim=[-2 2];
+v.update(model,'second.mat');
+verifyEqual(t,v.Probe,point); verifyEqual(t,v.RenderUpdates,count);
+verifyEqual(t,v.ProbeAxes.XLim,[-2 2]); verifyEqual(t,v.Target.TooltipString,'second.mat');
+model.summary='changed'; v.update(model,'second.mat'); verifyEqual(t,v.RenderUpdates,count+1);
+v.invalid(MException('test:Invalid','session: invalid')); v.update(model,'second.mat');
+verifyTrue(t,isgraphics(v.Probe)); verifyEqual(t,v.RenderUpdates,count+2);
+end

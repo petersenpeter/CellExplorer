@@ -127,3 +127,22 @@ theta/core component reference tests remain in the full suite. The tutorial runn
 records `baselineCompared=false`: it did not compare the complete pipeline against
 an old executable or recompute all raw-recording waveforms.
 Results: `benchmarks/modernization-2026-10-27/reference-validation.json`.
+
+## 8. Measured interface performance
+
+Unchanged session previews now retain their graphics and viewport while updating
+the save target. Shared insets skip unchanged geometry assignments, redundant
+stacking and repeated size calculations. Hidden children are still hidden even
+when a subclass adds graphics after construction. Changed data and invalid-draft
+recovery still rebuild correctly.
+
+Paired hidden refresh medians on this machine: session preview **56.4 ms → 0.7 ms**;
+RMS inset **89.4 ms → 5.1 ms**. These are unchanged-view refreshes, not full trace
+navigation or screen rendering. CellExplorer navigation measured roughly
+**0.17 s (151 cells)** and **0.19 s (1,510 cells)**; its existing population cache
+passed reuse/invalidation checks, so no speculative rewrite was made there.
+
+Validation: 22 preview/spike-inset/channel-activity tests passed; background GUI
+scenarios 23, 25, 34 passed after the optimization. Benchmark scripts and before/
+after JSON plus CellExplorer navigation results are retained in the benchmark
+folder. Timings are local observations, not portable performance guarantees.

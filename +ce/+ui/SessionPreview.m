@@ -15,6 +15,7 @@ classdef SessionPreview < handle
         Probe
         Model = []
         Checks = []
+        RenderUpdates = 0
     end
     properties (Access=private)
         Navigate
@@ -40,6 +41,11 @@ classdef SessionPreview < handle
             obj.resize();
         end
         function update(obj,model,target)
+            if isequaln(obj.Model,model) && isgraphics(obj.Probe)
+                obj.Target.String=['Save target: ',target]; obj.Target.TooltipString=target;
+                return
+            end
+            obj.RenderUpdates=obj.RenderUpdates+1;
             selected='';
             if ~isempty(obj.Model) && obj.Groups.Value>2
                 selected=obj.Model.annotations(obj.Groups.Value-2).path;

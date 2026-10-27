@@ -14,6 +14,7 @@ classdef InsetView < handle
         TraceAxes
         Listeners = {}
         RelativeSize = []
+        LastGeometry = []
         Deleting = false
     end
     methods
@@ -44,7 +45,9 @@ classdef InsetView < handle
         end
         function setRelativeSize(obj,width,height)
             validateattributes([width height],{'numeric'},{'real','finite','positive','numel',2});
-            obj.RelativeSize=min(1,[width height]); obj.resize();
+            value=min(1,[width height]);
+            if isequal(obj.RelativeSize,value), return; end
+            obj.RelativeSize=value; obj.resize();
         end
         function hide(obj), obj.setVisible('off'); end
         function resize(obj)
@@ -57,6 +60,9 @@ classdef InsetView < handle
             end
             w=min(w,max(1,bounds(3)-16)); h=min(h,max(1,bounds(4)-16));
             box=[bounds(1)+bounds(3)-w-8,bounds(2)+bounds(4)-h-8,w,h];
+            geometry=[box isgraphics(obj.Colorbar)];
+            if isequal(obj.LastGeometry,geometry), return; end
+            obj.LastGeometry=geometry;
             obj.Panel.Position=box;
             plotWidth=.92; if isgraphics(obj.Colorbar), plotWidth=.78; end
             obj.Axes.Position=[box(1)+.04*w,box(2)+.16*h,plotWidth*w,.70*h];
@@ -77,9 +83,11 @@ classdef InsetView < handle
     methods (Access=protected)
         function setVisible(obj,state)
             if ~isgraphics(obj.Panel) || ~isgraphics(obj.Axes), return; end
+            if strcmp(state,'on') && strcmp(obj.Panel.Visible,state) && strcmp(obj.Axes.Visible,state), return; end
             set([obj.Panel obj.Axes],'Visible',state);
             set(allchild(obj.Panel),'Visible',state); set(allchild(obj.Axes),'Visible',state);
             if isgraphics(obj.Colorbar), obj.Colorbar.Visible=state; end
+            if strcmp(state,'on'), uistack(obj.Panel,'top'); uistack(obj.Axes,'top'); end
         end
         function channel=pickChannel(obj,src,event)
             ids=src.UserData; channel=[]; if isempty(ids), return; end
