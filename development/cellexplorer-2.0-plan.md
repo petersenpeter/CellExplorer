@@ -2289,3 +2289,12 @@ full-viewer GUI capture.
 
 Validation: **371 component tests** and GUI scenario **25** passed; the dense
 128-channel preview was visually inspected and `git diff --check` passed.
+
+Palette follow-up: replaced the custom blue–yellow palette with the middle 15–85%
+of MATLAB's `turbo`, adding a broader blue/cyan/green/yellow/orange/red range while
+avoiding the darkest endpoints. Point size/outlines, backdrop, linear measurement
+limits and scale locking are unchanged. The
+[turbo preview](benchmarks/channel-activity-2026-10-27/turbo-128-channel.png) uses
+the same read-only 128-channel tutorial window as the earlier contrast preview.
+The preview was visually inspected, **371 component tests passed**, and
+`git diff --check` passed.

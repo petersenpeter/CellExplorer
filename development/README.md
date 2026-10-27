@@ -2153,9 +2153,10 @@ and missing-sample percentage. Only the selected measure is computed. Window,
 source, sample rate, gain, threshold and metric changes invalidate the cache;
 selection and layout changes reuse its values. No recording-wide scan is needed.
 
-The activity map uses a bright blue–cyan–green–yellow scale and slightly larger
-points with a thin light outline, keeping low-activity sites visible over dark,
-dense traces. Color limits remain linear and the scale-lock behavior is unchanged.
+The activity map uses the brighter middle 15–85% of MATLAB's `turbo` palette
+(blue–cyan–green–yellow–orange–red) and slightly larger points with a thin light
+outline. Trimming the dark ends keeps sites visible over dense traces. Color
+limits remain linear and the scale-lock behavior is unchanged.
 The RMS inset retains its group colors and 60%-opaque background.
 
 Click a probe site to highlight the corresponding trace. The inset, channel

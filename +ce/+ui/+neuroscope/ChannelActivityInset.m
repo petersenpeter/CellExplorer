@@ -26,9 +26,9 @@ classdef ChannelActivityInset < ce.ui.neuroscope.InsetView
             obj.MissingPoints=scatter(obj.Axes,NaN,NaN,44,[.65 .65 .65],'filled','MarkerEdgeColor',[.85 .9 1], ...
                 'LineWidth',.6,'ButtonDownFcn',@(src,event) obj.pick(src,event));
             obj.Selection=plot(obj.Axes,NaN,NaN,'o','Color',[1 .4 0],'MarkerSize',12,'LineWidth',2,'HitTest','off');
-            % Bright blue through cyan/green to yellow: avoid near-black low
-            % values on the dark trace canvas. Measurement limits stay linear.
-            map=interp1([0 .4 .7 1],[.12 .62 .95;.12 .85 .8;.6 .9 .45;1 .95 .15],linspace(0,1,256));
+            % Use turbo's brighter middle range; omit its dark blue/red ends
+            % on the black trace canvas. Measurement limits stay linear.
+            map=interp1(linspace(0,1,256),turbo(256),linspace(.15,.85,256));
             colormap(obj.Axes,map); obj.Colorbar=colorbar(obj.Axes);
             obj.Colorbar.FontSize=8; obj.Colorbar.Color='w'; obj.Colorbar.Box='off';
             obj.resize(); obj.hide();
