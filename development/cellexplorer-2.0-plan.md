@@ -2227,3 +2227,13 @@ The saved compact map and RMS captures were visually inspected; `git diff --chec
 passed. Temporary fixtures used frozen tutorial metadata and preserved its
 fingerprint. Tested on MATLAB R2024b Update 9/Java 11/macOS; physical pointer
 gestures and other platforms remain outside this validation.
+
+RMS label follow-up: the selected-channel message now includes the plotted RMS
+value in µV, with four significant digits. Values are attached to each plotted
+group before coordinate scaling, preserving physical channel identity and the
+active RMS filter mode. The label is refreshed with the selected dot on navigation;
+the updated compact RMS screenshot is retained with the inset captures.
+Validation: GUI scenario 25 checked the label against calibrated samples before
+and after navigation; **369 component tests passed**. The screenshot was visually
+inspected and `git diff --check` passed. Tests used temporary fixtures and preserved
+the frozen source metadata fingerprint.

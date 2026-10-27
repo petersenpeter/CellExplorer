@@ -2144,7 +2144,9 @@ plot, colorbar, metric title and selected-channel message. The source/timing tex
 coordinate ticks/labels, placement counts and calculation notes are omitted from
 the overlay; details remain in the sidebar tooltip. The original RMS inset and
 the channel-quality window use the same orange selection ring and concise channel
-message. RMS selection survives navigation. The default is **Spike crossings (Hz)**;
+message. The RMS selection message includes its current plotted value in µV
+(for example, `Ch 2: 123.4 µV | highlighted`), using the active RMS filter mode.
+RMS selection survives navigation. The default is **Spike crossings (Hz)**;
 the selector also offers
 theta power (4–12 Hz), spike-band RMS (300–3000 Hz), unfiltered RMS, peak-to-peak
 and missing-sample percentage. Only the selected measure is computed. Window,

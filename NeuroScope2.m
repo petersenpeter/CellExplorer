@@ -1767,11 +1767,12 @@ end
         for point=reshape(points,1,[])
             index=find(point.UserData==channel,1);
             if isempty(index), continue; end
+            values=getappdata(point,'ceRMSValues');
             line(UI.plot_axis1,point.XData(index),point.YData(index),'Marker','o', ...
                 'MarkerSize',10,'LineStyle','none','LineWidth',2,'Color',[1 .4 0], ...
                 'HitTest','off','Tag','ceRMSChannelSelection');
             text(UI.plot_axis1,UI.settings.windowDuration-.01,.985-UI.settings.insetRelativeHeight, ...
-                sprintf('Ch %d | highlighted',channel),'Color',[1 .55 .05], ...
+                sprintf('Ch %d: %.4g %sV | highlighted',channel,values(index),char(181)),'Color',[1 .55 .05], ...
                 'HorizontalAlignment','right','VerticalAlignment','bottom','FontSize',9, ...
                 'HitTest','off','Tag','ceRMSChannelStatus');
             return
@@ -2839,7 +2840,9 @@ end
             markerColor = UI.colors(iShanks,:);
             x_data = (1:numel(channels))+k_channels;
             y_data = rms1(channels);
-            line(UI.plot_axis1,(x_data-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(y_data-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','on','Tag','ceRMSChannelPoints','UserData',channels,'ButtonDownFcn',@pickRmsChannel,'Color', markerColor,'Marker','o','LineStyle','-','linewidth',2,'MarkerFaceColor',markerColor,'MarkerEdgeColor',markerColor)
+            rmsPoints=line(UI.plot_axis1,(x_data-xlim1(1))/diff(xlim1)*UI.settings.insetRelativeWidth*UI.settings.windowDuration+(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(y_data-ylim1(1))/diff(ylim1)*UI.settings.insetRelativeHeight+(0.985-UI.settings.insetRelativeHeight), 'HitTest','on','Tag','ceRMSChannelPoints','UserData',channels,'ButtonDownFcn',@pickRmsChannel,'Color', markerColor,'Marker','o','LineStyle','-','linewidth',2,'MarkerFaceColor',markerColor,'MarkerEdgeColor',markerColor);
+            % Preserve calibrated values before mapping onto the trace axes.
+            setappdata(rmsPoints,'ceRMSValues',y_data);
             k_channels = k_channels + numel(channels);
         end
         text(UI.plot_axis1,(1-UI.settings.insetRelativeWidth)*UI.settings.windowDuration-0.005,(0.986-UI.settings.insetRelativeHeight),[' ', num2str(ylim1(1),3),char(181),'V'],'FontWeight', 'Bold','VerticalAlignment', 'bottom','HorizontalAlignment','left','color',UI.settings.primaryColor,'FontSize',12)
