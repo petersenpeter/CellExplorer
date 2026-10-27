@@ -19,6 +19,11 @@ writeStub('uiwait',sprintf(['function uiwait(varargin)\n', ...
     'table=findall(fig,''Type'',''uitable''); table.Data(:,1)={true};\n', ...
     'button=findall(fig,''Type'',''uicontrol'',''Style'',''pushbutton'',''String'',action); button.Callback(button,[]);\n', ...
     'if isgraphics(fig), delete(fig); end\n', ...
+    'elseif isgraphics(fig) && strcmp(fig.Name,''Cell metrics group tags'')\n', ...
+    'menus=findall(fig,''Style'',''popupmenu''); for menu=menus(:)'', if iscell(menu.String) && any(strcmp(menu.String,''groundTruthClassification'')), for index=[3 1 2], menu.Value=index; menu.Callback(menu,[]); end; end; end\n', ...
+    'button=findall(fig,''Style'',''pushbutton'',''String'',''OK''); button.Callback(button,[]);\n', ...
+    'elseif isgraphics(fig) && strcmp(fig.Name,''Go to cell'')\n', ...
+    'edit=findall(fig,''Style'',''edit''); for text={''1.5'',''NaN'',''1 2''}, edit.String=text{1}; edit.Callback(edit,[]); assert(isgraphics(fig)); end; delete(fig);\n', ...
     'else, original=getappdata(0,''ceViewerSmokeUiwait''); original(varargin{:}); end\nend\n']));
 writeStub('metrics_labels',sprintf(['function value=metrics_labels(varargin)\n', ...
     'if isequal(getappdata(0,''ceViewerSmokeReinitFailure''),true), error(''test:ReinitFailure'',''Injected preparation failure''); end\n', ...
@@ -44,7 +49,7 @@ writeStub('gui_db_sessions','function [names,folders,mode]=gui_db_sessions(varar
 addpath(folder); cd(folder); rehash;
 setappdata(0,'ceViewerSmokeAnswer','Discard changes');
 metrics = ce.ui.readMetricSelection(file);
-completed = false; failure = []; started = tic; tablePhase = 0; navigationCell = [];
+completed = false; failure = []; started = tic; waitStarted=tic; exercising=false; tablePhase = 0; navigationCell = [];
 watch = timer('ExecutionMode','fixedSpacing','Period',1,'StartDelay',1,'TimerFcn',@exercise);
 timerCleanup = onCleanup(@() stopTimer(watch)); start(watch);
 returned = CellExplorer('metrics',metrics);
@@ -57,16 +62,21 @@ assert(strcmp(sourceHash,ce.pipeline.fileFingerprint(sourceFile)));
 summary = struct('sessionCellCount',151,'batchCellCount',302,'initialTableMode',tableMode,'callbacksChecked',{{'tables','navigation','tag filters','reinitialization','comparisons','reload','file selection','database selection'}},'elapsedSeconds',toc(started));
 disp(summary);
 
+    function finishExercise
+        exercising=false; waitStarted=tic;
+    end
+
     function exercise(~,~)
-        if completed, return; end
+        if completed || exercising, return; end
         figures = findall(0,'Type','figure');
         viewer = figures(startsWith(getNames(figures),'CellExplorer v'));
         if isempty(viewer) || ~strcmp(viewer(1).WaitStatus,'waiting')
-            if toc(started)>90
+            if toc(waitStarted)>90
                 failure=MException('test:ViewerTimeout','Viewer did not become ready.'); completed=true; delete(figures);
             end
             return
         end
+        exercising=true; activityCleanup=onCleanup(@finishExercise); %#ok<NASGU>
         try
             viewer=viewer(1);
             reload = callback(viewer,'Reload cell metrics');
@@ -75,6 +85,27 @@ disp(summary);
                 assert(strcmp(state.cell_metrics.labels{1},'label without animal'));
                 assert(isempty(state.UI.tables.grouptags),'Hidden tag table was constructed.');
                 assert(numel(findall(viewer,'Type','uitable')) == double(tableMode~=3));
+                filter=state.UI.textFilter;
+                filter.String='.firingRate < -1 OR .firingRate < -2 OR .firingRate > -1'; filter.Callback([],[]);
+                current=sessionState(reload); assert(isequal(current.idx_textFilter,1:151));
+                filter.String='1:3'; filter.Callback([],[]);
+                for text={'CA1 OR ','1.5','.firingRate > wrong'}
+                    filter.String=text{1}; filter.Callback([],[]);
+                    current=sessionState(reload); assert(isequal(current.idx_textFilter,1:3));
+                end
+                filter.String=''; filter.Callback([],[]);
+                marker=callback(viewer,'Change marker size for group plots'); marker([],[]);
+                current=sessionState(reload); assert(isequal(current.UI.preferences.markerSize,state.UI.preferences.markerSize));
+                binMenus=findall(viewer,'Type','uimenu');
+                for menu=binMenus(:)'
+                    if strcmp(menu.Text,'Adjust bin count for reference and ground truth plots')
+                        menu.MenuSelectedFcn([],[]); break
+                    end
+                end
+                current=sessionState(reload); assert(isequal(current.UI.preferences.binCount,state.UI.preferences.binCount));
+                groups=callback(viewer,'Open group tags dialog'); groups([],[]);
+                goto=findall(viewer,'Style','pushbutton','String','GoTo'); goto.Callback([],[]);
+                current=sessionState(reload); assert(current.ii==state.ii);
                 navigationCell = exerciseTables(reload);
                 tablePhase = 1; return
             elseif tablePhase == 1

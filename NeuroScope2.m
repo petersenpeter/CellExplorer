@@ -4979,79 +4979,22 @@ end
     end
 
     function filterCellsByText(~,~)
-        if isnumeric(str2num(UI.panel.cell_metrics.textFilter.String)) && ~isempty(UI.panel.cell_metrics.textFilter.String) && ~isempty(str2num(UI.panel.cell_metrics.textFilter.String))
-                UI.params.subsetFilter = str2num(UI.panel.cell_metrics.textFilter.String);
-        elseif ~isempty(UI.panel.cell_metrics.textFilter.String) && ~strcmp(UI.panel.cell_metrics.textFilter.String,'Filter')
-            if isempty(UI.freeText)
-                UI.freeText = {''};
-                fieldsMenuCells = fieldnames(data.cell_metrics);
-                fieldsMenuCells = fieldsMenuCells(strcmp(struct2cell(structfun(@class, data.cell_metrics, 'UniformOutput', false)), 'cell'));
-                for j = 1:length(fieldsMenuCells)
-                    UI.freeText = strcat(UI.freeText, {' '}, data.cell_metrics.(fieldsMenuCells{j}));
-                end
-                UI.params.alteredCellMetrics = 0;
-            end
-            
-            [newStr2,matches] = split(UI.panel.cell_metrics.textFilter.String,[" & "," | "," OR "," AND "]);
-            idx_textFilter2 = zeros(length(newStr2),data.cell_metrics.general.cellCount);
-            failCheck = 0;
-            for i = 1:length(newStr2)
-                if numel(newStr2{i})>11 && strcmp(newStr2{i}(1:12),'.brainRegion')
-                    newStr = split(newStr2{i}(2:end),' ');
-                    if numel(newStr)>1
-                        if isempty(UI.brainRegions.relational_tree)
-                            load('brainRegions_relational_tree.mat','relational_tree');
-                        end
-                        acronym_out = getBrainRegionChildren(newStr{2},UI.brainRegions.relational_tree);
-                        idx_textFilter2(i,:) = ismember(lower(data.cell_metrics.brainRegion),lower([acronym_out,newStr{2}]));
-                    end
-                elseif strcmp(newStr2{i}(1),'.')
-                    newStr = split(newStr2{i}(2:end),' ');
-                    if length(newStr)==3 && isfield(data.cell_metrics,newStr{1}) && isnumeric(data.cell_metrics.(newStr{1})) && contains(newStr{2},{'==','>','<','~='})
-                        switch newStr{2}
-                            case '>'
-                                idx_textFilter2(i,:) = data.cell_metrics.(newStr{1}) > str2num(newStr{3});
-                            case '<'
-                                idx_textFilter2(i,:) = data.cell_metrics.(newStr{1}) < str2num(newStr{3});
-                            case '=='
-                                idx_textFilter2(i,:) = data.cell_metrics.(newStr{1}) == str2num(newStr{3});
-                            case '~='
-                                idx_textFilter2(i,:) = data.cell_metrics.(newStr{1}) ~= str2num(newStr{3});
-                            otherwise
-                                failCheck = 1;
-                        end
-                    elseif length(newStr)==3 && ~isfield(data.cell_metrics,newStr{1}) && contains(newStr{2},{'==','>','<','~='})
-                        failCheck = 2;
-                    else
-                        failCheck = 1;
-                    end
-                else
-                    idx_textFilter2(i,:) = contains(UI.freeText,newStr2{i},'IgnoreCase',true);
-                end
-            end
-            if failCheck == 0
-                orPairs = find(contains(matches,{' | ',' OR '}));
-                if ~isempty(orPairs)
-                    for i = 1:length(orPairs)
-                        idx_textFilter2([orPairs(i),orPairs(i)+1],:) = any(idx_textFilter2([orPairs(i),orPairs(i)+1],:)).*[1;1];
-                    end
-                end
-                UI.params.subsetFilter = find(all(idx_textFilter2,1));
-                MsgLog([num2str(length(UI.params.subsetFilter)),'/',num2str(data.cell_metrics.general.cellCount),' cells selected with ',num2str(length(newStr2)),' filter: ' ,UI.panel.cell_metrics.textFilter.String]);
-            elseif failCheck == 2
-                MsgLog('Filter not formatted correctly. Field does not exist',2);
-            else
-                MsgLog('Filter not formatted correctly',2);
-                UI.params.subsetFilter = 1:data.cell_metrics.general.cellCount;
-            end
-        else
-            UI.params.subsetFilter = 1:data.cell_metrics.general.cellCount;
-            MsgLog('Filter reset');
+        try
+            [selection,searchText]=ce.data.filterCellMetrics(data.cell_metrics,UI.panel.cell_metrics.textFilter.String,UI.freeText,@resolveFilterRegion);
+        catch exception
+            MsgLog(['Filter unchanged: ',exception.message],2); return
         end
-        if isempty(UI.params.subsetFilter)
-            UI.params.subsetFilter = 1:data.cell_metrics.general.cellCount;
-        end
+        UI.freeText=searchText;
+        UI.params.alteredCellMetrics=0;
+        UI.params.subsetFilter=selection;
+        if isempty(UI.params.subsetFilter), UI.params.subsetFilter=-1; end
+        MsgLog([num2str(numel(selection)),'/',num2str(data.cell_metrics.general.cellCount),' cells selected']);
         uiresume(UI.fig);
+    end
+
+    function names=resolveFilterRegion(name)
+        loaded=load('brainRegions_relational_tree.mat','relational_tree');
+        names=[getBrainRegionChildren(name,loaded.relational_tree),{name}];
     end
 
     function reverseSpikeSorting(~,~)
@@ -5514,7 +5457,8 @@ end
         try
             for i_setting = 1:length(UI.settings.to_save)
                 if strcmp(UI.settings.to_save{i_setting},'windowDuration')
-                    if data.session.neuroScope2.windowDuration >= 0.001 || data.session.neuroScope2.windowDuration <= 100
+                    value=data.session.neuroScope2.windowDuration;
+                    if isnumeric(value) && isreal(value) && isscalar(value) && isfinite(value) && value>=0.001 && value<=100
                         UI.settings.windowDuration = data.session.neuroScope2.windowDuration;
                         UI.elements.lower.windowsSize.String = num2str(data.session.neuroScope2.windowDuration);
                         resetZoom
@@ -6199,25 +6143,32 @@ end
     end
     
     function changeTraceFilter(src,~)
-        if strcmp(src.Style,'edit')
-            UI.panel.general.filterToggle.Value = 1;
-        end
-        if UI.panel.general.filterToggle.Value == 0
-            UI.settings.filterTraces = false;
-        else
-            UI.settings.filterTraces = true;
-            UI.settings.filter.lowerBand = str2num(UI.panel.general.lowerBand.String);
-            UI.settings.filter.higherBand = str2num(UI.panel.general.higherBand.String);
-            if int_gt_0(UI.settings.filter.lowerBand,data.session.extracellular.sr) && int_gt_0(UI.settings.filter.higherBand,data.session.extracellular.sr) 
-                UI.settings.filterTraces = false;
-            elseif int_gt_0(UI.settings.filter.lowerBand,data.session.extracellular.sr) && ~int_gt_0(UI.settings.filter.higherBand,data.session.extracellular.sr)
-                [UI.settings.filter.b1, UI.settings.filter.a1] = butter(3, UI.settings.filter.higherBand/(data.session.extracellular.sr/2), 'low');
-            elseif int_gt_0(UI.settings.filter.higherBand,data.session.extracellular.sr) && ~int_gt_0(UI.settings.filter.lowerBand,data.session.extracellular.sr)
-                [UI.settings.filter.b1, UI.settings.filter.a1] = butter(3, UI.settings.filter.lowerBand/(data.session.extracellular.sr/2), 'high');
-            else
-                [UI.settings.filter.b1, UI.settings.filter.a1] = butter(3, [UI.settings.filter.lowerBand,UI.settings.filter.higherBand]/(data.session.extracellular.sr/2), 'bandpass');
+        enabled=UI.panel.general.filterToggle.Value || strcmp(src.Style,'edit');
+        if ~enabled, UI.settings.filterTraces=false; uiresume(UI.fig); return; end
+        try
+            low=ce.data.parseNumericText(UI.panel.general.lowerBand.String,'Lower filter frequency',true);
+            high=ce.data.parseNumericText(UI.panel.general.higherBand.String,'Higher filter frequency',true);
+            sampleRate=ephys.sr;
+            for value={low,high}
+                if ~isempty(value{1}) && (~isscalar(value{1}) || value{1}<0 || value{1}>=sampleRate/2)
+                    error('ce:ui:InvalidFilter','Filter cutoffs must be scalar frequencies below the displayed signal Nyquist frequency (%g Hz).',sampleRate/2);
+                end
             end
+            if isequal(low,0), low=[]; end
+            if isequal(high,0), high=[]; end
+            candidate=struct; if isfield(UI.settings,'filter'), candidate=UI.settings.filter; end
+            candidate.lowerBand=low; candidate.higherBand=high;
+            if isempty(low) && isempty(high), enabled=false;
+            elseif isempty(low), [candidate.b1,candidate.a1]=butter(3,high/(sampleRate/2),'low');
+            elseif isempty(high), [candidate.b1,candidate.a1]=butter(3,low/(sampleRate/2),'high');
+            elseif low>=high, error('ce:ui:InvalidFilter','Lower filter cutoff must be below the higher cutoff.');
+            else, [candidate.b1,candidate.a1]=butter(3,[low high]/(sampleRate/2),'bandpass'); end
+        catch exception
+            UI.panel.general.filterToggle.Value=UI.settings.filterTraces;
+            MsgLog(exception.message,2); return
         end
+        UI.settings.filter=candidate; UI.settings.filterTraces=logical(enabled);
+        UI.panel.general.filterToggle.Value=enabled;
         uiresume(UI.fig);
     end
 
@@ -6605,14 +6556,13 @@ end
     end
 
     function gotoEvents(~,~)
-        UI.settings.stream = false;
+        UI.settings.stream=false;
         if any(UI.settings.showEvents)
-            UI.settings.iEvent = str2num(UI.panel.events.eventNumber.String);
-            if ~isempty(UI.settings.iEvent) && isnumeric(UI.settings.iEvent) && UI.settings.iEvent <= numel(data.events.(UI.settings.eventData).time) && UI.settings.iEvent > 0
-                UI.panel.events.eventNumber.String = num2str(UI.settings.iEvent);
-                UI.t0 = data.events.(UI.settings.eventData).time(UI.settings.iEvent)-UI.settings.windowDuration/2;
-                uiresume(UI.fig);
-            end
+            try, index=ce.data.parseScalarInput(UI.panel.events.eventNumber.String,'Event index',1,numel(data.events.(UI.settings.eventData).time),true);
+            catch exception, MsgLog(exception.message,2); return; end
+            UI.settings.iEvent=index; UI.panel.events.eventNumber.String=num2str(index);
+            UI.t0=data.events.(UI.settings.eventData).time(index)-UI.settings.windowDuration/2;
+            uiresume(UI.fig);
         end
     end
     function previousEvent(~,~)
@@ -6929,7 +6879,8 @@ end
         UI.settings.stream = false;
         if UI.settings.showStates
             timestamps = getTimestampsFromStates;
-            idx =  str2num(UI.panel.states.statesNumber.String);
+            try, idx=ce.data.parseScalarInput(UI.panel.states.statesNumber.String,'State index',1,numel(timestamps),true);
+            catch exception, MsgLog(exception.message,2); return; end
             if ~isempty(idx) && isnumeric(idx) && idx>0 && idx<=numel(timestamps)
                 UI.t0 = timestamps(idx);
                 uiresume(UI.fig);
@@ -7259,7 +7210,8 @@ end
     function gotoTrial(~,~)
         UI.settings.stream = false;
         if UI.settings.showTrials
-            idx = str2num(UI.panel.behavior.trialNumber.String);
+            try, idx=ce.data.parseScalarInput(UI.panel.behavior.trialNumber.String,'Trial index',1,numel(data.behavior.(UI.settings.behaviorData).trials.(UI.settings.trialsData).start),true);
+            catch exception, MsgLog(exception.message,2); return; end
             if ~isempty(idx) && isnumeric(idx) && idx>0 && idx<=numel(data.behavior.(UI.settings.behaviorData).trials.(UI.settings.trialsData).start)
                 UI.t0 = data.behavior.(UI.settings.behaviorData).trials.(UI.settings.trialsData).start(idx);
                 uiresume(UI.fig);
@@ -7269,12 +7221,15 @@ end
     end
     
     function tooglePopulationRate(~,~)
-        if isnumeric(str2num(UI.panel.spikes.populationRateWindow.String))
-            UI.settings.populationRateWindow = str2num(UI.panel.spikes.populationRateWindow.String);
+        try
+            window=ce.data.parseScalarInput(UI.panel.spikes.populationRateWindow.String,'Population-rate window',realmin,inf,false);
+            smoothing=ce.data.parseScalarInput(UI.panel.spikes.populationRateSmoothing.String,'Population-rate smoothing',0,inf,false);
+        catch exception
+            UI.panel.spikes.populationRate.Value=UI.settings.showPopulationRate;
+            MsgLog(exception.message,2); return
         end
-        if isnumeric(str2num(UI.panel.spikes.populationRateSmoothing.String))
-            UI.settings.populationRateSmoothing = str2num(UI.panel.spikes.populationRateSmoothing.String);
-        end
+        UI.settings.populationRateWindow=window;
+        UI.settings.populationRateSmoothing=smoothing;
         if UI.panel.spikes.populationRate.Value == 1
             UI.settings.showPopulationRate = true;
             UI.settings.populationRateBelowTrace = true;

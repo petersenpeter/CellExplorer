@@ -4727,7 +4727,9 @@ end
     function defineMarkerSize(~,~)
         answer = inputdlg({'Enter marker size [recommended: 6-25]'},'Input',[1 40],{num2str(UI.preferences.markerSize)});
         if ~isempty(answer)
-            UI.preferences.markerSize = max(str2double(answer),6);
+            try, value=ce.data.parseScalarInput(answer{1},'Marker size',6,inf,false);
+            catch exception, MsgLog(exception.message,2); return; end
+            UI.preferences.markerSize=value;
             uiresume(UI.fig);
         end
     end
@@ -4744,7 +4746,9 @@ end
     function defineBinSize(~,~)
         answer = inputdlg({'Enter bin count'},'Input',[1 40],{num2str(UI.preferences.binCount)});
         if ~isempty(answer)
-            UI.preferences.binCount = str2double(answer);
+            try, value=ce.data.parseScalarInput(answer{1},'Histogram bin count',1,inf,true);
+            catch exception, MsgLog(exception.message,2); return; end
+            UI.preferences.binCount=value;
             uiresume(UI.fig);
         end
     end
@@ -5143,10 +5147,10 @@ end
         function toggleGroundTruthButtons
             if strcmp(UI.groupData1.groupToList,'groundTruthClassification')
                 UI.groupData1.popupmenu.performGroundTruthClassification.Visible = 'On';
-                UI.groupData1.popupmenu.importGroundTruth.Visible = 'On';
+                if isfield(UI.groupData1.popupmenu,'importGroundTruth'), UI.groupData1.popupmenu.importGroundTruth.Visible='On'; end
             else
                 UI.groupData1.popupmenu.performGroundTruthClassification.Visible = 'Off';
-                UI.groupData1.popupmenu.importGroundTruth.Visible = 'Off';
+                if isfield(UI.groupData1.popupmenu,'importGroundTruth'), UI.groupData1.popupmenu.importGroundTruth.Visible='Off'; end
             end
         end
         
@@ -5157,13 +5161,11 @@ end
                 if isvarname(NewTag{1})
                     if ~isempty(NewTag{2})
                         try
-                            temp = eval(['[',NewTag{2},']']);
-                            if isnumeric(eval(['[',NewTag{2},']']))
-                                cell_metrics.(UI.groupData1.groupToList).(NewTag{1}) = eval(['[',NewTag{2},']']);
-                                idx_ids = cell_metrics.(UI.groupData1.groupToList).(NewTag{1}) < 1 | cell_metrics.(UI.groupData1.groupToList).(NewTag{1}) > cell_metrics.general.cellCount;
-                                cell_metrics.(UI.groupData1.groupToList).(NewTag{1})(idx_ids) = [];
-                                saveStateToHistory(cell_metrics.(UI.groupData1.groupToList).(NewTag{1}),'group tag');
-                            end
+                            indices=ce.data.parseIndexList(NewTag{2},cell_metrics.general.cellCount);
+                            cell_metrics.(UI.groupData1.groupToList).(NewTag{1})=indices;
+                            saveStateToHistory(indices,'group tag');
+                        catch exception
+                            MsgLog(exception.message,2); return
                         end
                     else
                         cell_metrics.(UI.groupData1.groupToList).(NewTag{1}) = [];
@@ -5239,12 +5241,10 @@ end
                 numericValue = UI.groupData1.sessionList.Data{row,column};
                 preValue = cell_metrics.(UI.groupData1.groupToList).(UI.groupData1.sessionList.Data{row,4});
                 try
-                    temp = eval(['[',numericValue,']']);
-                    if ~isempty(numericValue) && isnumeric(eval(['[',numericValue,']']))
-                        cell_metrics.(UI.groupData1.groupToList).(UI.groupData1.sessionList.Data{row,4}) = eval(['[',numericValue,']']);
-                        idx_ids = cell_metrics.(UI.groupData1.groupToList).(UI.groupData1.sessionList.Data{row,4}) < 1 | cell_metrics.(UI.groupData1.groupToList).(UI.groupData1.sessionList.Data{row,4}) > cell_metrics.general.cellCount;
-                        cell_metrics.(UI.groupData1.groupToList).(UI.groupData1.sessionList.Data{row,4})(idx_ids) = [];
-                    end
+                    indices=ce.data.parseIndexList(numericValue,cell_metrics.general.cellCount);
+                    cell_metrics.(UI.groupData1.groupToList).(UI.groupData1.sessionList.Data{row,4})=indices;
+                catch exception
+                    MsgLog(exception.message,2); updateGroupList; return
                 end
                 cells_altered = unique([preValue,cell_metrics.(UI.groupData1.groupToList).(UI.groupData1.sessionList.Data{row,4})]);
                 if ~isempty(cells_altered)
@@ -8040,8 +8040,7 @@ end
             answer = filterCells.cellIDs.String;
             if ~isempty(answer)
                 try
-                    UI.params.ClickedCells = eval(['[',answer,']']);
-                    UI.params.ClickedCells = UI.params.ClickedCells(ismember(UI.params.ClickedCells,1:cell_metrics.general.cellCount));
+                    UI.params.ClickedCells = ce.data.parseIndexList(answer,cell_metrics.general.cellCount);
                 catch
                     MsgLog(['List of cells not formatted correctly'],2)
                 end
@@ -9366,8 +9365,9 @@ end
         end
         
         function UpdateBrainRegionsList
-            answer = str2double(brainRegionsTextfield.String);
-            if ~isempty(answer) && answer > 0 && answer <= cell_metrics.general.cellCount
+            try, answer=ce.data.parseScalarInput(brainRegionsTextfield.String,'Cell index',1,cell_metrics.general.cellCount,true);
+            catch exception, MsgLog(exception.message,2); return; end
+            if ~isempty(answer)
                 delete(GoTo_dialog);
                 ii = answer;
                 uiresume(UI.fig);
@@ -12589,79 +12589,23 @@ end
     end
 
     function filterCellsByText(~,~)
-        if isnumeric(str2num(UI.textFilter.String)) && ~isempty(UI.textFilter.String) && ~isempty(str2num(UI.textFilter.String))
-                idx_textFilter = str2num(UI.textFilter.String);
-        elseif ~isempty(UI.textFilter.String) && ~strcmp(UI.textFilter.String,'Filter')
-            if isempty(freeText) || UI.params.alteredCellMetrics == 1
-                freeText = {''};
-                fieldsMenuCells = fieldnames(cell_metrics);
-                fieldsMenuCells = fieldsMenuCells(strcmp(struct2cell(structfun(@class, cell_metrics, 'UniformOutput', false)), 'cell'));
-                for j = 1:length(fieldsMenuCells)
-                    freeText = strcat(freeText, {' '}, cell_metrics.(fieldsMenuCells{j}));
-                end
-                UI.params.alteredCellMetrics = 0;
-            end
-            [newStr2,matches] = split(UI.textFilter.String,[" & "," | "," OR "," AND "]);
-            idx_textFilter2 = zeros(length(newStr2),cell_metrics.general.cellCount);
-            failCheck = 0;
-            for i = 1:length(newStr2)
-                if numel(newStr2{i})>11 && strcmp(newStr2{i}(1:12),'.brainRegion')
-                    newStr = split(newStr2{i}(2:end),' ');
-                    if numel(newStr)>1
-                        if isempty(UI.brainRegions.relational_tree)
-                             temp = load('brainRegions_relational_tree.mat','relational_tree');
-                             UI.brainRegions.relational_tree = temp.relational_tree;
-                        end
-                        acronym_out = getBrainRegionChildren(newStr{2},UI.brainRegions.relational_tree);
-                        idx_textFilter2(i,:) = ismember(lower(cell_metrics.brainRegion),lower([acronym_out,newStr{2}]));
-                    end
-                elseif strcmp(newStr2{i}(1),'.')
-                    newStr = split(newStr2{i}(2:end),' ');
-                    if length(newStr)==3 && isfield(cell_metrics,newStr{1}) && isnumeric(cell_metrics.(newStr{1})) && contains(newStr{2},{'==','>','<','~='})
-                        switch newStr{2}
-                            case '>'
-                                idx_textFilter2(i,:) = cell_metrics.(newStr{1}) > str2double(newStr{3});
-                            case '<'
-                                idx_textFilter2(i,:) = cell_metrics.(newStr{1}) < str2double(newStr{3});
-                            case '=='
-                                idx_textFilter2(i,:) = cell_metrics.(newStr{1}) == str2double(newStr{3});
-                            case '~='
-                                idx_textFilter2(i,:) = cell_metrics.(newStr{1}) ~= str2double(newStr{3});
-                            otherwise
-                                failCheck = 1;
-                        end
-                    elseif length(newStr)==3 && ~isfield(cell_metrics,newStr{1}) && contains(newStr{2},{'==','>','<','~='})
-                        failCheck = 2;
-                    else
-                        failCheck = 1;
-                    end
-                else
-                    idx_textFilter2(i,:) = contains(freeText,newStr2{i},'IgnoreCase',true);
-                end
-            end
-            if failCheck == 0
-                orPairs = find(contains(matches,{' | ',' OR '}));
-                if ~isempty(orPairs)
-                    for i = 1:length(orPairs)
-                        idx_textFilter2([orPairs(i),orPairs(i)+1],:) = any(idx_textFilter2([orPairs(i),orPairs(i)+1],:)).*[1;1];
-                    end
-                end
-                idx_textFilter = find(all(idx_textFilter2,1));
-                MsgLog([num2str(length(idx_textFilter)),'/',num2str(cell_metrics.general.cellCount),' cells selected with ',num2str(length(newStr2)),' filter: ' ,UI.textFilter.String]);
-            elseif failCheck == 2
-                MsgLog('Filter not formatted correctly. Field does not exist',2);
-            else
-                MsgLog('Filter not formatted correctly',2);
-                idx_textFilter = 1:cell_metrics.general.cellCount;
-            end
-        else
-            idx_textFilter = 1:cell_metrics.general.cellCount;
-            MsgLog('Filter reset');
+        try
+            if UI.params.alteredCellMetrics == 1, freeText={}; end
+            [selection,searchText]=ce.data.filterCellMetrics(cell_metrics,UI.textFilter.String,freeText,@resolveFilterRegion);
+        catch exception
+            MsgLog(['Filter unchanged: ',exception.message],2); return
         end
-        if isempty(idx_textFilter)
-            idx_textFilter = -1;
-        end
+        freeText=searchText;
+        UI.params.alteredCellMetrics=0;
+        idx_textFilter=selection;
+        if isempty(idx_textFilter), idx_textFilter=-1; end
+        MsgLog([num2str(numel(selection)),'/',num2str(cell_metrics.general.cellCount),' cells selected']);
         uiresume(UI.fig);
+    end
+
+    function names=resolveFilterRegion(name)
+        loaded=load('brainRegions_relational_tree.mat','relational_tree');
+        names=[getBrainRegionChildren(name,loaded.relational_tree),{name}];
     end
 
     function MsgLog(message,priority)

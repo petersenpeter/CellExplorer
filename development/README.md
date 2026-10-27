@@ -2106,3 +2106,31 @@ the parse check and `git diff --check` passed. Tests used temporary fixtures and
 the tutorial metadata fingerprint remained unchanged. These checks used MATLAB
 R2024b Update 9/Java 11/macOS; physical pointer gestures, other platforms and full
 scientific pipeline validation remain separate.
+
+## UI bug review and staged session imports
+
+The [27 October UI bug review](ui-bug-review-2026-10-27.md) records confirmed fixes,
+remaining issues by priority, test coverage and limitations across CellExplorer,
+NeuroScope2 and the session editor. The next priority is NeuroScope2 persistence
+and transactional session switching; these remain open despite the completed
+layout and preview work.
+
+Session metadata imports now show a **Review session changes** dialog for the
+covered routes: MAT/script templates, XML electrode layout, sorter metadata,
+Open Ephys and Intan metadata, channel coordinates and epoch-file durations.
+The comparison uses current unsaved controls. **Apply to draft** updates the
+editor; Save remains explicit. Cancel/window close leaves the draft untouched.
+Validation/import errors restore working metadata, controls and directory.
+MAT templates recursively overlay supplied fields while preserving omitted
+custom fields and protected recording identity/provenance. Explicit empty values
+can clear fields. Arrays and cells supplied by a template replace those values.
+The review compares every value but summarizes large arrays in its display.
+See the [review screenshot](benchmarks/session-preview-2026-10-27/import-review.png).
+
+The viewers share literal text/index/metric filtering with invalid-expression
+rollback. Contiguous OR terms are combined before AND, retaining the existing
+grouping convention. Navigation indices and selected numeric settings now reject
+fractional indices, invalid numbers and partial multi-field edits. Epoch-file
+durations use declared sample precision and require complete nonempty frames.
+The review document lists remaining import paths and analysis controls that have
+not yet adopted these contracts.

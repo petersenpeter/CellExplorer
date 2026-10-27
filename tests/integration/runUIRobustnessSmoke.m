@@ -4,6 +4,16 @@ function summary=runUIRobustnessSmoke(source,scenarios,captureFile)
 % A uiwait shim exercises callbacks after construction/plotting, without timers.
 if nargin<2, scenarios=1:8; end
 if nargin<3, captureFile=''; end
+% Each scenario owns its files, preferences and dialog stubs. Reusing the
+% directory lets generated streams/events contaminate later absence checks.
+if numel(scenarios)>1
+    summary=struct;
+    for scenario=scenarios
+        result=runUIRobustnessSmoke(source,scenario,captureFile);
+        for field=fieldnames(result)', summary.(field{1})=result.(field{1}); end
+    end
+    return
+end
 root=fileparts(fileparts(fileparts(mfilename('fullpath'))));
 oldPath=path; oldDirectory=pwd; folder=tempname; mkdir(folder);
 cleanup=onCleanup(@() finish(oldPath,oldDirectory,folder)); %#ok<NASGU>
@@ -25,7 +35,7 @@ for scenario=scenarios
     fprintf('Starting UI smoke scenario %d.\n',scenario);
     completed=false; phase=0; metadataVisits=0;
     session=original; session.general.basePath=folder;
-    if scenario==23
+    if ismember(scenario,[23 24])
         session.general.duration=2; session.extracellular.nChannels=4;
         session.extracellular.sr=100; session.extracellular.nSamples=200;
         session.extracellular.precision='int16'; session.extracellular.fileName='preview.dat';
@@ -40,9 +50,9 @@ for scenario=scenarios
         session.custom.previewSentinel=[1 nan 3];
         fid=fopen(fullfile(folder,'preview.dat'),'w'); fwrite(fid,zeros(4,200),'int16'); fclose(fid);
     end
-    if scenario<=3 || scenario==23
+    if scenario<=3 || ismember(scenario,[23 24])
         file=fullfile(folder,[name,'.session.mat']);
-        if ismember(scenario,[1 23]), file=fullfile(folder,'edited-metadata.mat'); end
+        if ismember(scenario,[1 23 24]), file=fullfile(folder,'edited-metadata.mat'); end
         ce.io.writeMat(file,struct('session',session));
         baseline=ce.pipeline.fileFingerprint(file);
     else
@@ -59,6 +69,8 @@ for scenario=scenarios
         session.brainRegions=struct(); session.channelTags=struct(); session.inputs=struct(); session.timeSeries=struct(); session.neuroScope2=struct();
         session.epochs={struct('name','synthetic','startTime',0,'stopTime',6)};
         if scenario==4, session.extracellular.precision='int16'; end
+        if scenario==7, session.neuroScope2.windowDuration=-1; end
+        if scenario==8, session.neuroScope2.windowDuration=101; end
         n=12000; if scenario==7, n=40; elseif scenario==8, n=0; end
         samples=repmat(1:n,16,1);
         if scenario>=9
@@ -121,11 +133,23 @@ for scenario=scenarios
         end
         sentinel=fopen(fullfile(folder,'unrelated-reader.txt'),'w');
     end
+    if scenario==24
+        templates=fullfile(folder,'session_templates'); mkdir(templates); addpath(templates);
+        template=struct('general',struct('name','wrong','basePath','/wrong','location','template lab','notes',''));
+        ce.io.writeMat(fullfile(templates,'audit.session.mat'),struct('session',template));
+        writeStub('listdlg','function [index,ok]=listdlg(varargin); index=1; ok=true; end');
+        writeStub('uigetfile','function [file,folder]=uigetfile(varargin); file=0; folder=0; end');
+        writeStub('uigetdir','function folder=uigetdir(varargin); folder=0; end');
+        writeStub('sessionTemplate',['function s=sessionTemplate(s,varargin); ' ...
+            'if isequal(getappdata(0,''ceAuditImportFailure''),true), cd(tempdir); error(''test:ImportFailure'',''Injected import failure''); end; ' ...
+            's.general.notes=''imported notes''; end']);
+        clear sessionTemplate listdlg uigetfile uigetdir; rehash;
+    end
     extensions={};
     if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
     try
-        if ismember(scenario,[1 23]), [returned,~,status]=gui_session('edited-metadata.mat');
+        if ismember(scenario,[1 23 24]), [returned,~,status]=gui_session('edited-metadata.mat');
         elseif scenario<=3, [returned,~,status]=gui_session(session);
         else, NeuroScope2('basepath',folder,'basename','synthetic','layoutPreferencesFile',fullfile(folder,'layout.mat'),'sidebarExtensions',extensions); end
     catch exception
@@ -134,7 +158,7 @@ for scenario=scenarios
     rmappdata(0,'ceUIRobustnessCallback');
     if ~isempty(failure), rethrow(failure); end
     assert(completed,'GUI test did not complete.');
-    if ismember(scenario,[1 3 23])
+    if ismember(scenario,[1 3 23 24])
         assert(status==0 && isequaln(returned,session),'Cancel/close must restore input metadata.');
     elseif scenario==2
         assert(status==1 && strcmp(returned.general.notes,'apply without saving'));
@@ -151,6 +175,20 @@ summary.sourceUnchanged=true; disp(summary);
     function exercise(~,~)
         if completed, return; end
         figs=findall(0,'Type','figure'); fig=[];
+        review=findall(0,'Type','figure','Tag','ceSessionImportReview');
+        if ~isempty(review)
+            table=findall(review,'Type','uitable'); assert(~isempty(table.Data));
+            assert(any(strcmp(table.Data(:,1),'general.notes')));
+            row=find(strcmp(table.Data(:,1),'general.notes'),1);
+            table.CellSelectionCallback([],struct('Indices',[row 2]));
+            capture(review,'import-review');
+            action=getappdata(0,'ceAuditImportAction');
+            if strcmp(action,'close'), review.CloseRequestFcn([],[]);
+            else
+                button=findall(review,'Type','uicontrol','String',action); button.Callback([],[]);
+            end
+            return
+        end
         if ismember(scenario,[14 15 16 17 18 20 21 22])
             for candidate=figs(:)'
                 if startsWith(candidate.Name,'Session metadata')
@@ -160,15 +198,44 @@ summary.sourceUnchanged=true; disp(summary);
             end
         end
         for candidate=figs(:)'
-            if ((scenario<=3 || scenario==23) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
+            if ((scenario<=3 || ismember(scenario,[23 24])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
                 fig=candidate; break
             end
         end
         if isempty(fig), error('test:MissingFigure','The GUI reached its wait boundary without a figure.'); end
         try
-            if scenario<=3 || scenario==23
+            if scenario<=3 || ismember(scenario,[23 24])
                 s=state(findCallback(fig,'performStructValidation'));
-                if scenario==23
+                if scenario==24
+                    before=s.session; s.UI.edit.notes.String='unsaved draft';
+                    importAction=findCallback(fig,'importMetadataTemplate');
+                    setappdata(0,'ceAuditImportAction','Cancel'); importAction([],[]);
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                    assert(strcmp(s.UI.edit.notes.String,'unsaved draft'));
+                    setappdata(0,'ceAuditImportAction','close'); importAction([],[]);
+                    assert(strcmp(s.UI.edit.notes.String,'unsaved draft'));
+                    setappdata(0,'ceAuditImportAction','Apply to draft'); importAction([],[]);
+                    current=state(findCallback(fig,'performStructValidation')); assert(strcmp(current.session.general.notes,'imported notes'));
+                    assert(isequaln(current.session.custom.previewSentinel,[1 nan 3]));
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)));
+                    s.UI.edit.notes.String='preserve invalid input'; s.UI.edit.sr.String='bad number';
+                    importAction([],[]); assert(strcmp(s.UI.edit.sr.String,'bad number') && strcmp(s.UI.edit.notes.String,'preserve invalid input'));
+                    s.UI.edit.sr.String='100';
+                    setappdata(0,'ceAuditImportFailure',true); importAction([],[]);
+                    assert(strcmp(s.UI.edit.notes.String,'preserve invalid input')); rmappdata(0,'ceAuditImportFailure');
+                    for action={'importGroupsFromXML','importKlustaviewa','importOpenEphysSettingsFile','importPhy','detectOpenEphysSession'}
+                        cb=findCallback(fig,action{1}); cb([],[]);
+                    end
+                    assert(strcmp(s.UI.edit.notes.String,'preserve invalid input'));
+                    % A real MAT template must supply general fields and preserve identity/custom fields.
+                    loadAction=findCallback(fig,'loadSessionTemplate'); loadAction([],[]);
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(strcmp(current.session.general.location,'template lab') && isempty(s.UI.edit.notes.String));
+                    assert(strcmp(current.session.general.name,before.general.name));
+                    assert(isequaln(current.session.custom.previewSentinel,[1 nan 3]));
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)));
+                    s.UI.button.cancel.Callback([],[]);
+                elseif scenario==23
                     assert(isempty(s.UI.preview),'Preview must be lazy.');
                     before=s.session; rawHash=ce.pipeline.fileFingerprint(fullfile(folder,'preview.dat'));
                     s.UI.edit.notes.String='Unsaved preview notes'; s.UI.edit.sr.String='invalid';
@@ -353,6 +420,7 @@ summary.sourceUnchanged=true; disp(summary);
                         view.jumpLane(1,2.25); phase=1; return
                     elseif phase==1
                         assert(abs(s.UI.t0-2.2)<1e-6);
+                        rejectNavigation(s.UI.panel.events.eventNumber);
                         assert(isequal(view.LaneGraphics,getappdata(fig,'laneHandles')),'Navigation should reuse lane graphics.');
                         view.jumpLane(4,4.8); phase=2; return
                     else
@@ -532,8 +600,9 @@ summary.sourceUnchanged=true; disp(summary);
                     section=s.UI.tableSections.events;
                     % Keep native pointer events from racing the synthetic drag.
                     before=section.PreferredHeight; fig.Visible='off'; drawnow;
-                    point=get(groot,'PointerLocation');
-                    section.Grip.ButtonDownFcn([],[]); section.moveDrag(point(2)-100); section.endDrag();
+                    % Supply a deterministic drag origin; desktop pointer and
+                    % SelectionType can change while the user uses MATLAB.
+                    section.beginDrag(500); section.moveDrag(400); section.endDrag();
                     fig.Visible='on'; settleSections(s);
                     assert(section.PreferredHeight==before+100);
                     saved=ce.ui.neuroscope.readTableHeights(file); assert(saved.events==before+100);
@@ -657,6 +726,7 @@ summary.sourceUnchanged=true; disp(summary);
                         phase=1; return
                     elseif phase==1
                         assert(s.UI.settings.showStates && s.UI.t0==2 && any(contains(s.UI.legend,'States: demo')));
+                        rejectNavigation(s.UI.panel.states.statesNumber);
                         s.UI.panel.states.previousStates.Callback([],[]);
                         current=state(findCallback(fig,'loadFromFile')); assert(current.UI.t0==.5);
                         s.UI.panel.states.nextStates.Callback([],[]);
@@ -677,6 +747,7 @@ summary.sourceUnchanged=true; disp(summary);
                         phase=3; return
                     elseif phase==3
                         assert(s.UI.t0==2.5 && s.UI.settings.showTrials && s.UI.settings.plotBehaviorLinearized && s.UI.settings.showBehaviorBelowTrace);
+                        rejectNavigation(s.UI.panel.behavior.trialNumber);
                         s.UI.panel.behavior.nextTrial.Callback([],[]);
                         current=state(findCallback(fig,'loadFromFile')); assert(current.UI.t0==4.5);
                         s.UI.panel.behavior.previousTrial.Callback([],[]);
@@ -745,6 +816,20 @@ summary.sourceUnchanged=true; disp(summary);
                     elseif phase==2
                         assert(s.UI.settings.useMetrics && size(s.UI.table.cells.Data,1)==4);
                         assert(s.UI.settings.showPopulationRate && s.UI.settings.populationRateWindow==.05 && s.UI.settings.populationRateSmoothing==3);
+                        s.UI.panel.spikes.populationRateWindow.String='0.123'; s.UI.panel.spikes.populationRateSmoothing.String='bad';
+                        s.UI.panel.spikes.populationRate.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile'));
+                        assert(current.UI.settings.populationRateWindow==.05 && current.UI.settings.populationRateSmoothing==3);
+                        s.UI.panel.spikes.populationRateWindow.String='0.05'; s.UI.panel.spikes.populationRateSmoothing.String='3';
+                        filter=s.UI.panel.cell_metrics.textFilter;
+                        filter.String='.firingRate < -1 OR .firingRate < -2 OR .firingRate > 0'; filter.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(isequal(current.UI.params.subsetFilter,1:4));
+                        filter.String='nothing matches this'; filter.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(isequal(current.UI.params.subsetFilter,-1));
+                        filter.String='CA1 OR '; filter.Callback([],[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(isequal(current.UI.params.subsetFilter,-1));
+                        filter.String=''; filter.Callback([],[]);
+
                         assert(any(contains(s.UI.legend,'Population rate')));
                         s.UI.panel.cell_metrics.sortingMetric.Value=find(strcmp(s.UI.panel.cell_metrics.sortingMetric.String,'firingRate'));
                         s.UI.panel.cell_metrics.sortingMetric.Callback([],[]);
@@ -782,6 +867,22 @@ summary.sourceUnchanged=true; disp(summary);
                         assert(strcmp(s.UI.panel.cell_metrics.textFilter.Enable,'off'));
                     end
                 elseif scenario==11
+
+                    if phase==0
+                        s.UI.panel.general.lowerBand.String='20'; s.UI.panel.general.higherBand.String='180';
+                        s.UI.panel.general.lowerBand.Callback(s.UI.panel.general.lowerBand,[]);
+                        current=state(findCallback(fig,'loadFromFile')); assert(current.UI.settings.filterTraces);
+                        s.UI.panel.general.filterToggle.Value=0; s.UI.panel.general.filterToggle.Callback(s.UI.panel.general.filterToggle,[]);
+                        s=state(findCallback(fig,'loadFromFile'));
+                        oldFilter=s.UI.settings.filter; low=s.UI.panel.general.lowerBand.String; high=s.UI.panel.general.higherBand.String;
+                        for values={{'NaN','100'},{'100','20'},{'20 30','100'},{'20','1000'}}
+                            s.UI.panel.general.lowerBand.String=values{1}{1}; s.UI.panel.general.higherBand.String=values{1}{2};
+                            s.UI.panel.general.lowerBand.Callback(s.UI.panel.general.lowerBand,[]);
+                            current=state(findCallback(fig,'loadFromFile')); assert(isequaln(current.UI.settings.filter,oldFilter));
+                            assert(current.UI.settings.filterTraces==s.UI.settings.filterTraces);
+                        end
+                        s.UI.panel.general.lowerBand.String=low; s.UI.panel.general.higherBand.String=high;
+                    end
                     if phase==0
                         s.UI.uitabgroup.Selection=4;
                         raw=s.ephys.raw; settings=s.UI.settings;
@@ -807,7 +908,9 @@ summary.sourceUnchanged=true; disp(summary);
                         assert(strcmp(extra.String,'draft'));
                         s.UI.rmsSection.removeRow('extension'); settleSections(s);
                         current=state(findCallback(fig,'loadFromFile'));
-                        assert(isequaln(current.ephys.raw,raw) && isequaln(current.UI.settings,settings));
+                        assert(isequaln(current.ephys.raw,raw),'Analysis layout changed raw data.');
+                        if ~isequaln(current.UI.settings,settings), disp(ce.data.sessionChanges(settings,current.UI.settings)); end
+                        assert(isequaln(current.UI.settings,settings),'Analysis layout changed settings.');
                         s.UI.panel.csd.showCSD.Value=1; s.UI.panel.csd.showCSD.Callback([],[]);
                         phase=1; return
                     elseif phase==1
@@ -992,6 +1095,15 @@ summary.sourceUnchanged=true; disp(summary);
         assert(isempty(current.UI.summaryJob) && ~isempty(current.UI.signalSummary), ...
             'Summary build did not complete: %s',current.UI.summaryControls.status.TooltipString);
     end
+    function rejectNavigation(control)
+        fig=ancestor(control,'figure'); originalText=control.String; before=state(findCallback(fig,'loadFromFile'));
+        for text={'1.5','1 2','NaN','-1','99999'}
+            control.String=text{1}; control.Callback([],[]);
+            current=state(findCallback(fig,'loadFromFile')); assert(isequaln(current.UI.t0,before.UI.t0));
+            assert(isequaln(current.UI.settings.iEvent,before.UI.settings.iEvent));
+        end
+        control.String=originalText;
+    end
     function capture(fig,label)
         if isempty(captureFile), return; end
         [directory,name,extension]=fileparts(captureFile);
@@ -1004,6 +1116,10 @@ end
 function finish(oldPath,oldDirectory,folder)
 cd(oldDirectory); path(oldPath); clear gui_session NeuroScope2 uiwait
 delete(findall(0,'Type','figure'));
+for key={'ceAuditImportAction','ceAuditImportFailure'}
+    if isappdata(0,key{1}), rmappdata(0,key{1}); end
+end
+clear sessionTemplate listdlg uigetfile uigetdir
 if isfolder(folder), rmdir(folder,'s'); end
 end
 function callback=findCallback(fig,name)

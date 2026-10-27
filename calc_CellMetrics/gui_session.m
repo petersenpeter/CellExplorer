@@ -452,11 +452,9 @@ UI.edit.notes = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', ''
     function locate_fileName(~,~)
         [file1,basepath1] = uigetfile('*.*','Please select the raw data file');
         if ~isequal(file1,0)
-            file2 = fullfile(basepath1,file1);
-            file2 = erase(file2,session.general.basePath);
-            if any(strcmp(file2(1),{'/','\'}))
-                file2 = file2(2:end);
-            end
+            file2=ce.io.canonicalPath(fullfile(basepath1,file1));
+            prefix=[ce.io.canonicalPath(UI.edit.basepath.String),filesep];
+            if startsWith(file2,prefix), file2=file2(numel(prefix)+1:end); end
             session.extracellular.fileName = file2;
             UI.edit.fileName.String = file2;            
         end
@@ -760,51 +758,59 @@ uiwait(UI.fig)
     end
     
     function loadSessionTemplate(~,~)
-        if isdeployed
-            return
-            % classification_schema_list = {'standard'};
-            % classification_schema_value = 1;
-        else
-            session_templates_variables = what('session_templates');
-            session_templates_list = session_templates_variables.mat;
-            if ~isempty(session_templates_list)
-                [indx,~] = listdlg('PromptString','Select metadata template','ListString',session_templates_list,'SelectionMode','single','ListSize',[300,220],'InitialValue',1,'Name','Session metadata template');
-                if ~isempty(indx)
-                    session_template = load(fullfile(session_templates_variables.path,session_templates_list{indx}),'session');
-                    listing = fieldnames(session_template.session);
-                    for i = 1:numel(listing)
-                        fieldname1 = listing{i};
-                        if strcmp(fieldname1,'general') && exist('session','var')
-                            session_template.session.general = rmfield(session.general,{'name','baseName','basePath','sessionName','entryID','repositories','projects','repositoriesDataOrganization','duration','entryCreated','entryCreatedBy','entryUpdated','entryUpdatedBy'});
-                            general_fields = fieldnames(session_template.session.general);
-                            for j = 1:numel(general_fields)
-                                session.general.(general_fields{j}) = session_template.session.general.(general_fields{j});
-                            end
-                        elseif strcmp(fieldname1,'general') && ~exist('session','var')
-                            field2remove = {'baseName','sessionName','entryID','repositories','projects','repositoriesDataOrganization','duration','entryCreated','entryCreatedBy','entryUpdated','entryUpdatedBy'};
-                            idx = isfield(session_template.session.general,field2remove);
-                            session_template.session.general = rmfield(session_template.session.general,field2remove(idx));
-                            general_fields = fieldnames(session_template.session.general);
-                            for j = 1:numel(general_fields)
-                                session.general.(general_fields{j}) = session_template.session.general.(general_fields{j});
-                            end
-                            session.general.basePath = basepath;
-                            session.general.name = basename;
-                        else
-                            session.(fieldname1) = session_template.session.(fieldname1);
-                        end
-                    end
-                    if uiLoaded
-                        importSessionStruct
-                    end
-                    MsgLog('Session metadata template loaded. Session name and basepath not altered.',2)
-                end
+        if isdeployed, return; end
+        location=what('session_templates');
+        if isempty(location) || isempty(location.mat), MsgLog('No metadata templates exist',2); return; end
+        [index,~]=listdlg('PromptString','Select metadata template','ListString',location.mat, ...
+            'SelectionMode','single','ListSize',[300,220],'InitialValue',1,'Name','Session metadata template');
+        if isempty(index), return; end
+        try
+            loaded=load(fullfile(location.path,location.mat{index}),'session');
+            if ~isfield(loaded,'session'), error('ce:data:InvalidTemplate','Template does not contain session metadata.'); end
+            if uiLoaded
+                reviewMetadataImport(@(draft) ce.data.mergeSessionTemplate(draft,loaded.session),['Template: ',location.mat{index}]);
             else
-                MsgLog('No metadata templates exist',2)
+                initial=struct('general',struct('name',basename,'basePath',basepath));
+                session=ce.data.mergeSessionTemplate(initial,loaded.session);
             end
+        catch exception
+            MsgLog(['Template not loaded: ',exception.message],4)
         end
     end
-    
+
+    function reviewMetadataImport(producer,label)
+        before=session; parametersBefore=parameters; directoryBefore=pwd;
+        directoryCleanup=onCleanup(@() cd(directoryBefore)); %#ok<NASGU>
+        controls=findall(UI.fig,'Type','uicontrol'); values=cell(numel(controls),1);
+        for k=1:numel(controls), values{k}=get(controls(k),{'String','Value','Enable'}); end
+        tables=findall(UI.fig,'Type','uitable'); tableValues=cell(numel(tables),1);
+        for k=1:numel(tables), tableValues{k}=tables(k).Data; end
+        try
+            readBackFields; draft=session; draftParameters=parameters;
+            candidate=producer(draft);
+            report=ce.data.validateSessionMetadata(candidate);
+            if ~report.valid
+                messages=arrayfun(@(item) [item.path,': ',item.message],report.errors,'UniformOutput',false);
+                error('ce:data:InvalidImport','%s',strjoin(messages,newline));
+            end
+            session=before; parameters=parametersBefore;
+            if ~ce.ui.reviewSessionChanges(draft,candidate,label), return; end
+            session=candidate; parameters=draftParameters;
+            importSessionStruct;
+            if strcmp(tabsList{UI.activeTab},'preview'), refreshSessionPreview; end
+            MsgLog([label,' applied to draft. Use Save to write the session file.'],2)
+        catch exception
+            session=before; parameters=parametersBefore;
+            for k=1:numel(controls)
+                if isgraphics(controls(k)), set(controls(k),{'String','Value','Enable'},values{k}); end
+            end
+            for k=1:numel(tables)
+                if isgraphics(tables(k)), tables(k).Data=tableValues{k}; end
+            end
+            MsgLog(['Import not applied: ',exception.message],4)
+        end
+    end
+
     function generateTabdata(metadataStruct)
         UI.list.tableData = {};
         UI.tabs.(metadataStruct.name) = uitab(UI.animalMetadata,'Title',metadataStruct.title);
@@ -1081,42 +1087,11 @@ uiwait(UI.fig)
     end
 
     function importFromFiles(~,~)
-        if ~isempty(session.epochs)
-            answer = questdlg('Where is your epochs located?','Import epoch data','outside session level','inside session folder','outside session level');
-            if ~isempty(answer)
-                [filepath,~,~] = fileparts(UI.edit.basepath.String);
-                fname = 'amplifier.dat';
-                k = 0;
-                for i = 1:size(session.epochs,2)
-                    temp_ = [];
-                    if strcmp(answer,'outside session level')
-                        filepath1 = fullfile(filepath,session.epochs{i}.name,[session.epochs{i}.name,'.dat']);
-                        filepath2 = fullfile(filepath,session.epochs{i}.name,fname);
-                    else
-                        filepath1 = fullfile(UI.edit.basepath.String,session.epochs{i}.name,[session.epochs{i}.name,'.dat']);
-                        filepath2 = fullfile(UI.edit.basepath.String,session.epochs{i}.name,fname);
-                    end
-                    if exist(filepath1,'file')
-                        temp_ = dir(filepath1);
-                    elseif exist(filepath2,'file')
-                        temp_ = dir(filepath2);
-                    end
-                    if exist(filepath1,'file') || exist(filepath2,'file')
-                        session.epochs{i}.stopTime = temp_.bytes/session.extracellular.sr/session.extracellular.nChannels/2;
-                        if i == 1
-                            session.epochs{i}.startTime = 0;
-                        else
-                            session.epochs{i}.startTime = session.epochs{i-1}.stopTime;
-                            session.epochs{i}.stopTime = session.epochs{i}.stopTime+session.epochs{i-1}.stopTime;
-                        end
-                        disp(['Epoch #' num2str(i),': ' num2str(session.epochs{i}.startTime),'-', num2str(session.epochs{i}.stopTime)])
-                        k = k +1;
-                    end
-                end
-                updateEpochsList
-                msgbox([num2str(k), ' epoch intervals imported.']);
-            end
-        end
+        if ~isfield(session,'epochs') || isempty(session.epochs), return; end
+        answer=questdlg('Where are the epoch recordings located?','Import epoch data', ...
+            'outside session level','inside session folder','Cancel','outside session level');
+        if ~ismember(answer,{'outside session level','inside session folder'}), return; end
+        reviewMetadataImport(@(draft) ce.io.importEpochFileTimes(draft,strcmp(answer,'inside session folder')),'Epoch recording durations');
     end
 
     function openInWebDB(src,~)
@@ -1137,9 +1112,7 @@ uiwait(UI.fig)
     end
     
     function importMetaFromIntan(~,~)
-        session = loadIntanMetadata(session);
-        updateTimeSeriesList
-        MsgLog('Updated from intan',2)
+        reviewMetadataImport(@(draft) loadIntanMetadata(draft),'Intan metadata');
     end
     
     function importSessionStruct
@@ -1156,6 +1129,7 @@ uiwait(UI.fig)
         UIsetString(session.general,'date');
         UIsetString(session.general,'time');
         UIsetString(session.general,'duration');
+        UI.edit.experimenters.String='';
         if isfield(session.general,'experimenters') && ~isempty(session.general.experimenters)
             if iscell(session.general.experimenters)
                 UI.edit.experimenters.String = strjoin(session.general.experimenters,', ');
@@ -1163,9 +1137,11 @@ uiwait(UI.fig)
                 UI.edit.experimenters.String = session.general.experimenters;
             end
         end
+        UI.edit.location.String='';
         if isfield(session.general,'location') && ~isempty(session.general.location)
             UI.edit.location.String = session.general.location;
         end
+        UI.edit.notes.String='';
         if isfield(session.general,'notes') && ~isempty(session.general.notes)
 %             session.general.notes = regexprep(session.general.notes, '<.*?>', '');
             UI.edit.notes.String = session.general.notes;
@@ -1197,6 +1173,7 @@ uiwait(UI.fig)
         else
             UI.edit.repositories.String = '';
         end
+        UI.edit.projects.String='';
         if isfield(session.general,'projects') && ~isempty(session.general.projects)
             if iscell(session.general.projects)
                 UI.edit.projects.String = strjoin(session.general.projects,', ');
@@ -1508,10 +1485,12 @@ uiwait(UI.fig)
     end
 
     function UIsetString(StructName,StringName,StringName2)
-        if isfield(StructName,StringName) && exist('StringName2','var')
+        if exist('StringName2','var') && isfield(StructName,StringName2)
             UI.edit.(StringName).String = StructName.(StringName2);
         elseif isfield(StructName,StringName)
             UI.edit.(StringName).String = StructName.(StringName);
+        else
+            UI.edit.(StringName).String = '';
         end
     end
     
@@ -3437,107 +3416,55 @@ uiwait(UI.fig)
     end
 
     function importGroupsFromXML
-        [file2,basepath2] = uigetfile('*.kwik','Please select the *.kwik file');
-        xml_filepath = fullfile(basepath2,file2);
-        if ~isempty(xml_filepath) && ~isequal(xml_filepath,0)
-            MsgLog('Importing groups from XML...',0)
-            session = import_xml2session(xml_filepath,session);
-            updateChannelGroupsList('electrodeGroups')
-            updateChannelGroupsList('spikeGroups')
-            UIsetString(session.extracellular,'sr'); % Sampling rate of dat file
-            UIsetString(session.extracellular,'srLfp'); % Sampling rate of lfp file
-            UIsetString(session.extracellular,'nChannels'); % Number of channels
-            MsgLog('XML imported',2)
-        end
+        [file,folder]=uigetfile('*.xml','Select electrode layout XML');
+        if isequal(file,0) || isequal(folder,0), return; end
+        reviewMetadataImport(@(draft) import_xml2session(fullfile(folder,file),draft),'XML electrode layout');
     end
-    
+
     function importKiloSort
-        if isfield(session,'spikeSorting') && isfield(session.spikeSorting{1},'relativePath')
-            relativePath = session.spikeSorting{1}.relativePath;
-        else
-            relativePath = ''; % Relative path to the clustered data (here assumed to be the basepath)
+        relativePath='';
+        if isfield(session,'spikeSorting') && iscell(session.spikeSorting) && ~isempty(session.spikeSorting) && isfield(session.spikeSorting{1},'relativePath')
+            relativePath=session.spikeSorting{1}.relativePath;
         end
-        rezFile = dir(fullfile(basepath,relativePath,'rez*.mat'));
-        
-        if ~isempty(rezFile)
-            rezFile = fullfile(rezFile.folder,rezFile.name);
-            MsgLog('Importing KiloSort metadata...',0)
-            session = loadKiloSortMetadata(session,rezFile);
-            updateChannelGroupsList('electrodeGroups')
-            updateChannelGroupsList('spikeGroups')
-            UIsetString(session.extracellular,'sr'); % Sampling rate of dat file
-            UIsetString(session.extracellular,'srLfp'); % Sampling rate of lfp file
-            UIsetString(session.extracellular,'nChannels'); % Number of channels
-            MsgLog('KiloSort metadata imported via rez file',2)
-        else
-            MsgLog('rez file does not exist',4)
+        files=dir(fullfile(UI.edit.basepath.String,relativePath,'rez*.mat'));
+        if isempty(files), MsgLog('rez file does not exist',4); return; end
+        if numel(files)>1
+            [index,~]=listdlg('PromptString','Select KiloSort metadata','ListString',{files.name},'SelectionMode','single');
+            if isempty(index), return; end
+            files=files(index);
         end
+        file=fullfile(files.folder,files.name);
+        reviewMetadataImport(@(draft) loadKiloSortMetadata(draft,file),'KiloSort metadata');
     end
-    
+
     function importPhy
-        clusteringpath_full = uigetdir(session.general.basePath,'Phy folder');
-        if ~isempty(clusteringpath_full) && ~isequal(clusteringpath_full,0)
-            MsgLog('Importing Phy metadata...',0)
-            session = loadPhyMetadata(session,clusteringpath_full);
-            updateChannelGroupsList('electrodeGroups')
-            updateChannelGroupsList('spikeGroups')
-            updateChanCoords
-            UIsetString(session.extracellular,'nChannels'); % Number of channels
-            
-            MsgLog('Phy metadata imported via phy folder',2)
-        end
+        folder=uigetdir(UI.edit.basepath.String,'Phy folder');
+        if isequal(folder,0) || isempty(folder), return; end
+        reviewMetadataImport(@(draft) loadPhyMetadata(draft,folder),'Phy metadata');
     end
-    
+
     function importKlustaviewa
-        [file2,basepath2] = uigetfile('*.kwik','Please select the *.kwik file');
-        kwik_file = fullfile(basepath2,file2);
-        if ~isempty(kwik_file) && ~isequal(kwik_file,0)
-            MsgLog('Importing klustaviewa metadata...',0)
-            session = loadKlustaviewaMetadata(session,kwik_file);
-            updateChannelGroupsList('electrodeGroups')
-            updateChannelGroupsList('spikeGroups')
-            updateChanCoords
-            UIsetString(session.extracellular,'nChannels'); % Number of channels
-            UIsetString(session.extracellular,'sr'); % Sampling rate of dat file            
-            MsgLog('klustaviewa imported from kwik file',2)
-        end
+        [file,folder]=uigetfile('*.kwik','Select Klustaviewa metadata');
+        if isequal(file,0) || isequal(folder,0), return; end
+        reviewMetadataImport(@(draft) loadKlustaviewaMetadata(draft,fullfile(folder,file)),'Klustaviewa metadata');
     end
 
     function importOpenEphysSettingsFile
-        [file2,location2]  = uigetfile('*.*',session.general.basePath,'Select the structure.oebin');
-        session = loadOpenEphysSettingsFile(fullfile(location2,file2),session);
-        
-        % Updating UI
-        updateChannelGroupsList('electrodeGroups')
-        updateChannelGroupsList('spikeGroups')
-        updateChanCoords
-        UIsetString(session.extracellular,'nChannels'); % Number of channels
-        UIsetString(session.extracellular,'sr'); % Sampling rate of dat file  
-        UIsetString(session.extracellular,'equipment'); 
-        UIsetString(session.extracellular,'leastSignificantBit');  
-        UIsetString(session.extracellular,'fileFormat'); 
-        UIsetValue(UI.edit.precision,session.extracellular.precision)
-        UIsetString(session.extracellular,'fileName');
+        [file,folder]=uigetfile('*.oebin','Select structure.oebin',UI.edit.basepath.String);
+        if isequal(file,0) || isequal(folder,0), return; end
+        reviewMetadataImport(@(draft) loadOpenEphysSettingsFile(fullfile(folder,file),draft),'Open Ephys metadata');
     end
 
     function detectOpenEphysSession
-        selpath = uigetdir(session.general.basePath);
-        session = preprocessOpenEphysData('session', session, 'processData',false,'basepath',selpath,'saveMat', false);
+        folder=uigetdir(UI.edit.basepath.String,'Open Ephys folder');
+        if isequal(folder,0) || isempty(folder), return; end
+        reviewMetadataImport(@(draft) preprocessOpenEphysData('session',draft,'processData',false,'basepath',folder,'saveMat',false),'Open Ephys epochs');
+    end
 
-        updateEpochsList
-    end
-    
     function importMetadataTemplate
-        MsgLog('Importing metadata using template script',0)
-        session = sessionTemplate(session);
-        updateChannelGroupsList('electrodeGroups')
-        updateChannelGroupsList('spikeGroups')
-        UIsetString(session.extracellular,'sr'); % Sampling rate of dat file
-        UIsetString(session.extracellular,'srLfp'); % Sampling rate of lfp file
-        UIsetString(session.extracellular,'nChannels'); % Number of channels
-        MsgLog('Metadata imported using template',2)
+        reviewMetadataImport(@(draft) sessionTemplate(draft),'Metadata template script');
     end
-    
+
     function syncChannelGroups
         answer = questdlg('How do you want to sync the channel groups?','Sync channel groups','electrode groups -> spike groups', 'spike groups -> electrode groups','Cancel','electrode groups -> spike groups');
         if strcmp(answer,'electrode groups -> spike groups') && isfield(session.extracellular,'electrodeGroups')
@@ -3556,43 +3483,18 @@ uiwait(UI.fig)
     end
     
     function importChannelMap1(~,~)
-        answer = questdlg('What format do you want to import?','Import channel coordinates','Channel coordinates (chancoords)', 'Channelmap (KiloSort)','Cancel','Channel coordinates (chancoords)');
-        if ~isempty(answer)
-            if strcmp(answer,'Channel coordinates (chancoords)')
-                chanCoords_filepath =fullfile(session.general.basePath,[session.general.name,'.chanCoords.channelInfo.mat']);
-                if exist(chanCoords_filepath,'file')
-                    try
-                        session.extracellular.chanCoords = loadStruct('chanCoords','channelInfo','session',session);
-                        updateChanCoords;
-                        plotChannelMap1
-                        MsgLog(['Imported channel coordinates from basepath: ' chanCoords_filepath],2)
-                    catch
-                        MsgLog('chanCoords import failed:',4)
-                    end
-                else
-                    MsgLog(['chanCoords file not available: ' chanCoords_filepath],4)
-                end
-            elseif strcmp(answer,'Channelmap (chanmap)')
-                [file,basepath] = uigetfile('*.mat','Please select the chanMap.mat file','chanMap.mat');
-                if ~isequal(file,0)
-                    try
-                        temp = load(fullfile(basepath,file));
-                        session.extracellular.chanCoords.x = nan(session.extracellular.nChannels,1);
-                        session.extracellular.chanCoords.y = nan(session.extracellular.nChannels,1);
-                        session.extracellular.chanCoords.x(temp.chanMap) = temp.xcoords(:);
-                        session.extracellular.chanCoords.y(temp.chanMap) = temp.ycoords(:);
-                        session.extracellular.chanCoords.source = 'chanMap.mat';
-                        updateChanCoords;
-                        plotChannelMap1
-                        MsgLog(['Imported channel map: ' file],2)
-                    catch
-                        MsgLog('Channelmap import failed',4)
-                    end
-                end
-            end
+        answer=questdlg('What format do you want to import?','Import channel coordinates', ...
+            'Channel coordinates (chancoords)','Channelmap (KiloSort)','Cancel','Channel coordinates (chancoords)');
+        if strcmp(answer,'Channel coordinates (chancoords)')
+            file=fullfile(UI.edit.basepath.String,[UI.edit.session.String,'.chanCoords.channelInfo.mat']);
+            reviewMetadataImport(@(draft) ce.io.importSessionCoordinates(draft,file,false),'Channel coordinates');
+        elseif strcmp(answer,'Channelmap (KiloSort)')
+            [file,folder]=uigetfile('*.mat','Select chanMap.mat','chanMap.mat');
+            if isequal(file,0) || isequal(folder,0), return; end
+            reviewMetadataImport(@(draft) ce.io.importSessionCoordinates(draft,fullfile(folder,file),true),'KiloSort channel map');
         end
     end
-    
+
     function generateChannelMap1(~,~)
         readBackChanCoords
         [CellExplorer_path,~,~] = fileparts(which('CellExplorer.m'));

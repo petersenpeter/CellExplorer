@@ -2094,3 +2094,54 @@ and cancellation/failure tests. Imported candidates should be reviewed before
 changing the draft, with saving still an explicit editor action. Startup template
 creation and menu-driven imports need separate coverage. This change does not yet
 alter those import paths.
+
+### Staged imports and cross-interface bug review (2026-10-27)
+
+Implemented the next editor slice and reviewed all three interfaces. The
+[detailed review](ui-bug-review-2026-10-27.md) separates implemented corrections
+from remaining source-confirmed issues and areas requiring further reproduction.
+It records triggers, consequences, evidence and the next implementation order.
+
+Session imports now compare an independently built, validated candidate against
+the current unsaved draft. Apply updates the draft; Cancel/close/failure preserve
+metadata and controls. The wrapper restores the working directory even when an
+importer changes it. MAT template overlays now read the selected general fields,
+preserve omitted/custom fields and protect recording identity/provenance/duration.
+Corrected picker cancellation, XML file filtering, multiple-rez selection,
+external raw-file paths and the unreachable KiloSort channel-map branch. Epoch
+recording imports now derive durations from the declared precision rather than
+assuming two bytes/sample; incomplete/missing files reject the candidate.
+
+CellExplorer now rejects fractional GoTo indices and invalid bins/marker sizes,
+uses literal group index parsing and guards an absent optional group-dialog
+control. Both viewers use shared filter parsing with complete chained-OR unions,
+safe scalar metric comparisons and invalid-expression rollback. NeuroScope2 keeps
+zero-match subsets empty, rejects invalid event/state/trial indices, validates
+population-rate fields together and prepares trace filters before changing active
+settings. Saved window-duration bounds now use the intended finite range.
+
+**Remaining priority:** NeuroScope2 still saves metadata automatically on exit,
+its scientific save paths lack editing-session revision checks, and failed session
+switches can discard the current state. Those issues need dirty-state/close
+semantics, guarded persistence and candidate initialization. Spike/metric identity
+mapping, remaining subdialog transactions and analysis controls also remain open.
+The review does not mark the UI modernization or scientific filter validation
+complete.
+
+Validation: **362 component tests passed**. All **24 live GUI scenarios** passed
+across isolated runs, and CellExplorer's 151/302-cell load/comparison/rollback
+smoke passed with the new filter, numeric-input and group-dialog checks. **14
+MATLAB files** passed parse checks; `git diff --check` passed. The import-review
+dialog was visually inspected. Fixtures now have per-scenario directories to
+prevent generated stream/event files contaminating later cases; the synthetic
+table drag no longer depends on the live desktop pointer, and the CellExplorer
+smoke guards its timer callback against reentry. See the detailed review for the
+initial interrupted/failed runs and their limits.
+
+During the final sweep, the source fingerprint detected an external change to
+the tutorial metadata. The user confirmed active use of that session. Their file
+was left untouched; scenarios 21–24 were repeated using a frozen temporary metadata
+copy and passed its integrity check. No whole-turn unchanged-source claim is made.
+Verification used MATLAB R2024b Update 9/Java 11/macOS. Hardware, other platforms,
+physical pointer gestures, all acquisition formats and full scientific-pipeline
+validation remain separate.
