@@ -1,6 +1,8 @@
-function result=benchmarkChannelQuality(source,destination)
+function result=benchmarkChannelQuality(source,destination,captureScreenshot)
 %BENCHMARKCHANNELQUALITY Read-only LFP windows, direct references and UI reuse.
 % destination is an explicit output directory outside the source recording.
+% Native screenshot capture is opt-in and requires an authorized visible run.
+if nargin<3, captureScreenshot=false; end
 name=ce.io.basenameFromBasepath(source); metadata=fullfile(source,[name,'.session.mat']);
 assert(~startsWith([ce.io.canonicalPath(destination),filesep],[ce.io.canonicalPath(source),filesep]), ...
     'Benchmark output must be outside the source recording.');
@@ -38,8 +40,11 @@ end
 after=dir(file); assert(isequal([before.bytes before.datenum],[after.bytes after.datenum]));
 assert(strcmp(baseline,ce.pipeline.fileFingerprint(metadata))); result.sourceUnchanged=true;
 if ~isfolder(destination), mkdir(destination); end
-view.show(); view.Sort.Value=2; view.Direction.Value=2; view.Sort.Callback([],[]); drawnow;
-frame=getframe(view.Figure); imwrite(frame.cdata,fullfile(destination,'tutorial-channel-quality.png'));
+view.Sort.Value=2; view.Direction.Value=2; view.Sort.Callback([],[]); drawnow;
+if captureScreenshot
+    view.show(); drawnow;
+    frame=getframe(view.Figure); imwrite(frame.cdata,fullfile(destination,'tutorial-channel-quality.png'));
+end
 ce.io.writeJson(fullfile(destination,'benchmark.json'),result);
 disp(result);
 end

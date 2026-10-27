@@ -1,15 +1,18 @@
-function summary=runUIRobustnessSmoke(source,scenarios,captureFile)
+function summary=runUIRobustnessSmoke(source,scenarios,captureFile,captureScreenshot)
 %RUNUIROBUSTNESSSMOKE Opt-in GUI callbacks with copied tutorial metadata.
 % Recording bytes and all writes are temporary. Does not run in the unit suite.
 % A uiwait shim exercises callbacks after construction/plotting, without timers.
 if nargin<2, scenarios=1:8; end
 if nargin<3, captureFile=''; end
+% A filename alone must not enable native screen capture/focus changes.
+if nargin<4, captureScreenshot=false; end
+if ~captureScreenshot, captureFile=''; end
 % Each scenario owns its files, preferences and dialog stubs. Reusing the
 % directory lets generated streams/events contaminate later absence checks.
 if numel(scenarios)>1
     summary=struct;
     for scenario=scenarios
-        result=runUIRobustnessSmoke(source,scenario,captureFile);
+        result=runUIRobustnessSmoke(source,scenario,captureFile,captureScreenshot);
         for field=fieldnames(result)', summary.(field{1})=result.(field{1}); end
     end
     return

@@ -8,20 +8,41 @@ See the [modernization plan](cellexplorer-2.0-plan.md) and
 
 ## Running tests
 
-From the repository root in MATLAB:
-
-```matlab
-run('tests/run_tests.m')
-```
-
-Or from a shell with MATLAB on the path:
+From a shell with MATLAB on the path:
 
 ```sh
-matlab -batch "run('tests/run_tests.m')"
+sh tests/run_background.sh
+# Or select the installed MATLAB explicitly:
+MATLAB_BIN=/Applications/MATLAB_R2024b.app/bin/matlab sh tests/run_background.sh
 ```
 
+The launcher starts a separate process with `-noFigureWindows -batch`. MATLAB's
+`-batch` flag alone still allows windows; `DefaultFigureVisible='off'` alone can
+be overridden by a GUI's startup code. Keep the native window suppression flag
+for all routine plotting, callback and layout checks. This does not change the
+user's MATLAB session or the applications' normal interactive startup behavior.
+
+To run a specific integration check, pass a single MATLAB expression:
+
+```sh
+sh tests/run_background.sh "addpath(genpath(pwd)); runUIRobustnessSmoke('/path/to/copied/fixture',[25 26])"
+```
+
+Native screenshots and actual mouse/focus/Retina checks require a separate,
+explicitly requested visible run. The screenshot helpers now default to no
+capture: `benchmarkSessionPreview` and `benchmarkChannelQuality` take an optional
+third `captureScreenshot` argument, `benchmarkPopulationNavigation` a fifth, and
+`runUIRobustnessSmoke` a fourth. Passing an output path alone does not enable
+capture. Do not use `getframe` as a hidden-rendering check; do not interpret hidden
+render timings as native on-screen paint performance. Pure plot exports can use
+offscreen export where supported. Never run the integration harnesses in an
+active work session: they manage figures, paths and temporary dialog stubs.
+
 The runner adds the root and legacy compatibility directory temporarily, restores
-the MATLAB path afterward, and fails if a test fails. Tests use temporary synthetic
+the MATLAB path and default figure visibility afterward, and fails if a test fails.
+The MATLAB entry point remains `run('tests/run_tests.m')`; use the shell launcher
+locally to also suppress windows explicitly shown by legacy GUI code.
+Tests use temporary synthetic
 data; no database, personal recordings, GUI interaction or MatNWB installation is
 required. CI runs the same command on R2024b. This is the tested development
 baseline, not a new minimum MATLAB version for the entire application.

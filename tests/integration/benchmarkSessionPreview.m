@@ -1,5 +1,7 @@
-function result=benchmarkSessionPreview(source,destination)
+function result=benchmarkSessionPreview(source,destination,captureScreenshot)
 %BENCHMARKSESSIONPREVIEW Read-only metadata/stat inspection on the tutorial.
+% Native screenshot capture is opt-in and requires an authorized visible run.
+if nargin<3, captureScreenshot=false; end
 assert(~startsWith([ce.io.canonicalPath(destination),filesep],[ce.io.canonicalPath(source),filesep]));
 name=ce.io.basenameFromBasepath(source); file=fullfile(source,[name,'.session.mat']);
 hash=ce.pipeline.fileFingerprint(file); loaded=load(file,'session'); session=loaded.session;
@@ -11,9 +13,11 @@ fig=figure('Name','Session preview benchmark','NumberTitle','off','Position',[10
 cleanup=onCleanup(@() delete(fig)); %#ok<NASGU>
 panel=uipanel('Parent',fig); view=ce.ui.SessionPreview(panel,@(~,~) [],@(~) []);
 started=tic; view.update(model,file); drawnow; renderSeconds=toc(started);
-fig.Visible='on'; drawnow;
 if ~isfolder(destination), mkdir(destination); end
-frame=getframe(fig); imwrite(frame.cdata,fullfile(destination,'tutorial-preview.png'));
+if captureScreenshot
+    fig.Visible='on'; drawnow;
+    frame=getframe(fig); imwrite(frame.cdata,fullfile(destination,'tutorial-preview.png'));
+end
 after=dir(model.rawFile); assert(isequal([raw.bytes raw.datenum],[after.bytes after.datenum]));
 assert(strcmp(hash,ce.pipeline.fileFingerprint(file)));
 result=struct('matlab',version,'channels',model.channels,'placedChannels',numel(model.probe.ids), ...

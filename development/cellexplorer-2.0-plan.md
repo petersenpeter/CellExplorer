@@ -178,6 +178,25 @@ merely because its directories exist.
 
 ## Execution record
 
+### 2026-10-27: Background plotting verification
+
+Routine local tests now use `tests/run_background.sh`, which starts a separate
+MATLAB process with `-noFigureWindows -batch`. The installed R2024b launcher
+supports the flag; unlike `-batch` alone, it suppresses native figure windows
+even when legacy startup code requests visibility. The component runner also
+temporarily disables default figure visibility and restores it afterward.
+Screenshot capture in the four plotting integration helpers is explicitly
+opt-in. Contributor instructions require background checks and prohibit visible
+tests unless the user requests them. Interactive application behavior is unchanged.
+
+Validation through the background launcher: **387 component tests passed**, UI
+smoke scenarios **1, 16 and 25** passed (metadata edit/save failure paths, event
+table resizing and live channel insets), and all five changed MATLAB files passed
+parse checks. Smoke runs used frozen metadata and temporary synthetic recordings;
+the source fingerprint was unchanged. Native pointer, foreground rendering and
+Retina appearance remain separate checks requiring a requested visible run.
+
+
 - Initial state: clean working tree on `CellExplorer-2.0`.
 - Work package 1 completed in the working tree on `CellExplorer-2.0`.
 - Inventoried all 200 files in `calc_CellMetrics` and `util`, including private,

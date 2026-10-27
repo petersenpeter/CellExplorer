@@ -1,4 +1,4 @@
-function result=benchmarkPopulationNavigation(source,copies,viewerFile,captureFile)
+function result=benchmarkPopulationNavigation(source,copies,viewerFile,captureFile,captureScreenshot)
 %BENCHMARKPOPULATIONNAVIGATION Actual callbacks at uiwait, without polling delay.
 % Optional viewerFile permits paired comparison against an earlier checkout.
 % All curation/recovery/preference writes are redirected to temporary fixtures.
@@ -6,6 +6,8 @@ if nargin<2, copies=1; end
 root=fileparts(fileparts(fileparts(mfilename('fullpath'))));
 if nargin<3 || isempty(viewerFile), viewerFile=fullfile(root,'CellExplorer.m'); end
 if nargin<4, captureFile=''; end
+if nargin<5, captureScreenshot=false; end
+if ~captureScreenshot, captureFile=''; end
 oldPath=path; oldDirectory=pwd; folder=tempname; mkdir(folder);
 cleanup=onCleanup(@() finish(oldPath,oldDirectory,folder)); %#ok<NASGU>
 addpath(genpath(root)); copyfile(viewerFile,fullfile(folder,'CellExplorer.m'));

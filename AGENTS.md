@@ -18,7 +18,14 @@
 
 ## Verification
 
-- Run `run('tests/run_tests.m')` in MATLAB, or use `matlab -batch` with that command.
+- Run routine tests in a separate process using `sh tests/run_background.sh`.
+  Set `MATLAB_BIN` to the MATLAB executable if it is not on PATH. For custom
+  checks, pass one quoted MATLAB expression to the launcher. It always supplies
+  `-noFigureWindows`; `-batch` alone still allows windows and steals user focus.
+- Do not run visible plotting tests or native screenshot capture unless the user
+  explicitly requests them. Keep callback/state/layout checks in the background;
+  report native pointer, Retina and foreground rendering checks as separate.
+  Never run integration harnesses in the user's active MATLAB session.
 - Test file changes using temporary synthetic data; never overwrite research data
   as part of a test. Failure paths must preserve existing files and unsaved edits.
 - Use package-qualified calls inside migrated components. Keep UI and base-workspace
