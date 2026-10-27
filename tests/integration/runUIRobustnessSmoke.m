@@ -28,18 +28,19 @@ writeStub('db_is_active','function value=db_is_active; value=false; end');
 writeStub('trackGoogleAnalytics','function trackGoogleAnalytics(varargin); end');
 writeStub('msgbox','function value=msgbox(varargin); value=[]; end');
 writeStub('warndlg','function value=warndlg(varargin); disp(varargin{1}); value=[]; end');
+if any(ismember(scenarios,[35 36])), writeStub('helpdlg','function value=helpdlg(varargin); disp(varargin{1}); value=[]; end'); end
 writeStub('uiputfile','function [file,folder]=uiputfile(varargin); file=0; folder=0; end');
 addpath(folder); cd(folder); clear gui_session NeuroScope2 uiwait; rehash;
 name=ce.io.basenameFromBasepath(source); sourceFile=fullfile(source,[name,'.session.mat']);
 sourceHash=ce.pipeline.fileFingerprint(sourceFile); loaded=load(sourceFile,'session'); original=loaded.session;
 warmup=figure('Visible','off'); drawnow; delete(warmup);
-summary=struct; failure=[]; completed=false; phase=0; metadataVisits=0; bookmarkExpected=''; transitionState=struct;
+summary=struct; failure=[]; completed=false; phase=0; metadataVisits=0; bookmarkExpected=''; transitionState=struct; dialogAction=[];
 for scenario=scenarios
     fprintf('Starting UI smoke scenario %d.\n',scenario);
     completed=false; phase=0; metadataVisits=0;
     session=original; session.general.basePath=folder;
     if ismember(scenario,[27 28 29]), session.bookmarks=struct('name',{'First','Second'},'time',{1,2}); end
-    if ismember(scenario,[23 24 27 28 29])
+    if ismember(scenario,[23 24 27 28 29 35 36])
         session.general.duration=2; session.extracellular.nChannels=4;
         session.extracellular.sr=100; session.extracellular.nSamples=200;
         session.extracellular.precision='int16'; session.extracellular.fileName='preview.dat';
@@ -54,9 +55,15 @@ for scenario=scenarios
         session.custom.previewSentinel=[1 nan 3];
         fid=fopen(fullfile(folder,'preview.dat'),'w'); fwrite(fid,zeros(4,200),'int16'); fclose(fid);
     end
-    if scenario<=3 || ismember(scenario,[23 24 27 28 29])
+    if ismember(scenario,[35 36])
+        session.animal.surgeries={struct('date','2026-01-01','start_time','10:00','end_time','11:00', ...
+            'weight',25,'type_of_surgery','Chronic','notes','original','customSentinel',42)};
+        session.channelTags=struct('Theta',struct('channels',1,'electrodeGroups',1,'customSentinel',55));
+        session.brainRegions=struct('CA1',struct('channels',1,'electrodeGroups',1,'notes','keep','customSentinel',66));
+    end
+    if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36])
         file=fullfile(folder,[name,'.session.mat']);
-        if ismember(scenario,[1 23 24 27 28 29]), file=fullfile(folder,'edited-metadata.mat'); end
+        if ismember(scenario,[1 23 24 27 28 29 35 36]), file=fullfile(folder,'edited-metadata.mat'); end
         ce.io.writeMat(file,struct('session',session));
         baseline=ce.pipeline.fileFingerprint(file);
     else
@@ -196,7 +203,7 @@ for scenario=scenarios
     if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
     try
-        if ismember(scenario,[1 23 24 27 28 29]), [returned,~,status]=gui_session('edited-metadata.mat');
+        if ismember(scenario,[1 23 24 27 28 29 35 36]), [returned,~,status]=gui_session('edited-metadata.mat');
         elseif scenario<=3, [returned,~,status]=gui_session(session);
         else, NeuroScope2('basepath',folder,'basename','synthetic','layoutPreferencesFile',fullfile(folder,'layout.mat'),'sidebarExtensions',extensions); end
     catch exception
@@ -207,7 +214,7 @@ for scenario=scenarios
     if isappdata(0,'ceSwitchFile'), rmappdata(0,'ceSwitchFile'); end
     if ~isempty(failure), rethrow(failure); end
     assert(completed,'GUI test did not complete.');
-    if ismember(scenario,[1 3 23 24 27 29])
+    if ismember(scenario,[1 3 23 24 27 29 35 36])
         assert(status==0 && isequaln(returned,session),'Cancel/close must restore input metadata.');
     elseif scenario==28
         assert(status==1 && strcmp(returned.bookmarks(1).name,'Edited') && returned.bookmarks(1).time==2.5);
@@ -236,6 +243,10 @@ summary.sourceUnchanged=true; disp(summary);
 
     function exercise(~,~)
         if completed, return; end
+        if ~isempty(dialogAction)
+            child=[findall(0,'Type','figure','Name','Channel tag'); findall(0,'Type','figure','Name','Brain region')];
+            if ~isempty(child), dialogAction(child(1)); return; end
+        end
         figs=findall(0,'Type','figure'); fig=[];
         review=findall(0,'Type','figure','Tag','ceSessionImportReview');
         if ~isempty(review)
@@ -272,15 +283,65 @@ summary.sourceUnchanged=true; disp(summary);
             end
         end
         for candidate=figs(:)'
-            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
+            if ((scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36])) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
                 fig=candidate; break
             end
         end
         if isempty(fig), error('test:MissingFigure','The GUI reached its wait boundary without a figure.'); end
         try
-            if scenario<=3 || ismember(scenario,[23 24 27 28 29])
+            if scenario<=3 || ismember(scenario,[23 24 27 28 29 35 36])
                 s=state(findCallback(fig,'performStructValidation'));
-                if ismember(scenario,[27 28 29])
+                if scenario==35
+                    before=s.session; table=s.UI.table.surgeries; table.Data{1,1}=true;
+                    edit=findall(fig,'Style','pushbutton','Tag','surgeries','String','Edit');
+                    add=findall(fig,'Style','pushbutton','Tag','surgeries','String','Add');
+                    edit.Callback(edit,[]); child=findall(0,'Type','figure','Name','Surgeries');
+                    set(findall(child,'Tag','date'),'String','changed'); set(findall(child,'Tag','start_time'),'String','');
+                    press(child,'Save'); assert(isgraphics(child));
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                    press(child,'Cancel'); assert(~isgraphics(child));
+                    edit.Callback(edit,[]); child=findall(0,'Type','figure','Name','Surgeries');
+                    set(findall(child,'Tag','weight'),'String','1+1'); press(child,'Save'); assert(isgraphics(child));
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                    child.CloseRequestFcn([],[]); assert(~isgraphics(child));
+                    add.Callback(add,[]); child=findall(0,'Type','figure','Name','Surgeries');
+                    set(findall(child,'Tag','date'),'String','new'); press(child,'Save'); assert(isgraphics(child));
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(isequaln(current.session,before) && size(table.Data,1)==1,'Failed Add must not leave a partial record.');
+                    press(child,'Cancel');
+                    edit.Callback(edit,[]); child=findall(0,'Type','figure','Name','Surgeries');
+                    set(findall(child,'Tag','weight'),'String','26.5'); set(findall(child,'Tag','notes'),'String','');
+                    press(child,'Save'); assert(~isgraphics(child));
+                    current=state(findCallback(fig,'performStructValidation')); record=current.session.animal.surgeries{1};
+                    assert(record.weight==26.5 && isempty(record.notes) && record.customSentinel==42);
+                    table.Data{1,5}=nan; table.CellEditCallback(table,struct('Indices',[1 5],'NewData',nan,'PreviousData',26.5));
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(current.session.animal.surgeries{1}.weight==26.5 && table.Data{1,5}==26.5);
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); s.UI.button.cancel.Callback([],[]);
+                elseif scenario==36
+                    before=s.session; s.UI.table.tags.Data{1,1}=true;
+                    dialogAction=@(child) assignmentDialog(child,'invalidCancel'); press(fig,'Edit tag'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                    dialogAction=@(child) assignmentDialog(child,'save'); press(fig,'Edit tag'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(isequal(current.session.channelTags.Theta.channels,[4 2]) && current.session.channelTags.Theta.customSentinel==55);
+                    before=current.session;
+                    s.UI.table.brainRegion.Data{1,1}=true;
+                    dialogAction=@(child) assignmentDialog(child,'invalidCancel'); press(fig,'Edit region'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation'));
+                    assert(isequaln(current.session,before),'Cancel region must not reset unrelated unsaved tag changes.');
+                    dialogAction=@(child) assignmentDialog(child,'invalidClose'); press(fig,'Edit region'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                    dialogAction=@(child) assignmentDialog(child,'clear'); press(fig,'Edit region'); dialogAction=[];
+                    current=state(findCallback(fig,'performStructValidation')); record=current.session.brainRegions.CA1;
+                    assert(isempty(record.channels) && isempty(record.electrodeGroups) && record.customSentinel==66 && strcmp(record.notes,'keep'));
+                    s.UI.table.tags.CellEditCallback(s.UI.table.tags,struct('Indices',[1 3],'EditData','0 1','NewData','0 1'));
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequal(current.session.channelTags.Theta.channels,[4 2]));
+                    s.UI.table.brainRegion.CellEditCallback(s.UI.table.brainRegion,struct('Indices',[1 4],'EditData','3','NewData','3'));
+                    current=state(findCallback(fig,'performStructValidation')); assert(isempty(current.session.brainRegions.CA1.electrodeGroups));
+                    dialogAction=@(child) assignmentDialog(child,'invalidName'); press(fig,'Add tag'); dialogAction=[];
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file))); s.UI.button.cancel.Callback([],[]);
+                elseif ismember(scenario,[27 28 29])
                     s.UI.buttons.bookmarks.Callback(s.UI.buttons.bookmarks,[]); drawnow;
                     e=s.UI.bookmarkEditor; assert(size(e.Table.Data,1)==2);
                     e.Table.Data{1,2}='Edited'; e.Table.Data{1,3}=2.5;
@@ -1504,6 +1565,31 @@ summary.sourceUnchanged=true; disp(summary);
             failure=exception; completed=true; delete(findall(0,'Type','figure'));
         end
     end
+    function press(parent,label)
+        button=findall(parent,'Type','uicontrol','Style','pushbutton','String',label);
+        if numel(button)>1, button=button(contains(get(button,'Tooltip'),'channel tag')); end
+        assert(isscalar(button),'Expected one button: %s',label); button.Callback(button,[]);
+    end
+    function assignmentDialog(child,action)
+        channels=findall(child,'Tag','ceAssignmentChannels'); groups=findall(child,'Tag','ceAssignmentGroups');
+        channels.String='4 2'; groups.String='2';
+        label='Save tag'; if strcmp(child.Name,'Brain region'), label='Save region'; end
+        if startsWith(action,'invalid')
+            if strcmp(action,'invalidName')
+                set(findall(child,'Tag','ceAssignmentName'),'String','bad tag');
+            else
+                groups.String='1+1';
+            end
+            press(child,label); assert(isgraphics(child));
+            assert(strcmp(channels.String,'4 2'),'Rejected saves must preserve typed input.');
+            if strcmp(action,'invalidClose'), close(child); else, press(child,'Cancel'); end
+        else
+            if strcmp(action,'clear'), channels.String=''; groups.String=''; end
+            press(child,label);
+        end
+        assert(~isgraphics(child));
+    end
+
     function settleSections(s)
         drawnow;
         for pass=1:2

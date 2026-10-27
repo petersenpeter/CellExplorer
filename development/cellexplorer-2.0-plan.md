@@ -178,6 +178,38 @@ merely because its directories exist.
 
 ## Execution record
 
+### 2026-10-27: Session metadata dialog transactions
+
+Animal-metadata Add/Edit now builds a validated record before changing the parent
+session. Required-field and numeric failures leave the dialog open with its input
+intact; Cancel/window close does not leak earlier fields or a partial new record.
+Literal numeric parsing replaces `str2num` for these records, and inline table
+edits share validation. Custom fields and the related-record copy policy survive.
+The candidate logic moved to `ce.data.animalMetadataCandidate`; UI/model/resource
+lookup stays in the public `gui_session` entry point.
+
+Channel tags and brain-region assignments now use
+`ce.data.channelAssignmentCandidate`: both channel/group lists validate before
+either changes the draft, blank fields clear assignments, and physical IDs retain
+their order with finite/integer/unique/bounds checks. The brain-region Cancel path
+no longer resets the entire session to its opening snapshot and therefore keeps
+unrelated unsaved edits. Parent file saving remains explicit and revision guarded.
+
+This closes the identified animal-dialog P1 and the channel/region
+partial-save paths. Other metadata subdialogs, NeuroScope2 draft recovery/personal
+state separation, spike/metric identity reconciliation and pipeline coverage remain
+open in the broader plan.
+
+Validation: **401 component tests passed**, including six new candidate-record
+tests. Background GUI scenarios **1, 24, 29, 35 and 36** passed, covering existing
+save conflicts/import review/bookmarks and the new subdialog failure/cancellation
+paths. **Five MATLAB parse checks** passed. The first scenario-36 harness run
+matched both channel-tag and analysis-tag buttons; scoping the control lookup
+resolved that ambiguity before both new scenarios passed. Source metadata hashes
+were unchanged and all writes used temporary fixtures. No visible/native-pointer
+or Retina checks were run.
+
+
 ### 2026-10-27: Remaining NeuroScope2 inset migration
 
 PCA, amplitude distribution, channel spike count and unit spike matrix now use

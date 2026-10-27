@@ -834,11 +834,20 @@ uiwait(UI.fig)
     end
     
     function editTableData(src,evnt)
-        if evnt.Indices(1,2)>1
-            session.animal.(src.Tag){evnt.Indices(1,1)}.(layout.(src.Tag).field_names{evnt.Indices(1,2)-1}) = evnt.NewData;
+        if evnt.Indices(1,2)<=1, return; end
+        row=evnt.Indices(1,1); column=evnt.Indices(1,2);
+        name=layout.(src.Tag).field_names{column-1};
+        try
+            candidate=ce.data.animalMetadataCandidate(session.animal.(src.Tag){row}, ...
+                layout.(src.Tag),struct(name,evnt.NewData));
+            src.Data{row,column}=candidate.(name);
+            session.animal.(src.Tag){row}=candidate;
+        catch exception
+            src.Data{row,column}=evnt.PreviousData;
+            helpdlg(exception.message,'Invalid animal metadata');
         end
     end
-    
+
     function moveIt(src,~)
         if~isempty(UI.table.(src.Tag).Data) && ~isempty(find([UI.table.(src.Tag).Data{:,1}], 1)) && sum([UI.table.(src.Tag).Data{:,1}])>0
             cell2move = [UI.table.(src.Tag).Data{:,1}];
@@ -878,8 +887,11 @@ uiwait(UI.fig)
                         return
                     end
                 end
-                % Opens dialog
-                UI.dialog.animal = dialog('Position', [300, 330, 330, numel(animalMetaType.field_names)*50+50],'Name',animalMetaType.title,'WindowStyle','modal'); movegui(UI.dialog.animal,'center')
+                originalRecord=struct;
+                if strcmp(src.String,'Edit'), originalRecord=session.animal.(src.Tag){entry}; end
+                % The dialog owns a candidate; no parent draft mutation until Save.
+                UI.dialog.animal = dialog('Position', [300, 330, 330, numel(animalMetaType.field_names)*50+50],'Name',animalMetaType.title,'WindowStyle','modal','CloseRequestFcn',@(~,~)cancel_dialog); movegui(UI.dialog.animal,'center')
+                animalDialog=UI.dialog.animal;
 
                 % Filling in dialog
                 for i = 1:numel(animalMetaType.field_names)
@@ -891,8 +903,9 @@ uiwait(UI.fig)
                     titles1.(animalMetaType.field_names{i}) = uicontrol('Parent',UI.dialog.animal,'Style', 'text', 'String', string_title, 'Position', [10, numel(animalMetaType.field_names)*50+50-i*50+25, 300, 20],'HorizontalAlignment','left');
                     
                     if strcmp(animalMetaType.field_style{i},'edit')
-                        if strcmp(src.String,'Edit') & isfield(session.animal.(src.Tag){entry},animalMetaType.field_names{i})
-                            string1 = session.animal.(src.Tag){entry}.(animalMetaType.field_names{i});
+                        if isfield(originalRecord,animalMetaType.field_names{i})
+                            string1 = originalRecord.(animalMetaType.field_names{i});
+                            if isnumeric(string1), string1=num2str(string1); end
                         else 
                             string1 = '';
                         end
@@ -905,8 +918,8 @@ uiwait(UI.fig)
                         brainRegions = load('BrainRegions.mat'); brainRegions = brainRegions.BrainRegions;
                         brainRegions_list = strcat(brainRegions(:,2),' (',brainRegions(:,1),')');
                         
-                        if strcmp(src.String,'Edit')
-                            value1 = find(strcmp(brainRegions(:,2),session.animal.(src.Tag){entry}.(animalMetaType.field_names{i})));
+                        if isfield(originalRecord,animalMetaType.field_names{i})
+                            value1 = find(strcmp(brainRegions(:,2),originalRecord.(animalMetaType.field_names{i})));
                             if isempty(value1)
                                 value1 = 1;
                             end
@@ -928,9 +941,9 @@ uiwait(UI.fig)
                         
                         [list1,list_sorting] = sort(list1);
                         list_sorting1.(animalMetaType.field_names{i}) = list_sorting;
-                        if strcmp(src.String,'Edit')
+                        if isfield(originalRecord,animalMetaType.field_names{i})
                             list2 = cellfun(@(X) X.(animalMetaType.field_names{i}), db_metadata_model.(animalMetaType.field_relationship{i}),'UniformOutput', false);
-                            value1 = find(strcmp(list2(list_sorting),session.animal.(src.Tag){entry}.(animalMetaType.field_names{i})));
+                            value1 = find(strcmp(list2(list_sorting),originalRecord.(animalMetaType.field_names{i})));
                             if isempty(value1)
                                 value1 = 1;
                             end
@@ -941,8 +954,8 @@ uiwait(UI.fig)
                         
                         
                     else
-                        if strcmp(src.String,'Edit')
-                            value1 = find(strcmp(animalMetaType.field_type{i},session.animal.(src.Tag){entry}.(animalMetaType.field_names{i})));
+                        if isfield(originalRecord,animalMetaType.field_names{i})
+                            value1 = find(strcmp(animalMetaType.field_type{i},originalRecord.(animalMetaType.field_names{i})));
                             if isempty(value1)
                                 value1 = 1;
                             end
@@ -980,44 +993,39 @@ uiwait(UI.fig)
         end
         
         function close_dialog
-            for i = 1:numel(animalMetaType.field_names)
-                if animalMetaType.field_required(i) && isempty(fields1.(animalMetaType.field_names{i}).String)
-                    titles1.(animalMetaType.field_names{i}).ForegroundColor = [1 0 0];
-                    titles1.(animalMetaType.field_names{i}).FontWeight = 'bold';
-                    helpdlg(['Please fill out required field: ' animalMetaType.field_title{i}],'Error');
-                    return
-                end
-                if strcmp(animalMetaType.field_style{i},'edit')
-                    if strcmp(animalMetaType.column_format{i},'numeric')
-                        session.animal.(src.Tag){entry}.(animalMetaType.field_names{i}) = str2num(fields1.(animalMetaType.field_names{i}).String);
+            try
+                values=struct;
+                for k=1:numel(animalMetaType.field_names)
+                    name=animalMetaType.field_names{k}; control=fields1.(name);
+                    if strcmp(animalMetaType.field_style{k},'edit')
+                        values.(name)=control.String;
+                    elseif strcmp(animalMetaType.field_relationship{k},'brainRegions')
+                        values.(name)=brainRegions{control.Value,2};
+                    elseif ~strcmp(animalMetaType.field_relationship{k},'text')
+                        relation=animalMetaType.field_relationship{k};
+                        values.(name)=db_metadata_model.(relation){list_sorting1.(name)(control.Value)};
                     else
-                        session.animal.(src.Tag){entry}.(animalMetaType.field_names{i}) = fields1.(animalMetaType.field_names{i}).String;
-                    end
-                    
-                elseif strcmp(animalMetaType.field_style{i},'popup')
-                    if strcmp(fields1.(animalMetaType.field_names{i}).Tag,'brainRegion')
-                        session.animal.(src.Tag){entry}.(animalMetaType.field_names{i}) = brainRegions{fields1.(animalMetaType.field_names{i}).Value,2};
-                    elseif ~strcmp(animalMetaType.field_relationship{i},'text')
-                        if ~exist('db_metadata_model','var')
-                            load('db_metadata_model.mat','db_metadata_model');
-                        end
-                        fields2copy = db_metadata_model.(animalMetaType.field_relationship{i}){list_sorting1.(animalMetaType.field_names{i})(fields1.(animalMetaType.field_names{i}).Value)};
-                        fields = fieldnames(fields2copy);
-                        fields(strcmp(fields,'id')) = [];
-                        for j = 1:numel(fields)
-                            session.animal.(src.Tag){entry}.(fields{j}) = fields2copy.(fields{j});
-                        end
-                    else
-                        session.animal.(src.Tag){entry}.(animalMetaType.field_names{i}) = fields1.(animalMetaType.field_names{i}).String{fields1.(animalMetaType.field_names{i}).Value};
+                        choices=cellstr(control.String); values.(name)=choices{control.Value};
                     end
                 end
+                candidate=ce.data.animalMetadataCandidate(originalRecord,animalMetaType,values);
+            catch exception
+                helpdlg(exception.message,'Invalid animal metadata');
+                return
             end
-            updateAnimalMeta(src.Tag)
-            delete(UI.dialog.animal)
+            before=session.animal; tableBefore=UI.table.(src.Tag).Data;
+            try
+                session.animal.(src.Tag){entry}=candidate;
+                updateAnimalMeta(src.Tag)
+            catch exception
+                session.animal=before; UI.table.(src.Tag).Data=tableBefore;
+                helpdlg(exception.message,'Animal metadata not applied'); return
+            end
+            delete(animalDialog)
         end
-        
+
         function cancel_dialog
-            delete(UI.dialog.animal)
+            delete(animalDialog)
         end
     end
     
@@ -1966,16 +1974,16 @@ uiwait(UI.fig)
         end
         
         uicontrol('Parent',UI.dialog.brainRegion,'Style', 'text', 'String', 'Selct brain region below', 'Position', [10, 470, 600, 20],'HorizontalAlignment','left');
-        brainRegionsList = uicontrol('Parent',UI.dialog.brainRegion,'Style', 'ListBox', 'String', brainRegions_list, 'Position', [10, 250, 600, 220],'Value',InitBrainRegion);
+        brainRegionsList = uicontrol('Tag','ceAssignmentRegion','Parent',UI.dialog.brainRegion,'Style', 'ListBox', 'String', brainRegions_list, 'Position', [10, 250, 600, 220],'Value',InitBrainRegion);
         if exist('regionIn','var')
             brainRegionsList.Enable = 'off';
         end
         
         uicontrol('Parent',UI.dialog.brainRegion,'Style', 'text', 'String', ['Channels (nChannels = ',num2str(session.extracellular.nChannels),')'], 'Position', [10, 223, 600, 20],'HorizontalAlignment','left');
-        brainRegionsChannels = uicontrol('Parent',UI.dialog.brainRegion,'Style', 'Edit', 'String', initChannels, 'Position', [10, 100, 600, 125],'HorizontalAlignment','left','Min',1,'Max',10);
+        brainRegionsChannels = uicontrol('Tag','ceAssignmentChannels','Parent',UI.dialog.brainRegion,'Style', 'Edit', 'String', initChannels, 'Position', [10, 100, 600, 125],'HorizontalAlignment','left','Min',1,'Max',10);
         
         uicontrol('Parent',UI.dialog.brainRegion,'Style', 'text', 'String', ['Spike group (nElectrodeGroups = ',num2str(session.extracellular.nElectrodeGroups),')'], 'Position', [10, 73, 600, 20],'HorizontalAlignment','left');
-        brainRegionsElectrodeGroups = uicontrol('Parent',UI.dialog.brainRegion,'Style', 'Edit', 'String', initElectrodeGroups, 'Position', [10, 50, 600, 25],'HorizontalAlignment','left');
+        brainRegionsElectrodeGroups = uicontrol('Tag','ceAssignmentGroups','Parent',UI.dialog.brainRegion,'Style', 'Edit', 'String', initElectrodeGroups, 'Position', [10, 50, 600, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.brainRegion,'Style','pushbutton','Position',[10, 10, 280, 30],'String','Save region','Callback',@(src,evnt)CloseBrainRegions_dialog);
         uicontrol('Parent',UI.dialog.brainRegion,'Style','pushbutton','Position',[300, 10, 310, 30],'String','Cancel','Callback',@(src,evnt)CancelBrainRegions_dialog);
@@ -1995,34 +2003,27 @@ uiwait(UI.fig)
             end
         end
         function CloseBrainRegions_dialog
-            if length(brainRegionsList.String)>=brainRegionsList.Value
-                choice = brainRegionsList.String(brainRegionsList.Value);
-                if ~strcmp(choice,'')
-                    indx = find(strcmp(choice,brainRegions_list));
-                    SelectedBrainRegion = brainRegions_acronym{indx};
-                    if ~isempty(brainRegionsChannels.String)
-                        try
-                            session.brainRegions.(SelectedBrainRegion).channels = ce.data.parseNumericText(brainRegionsChannels.String,'Numeric field',true);
-                        catch
-                            helpdlg('Channels not formatted correctly','Error')
-                            uicontrol(brainRegionsChannels);
-                        end
-                    end
-                    if ~isempty(brainRegionsElectrodeGroups.String)
-                        try
-                            session.brainRegions.(SelectedBrainRegion).electrodeGroups = ce.data.parseNumericText(brainRegionsElectrodeGroups.String,'Numeric field',true);
-                        catch
-                            helpdlg('Spike groups not formatted correctly','Error')
-                            uicontrol(brainRegionsElectrodeGroups);
-                        end
-                    end
+            try
+                choices=cellstr(brainRegionsList.String);
+                if isempty(choices) || brainRegionsList.Value>numel(choices)
+                    error('ce:ui:BrainRegion','Select a brain region.');
                 end
+                index=find(strcmp(choices{brainRegionsList.Value},brainRegions_list),1);
+                if isempty(index), error('ce:ui:BrainRegion','Select a brain region.'); end
+                name=brainRegions_acronym{index}; original=struct;
+                if isfield(session.brainRegions,name), original=session.brainRegions.(name); end
+                values=struct; values.channels=brainRegionsChannels.String;
+                values.electrodeGroups=brainRegionsElectrodeGroups.String;
+                candidate=readChannelAssignment(original,values);
+            catch exception
+                helpdlg(exception.message,'Invalid brain region'); return
             end
+            session.brainRegions.(name)=candidate;
             delete(UI.dialog.brainRegion);
             updateBrainRegionList;
         end
         function CancelBrainRegions_dialog
-            session = sessionIn;
+            % This dialog never mutates the parent draft before a valid Save.
             delete(UI.dialog.brainRegion);
         end
     end
@@ -2077,15 +2078,15 @@ uiwait(UI.fig)
         UI.dialog.tags = dialog('Position', [300, 300, 500, 300],'Name','Channel tag','WindowStyle','modal'); movegui(UI.dialog.tags,'center')
         
         uicontrol('Parent',UI.dialog.tags,'Style', 'text', 'String', 'Channel tag name (e.g. Theta, Gamma, Bad, Cortical, Ripple, RippleNoise)', 'Position', [10, 273, 480, 20],'HorizontalAlignment','left');
-        tagsTextfield = uicontrol('Parent',UI.dialog.tags,'Style', 'Edit', 'String', InitTag, 'Position', [10, 250, 480, 25],'HorizontalAlignment','left');
+        tagsTextfield = uicontrol('Tag','ceAssignmentName','Parent',UI.dialog.tags,'Style', 'Edit', 'String', InitTag, 'Position', [10, 250, 480, 25],'HorizontalAlignment','left');
         if exist('regionIn','var')
             tagsTextfield.Enable = 'off';
         end
         uicontrol('Parent',UI.dialog.tags,'Style', 'text', 'String', ['Channels (nChannels = ',num2str(session.extracellular.nChannels),')'], 'Position', [10, 223, 230, 20],'HorizontalAlignment','left');
-        tagsChannels = uicontrol('Parent',UI.dialog.tags,'Style', 'Edit', 'String', initChannels, 'Position', [10, 100, 480, 125],'HorizontalAlignment','left','Min',1,'Max',10);
+        tagsChannels = uicontrol('Tag','ceAssignmentChannels','Parent',UI.dialog.tags,'Style', 'Edit', 'String', initChannels, 'Position', [10, 100, 480, 125],'HorizontalAlignment','left','Min',1,'Max',10);
         
         uicontrol('Parent',UI.dialog.tags,'Style', 'text', 'String', ['Electrode groups (nElectrodeGroups = ',num2str(session.extracellular.nElectrodeGroups),')'], 'Position', [10, 73, 480, 20],'HorizontalAlignment','left');
-        tagsElectrodeGroups = uicontrol('Parent',UI.dialog.tags,'Style', 'Edit', 'String', initElectrodeGroups, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
+        tagsElectrodeGroups = uicontrol('Tag','ceAssignmentGroups','Parent',UI.dialog.tags,'Style', 'Edit', 'String', initElectrodeGroups, 'Position', [10, 50, 480, 25],'HorizontalAlignment','left');
         
         uicontrol('Parent',UI.dialog.tags,'Style','pushbutton','Position',[10, 10, 230, 30],'String','Save tag','Callback',@(src,evnt)CloseTags_dialog);
         uicontrol('Parent',UI.dialog.tags,'Style','pushbutton','Position',[250, 10, 240, 30],'String','Cancel','Callback',@(src,evnt)CancelTags_dialog);
@@ -2094,35 +2095,22 @@ uiwait(UI.fig)
         uiwait(UI.dialog.tags);
         
         function CloseTags_dialog
-            if ~strcmp(tagsTextfield.String,'') && isvarname(tagsTextfield.String)
-                SelectedTag = tagsTextfield.String;
-                if ~isempty(tagsChannels.String)
-                    try
-                        session.channelTags.(SelectedTag).channels = ce.data.parseNumericText(tagsChannels.String,'Numeric field',true);
-                    catch
-                       helpdlg('Channels not formatted correctly','Error')
-                        uicontrol(tagsChannels);
-                        return
-                    end
-                else
-                    session.channelTags.(SelectedTag).channels = [];
-                end
-                if ~isempty(tagsElectrodeGroups.String)
-                    try
-                        session.channelTags.(SelectedTag).electrodeGroups = ce.data.parseNumericText(tagsElectrodeGroups.String,'Numeric field',true);
-                    catch
-                        helpdlg('Spike groups not formatted correctly','Error')
-                        uicontrol(tagsElectrodeGroups);
-                        return
-                    end
-                else
-                    session.channelTags.(SelectedTag).electrodeGroups = [];
-                end
+            try
+                name=tagsTextfield.String;
+                if ~isvarname(name), error('ce:ui:ChannelTag','Enter a valid channel tag name.'); end
+                original=struct;
+                if isfield(session.channelTags,name), original=session.channelTags.(name); end
+                values=struct; values.channels=tagsChannels.String;
+                values.electrodeGroups=tagsElectrodeGroups.String;
+                candidate=readChannelAssignment(original,values);
+            catch exception
+                helpdlg(exception.message,'Invalid channel tag'); return
             end
+            session.channelTags.(name)=candidate;
             delete(UI.dialog.tags);
             updateTagList;
         end
-        
+
         function CancelTags_dialog
             delete(UI.dialog.tags);
         end
@@ -3249,48 +3237,40 @@ uiwait(UI.fig)
         end
     end
     
+    function candidate=readChannelAssignment(original,values)
+        nChannels=ce.data.parseScalarInput(UI.edit.nChannels.String,'nChannels',1,inf,true);
+        candidate=ce.data.channelAssignmentCandidate(original,values,nChannels,session.extracellular.nElectrodeGroups);
+    end
+
     function editBrainregionTableData(src,evnt)
-        edit_group = evnt.Indices(1,1);
-        region = src.Data{edit_group,2};
-        if evnt.Indices(1,2)==3
+        row=evnt.Indices(1,1); column=evnt.Indices(1,2); region=src.Data{row,2};
+        if ismember(column,[3 4])
+            names={'channels','electrodeGroups'};
             try
-                session.brainRegions.(region).channels = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Channels not formatted correctly','Error')
+                candidate=readChannelAssignment(session.brainRegions.(region),struct(names{column-2},evnt.EditData));
+                session.brainRegions.(region)=candidate;
+            catch exception
+                helpdlg(exception.message,'Invalid brain region');
             end
-            updateBrainRegionList
-        elseif evnt.Indices(1,2)==4
-            try
-                session.brainRegions.(region).electrodeGroups = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Electrode groups not formatted correctly','Error')
-            end
-            updateBrainRegionList
-        elseif evnt.Indices(1,2)==5
-            session.brainRegions.(region).notes = evnt.NewData;
+            updateBrainRegionList;
+        elseif column==5
+            session.brainRegions.(region).notes=evnt.NewData;
         end
     end
-    
+
     function editTagsTableData(src,evnt)
-        edit_group = evnt.Indices(1,1);
-        tag = src.Data{edit_group,2};
-        if evnt.Indices(1,2)==3
-            try
-                session.channelTags.(tag).channels = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Channels not formatted correctly','Error')
-            end
-            updateTagList
-        elseif evnt.Indices(1,2)==4
-            try
-                session.channelTags.(tag).electrodeGroups = ce.data.parseNumericText(evnt.EditData,'Numeric field',true);
-            catch
-                helpdlg('Electrode groups not formatted correctly','Error')
-            end
-            updateTagList
+        row=evnt.Indices(1,1); column=evnt.Indices(1,2); tag=src.Data{row,2};
+        if ~ismember(column,[3 4]), return; end
+        names={'channels','electrodeGroups'};
+        try
+            candidate=readChannelAssignment(session.channelTags.(tag),struct(names{column-2},evnt.EditData));
+            session.channelTags.(tag)=candidate;
+        catch exception
+            helpdlg(exception.message,'Invalid channel tag');
         end
+        updateTagList;
     end
-    
+
     function editAnalysisTagsTableData(src,evnt)
         edit_group = evnt.Indices(1,1);
         tag = src.Data{edit_group,2};

@@ -17,7 +17,6 @@ visual redesign. Source evidence is distinguished from reproduced failures.
 | P1 | NeuroScope2: `loadFromFolder`, `loadFromFile`, `loadFromRecentFiles` | Source-confirmed: the current `data` is cleared and basepath/basename changed before the candidate initializes. An unavailable/corrupt destination can leave the current view unusable and discard in-memory edits. | Prepare data/readers/display off to the side, then commit the switch; restore the previous view on failure. Add missing-file and malformed-session switch fixtures. |
 | P1 | NeuroScope2: `toggleMetrics`, `plotSpikeData` | Source-inspection concern: metrics and spikes are joined by row indices without an explicit UID identity reconciliation at the UI boundary. Equal counts do not establish matching cell identities. The current tutorial fixtures have matching identities, so they do not test this risk. | Add reordered/missing/duplicated UID fixtures and an explicit mapping or rejection contract before enabling metric-driven coloring/filtering. |
 | P1 | NeuroScope2: low-frequency branch in trace preparation | Source-confirmed numerical concern: the existing path downsamples before filtering. Aliasing, edge effects and interpolation need numerical reference tests. This review preserves that scientific path. | Treat this as a separate scientific correction, using known frequency mixtures and boundary cases; do not mix it into layout work. |
-| P1 | Session editor: animal-metadata `close_dialog` | Source-confirmed: fields are written to `session` in sequence, but a later missing required field returns before completing the dialog. Earlier edits can survive a subsequent Cancel. Numeric fields still use `str2num`. | Build and validate a local record, then commit it once. Test a later-field validation failure followed by Cancel, including custom metadata. |
 | P2 | Session editor: epoch/behavior/time-series subdialogs | Source-confirmed: several subdialogs use `str2double` without field-level validation; some only assign nonempty text, preventing an existing value from being cleared. Main Save/Apply validation protects covered scalar fields, but errors arrive late and not all optional metadata has equivalent checks. | Apply the same candidate-record pattern and explicit numeric contracts to each subdialog. Preserve optional empty values deliberately. |
 | P2 | NeuroScope2: remaining analysis controls | Source-confirmed: energy, detection thresholds, CSD/spectrogram and some channel/axis controls retain permissive numeric parsing. This patch hardens navigation, population rate and trace-filter input only. | Extend typed validation one analysis section at a time, with invalid-input rollback and active-stream Nyquist tests. |
 | P2 | Session editor: remaining import/generation paths | Source-confirmed: merge-point import, bad-channel XML import, coordinate generation and database refresh have not all adopted the new candidate/diff boundary. Startup template creation is a distinct path. | Convert these routes with format-specific fixtures; verify successful import, cancellation, missing fields and exceptions before claiming universal import coverage. |
@@ -124,6 +123,28 @@ the compatible public entry point.
 
 1. NeuroScope2 persistent draft recovery and personal viewer-state separation.
 2. Explicit spike/metric identity mapping and remaining transition edge cases.
-3. Session subdialog candidate records and remaining staged imports.
+3. Remaining epoch/behavior/sorting/time-series subdialog candidates and staged imports.
 4. Remaining analysis-input validation, then separate numerical filter tests.
 5. Resume plotting/performance work with these data-integrity checks in place.
+
+## Atomic animal and channel-assignment dialogs (27 October 2026)
+
+The previously identified animal-metadata P1 is resolved for Add/Edit and inline table
+edits. Required fields and literal finite numeric inputs are validated in a local
+record; only a complete candidate reaches the parent draft. Failed Save followed
+by Cancel or window close leaves the previous record intact. New records are not
+created by a failed Add. Custom fields remain, and related database records retain
+the existing copy policy that excludes their `id` field. The GUI also restores the
+previous draft if rendering an accepted animal record fails.
+
+The same review found partial writes in channel-tag and brain-region
+assignment dialogs. These now validate both lists before applying either, reject
+noninteger/out-of-range/duplicate physical IDs, and allow clearing an assignment.
+Table edits share the same rules. Brain-region Cancel previously assigned the
+whole session's opening snapshot back to the draft, discarding unrelated edits;
+it now only closes the dialog. Unknown record fields and entered channel order
+are preserved. Channel bounds use the currently typed `nChannels` value.
+
+These changes do not cover the remaining epoch, behavior, sorting, input,
+analysis-tag and time-series dialogs or arbitrary external database models.
+Parent Save/Apply validation and guarded disk writes remain separate boundaries.

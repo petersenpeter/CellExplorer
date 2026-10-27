@@ -2417,3 +2417,24 @@ reuse, empty/rank-deficient data, colormap isolation and cleanup. Background GUI
 scenario 34 covers the actual controls, navigation, toggles, selection, subset
 filtering, resize and raw/LFP switching. Native pointer and Retina appearance
 checks remain separate and require an explicitly requested visible run.
+
+## Session dialog candidates (27 October 2026)
+
+`ce.data.animalMetadataCandidate(original,schema,values)` builds animal records
+without GUI access or side effects. Dialogs supply all schema fields; inline table
+edits supply the changed field only. Numeric text uses the literal parser rather
+than `str2num`, required text cannot be whitespace-only, and optional empty values
+clear fields. Related popup records are resolved by the GUI and copied without
+their database `id`; existing custom fields survive.
+
+`ce.data.channelAssignmentCandidate(original,values,nChannels,nGroups)` validates
+channel and electrode-group lists for brain regions and channel tags. It accepts
+literal lists/ranges and multiline edit text, retains physical-ID order, rejects
+invalid or duplicate indices, and preserves unspecified/custom fields. The GUI
+commits only the returned record. Cancel and window close require no session-wide
+rollback because these dialogs have not changed the parent draft.
+
+Background smoke scenarios 35 and 36 exercise late-field failure, retry, Cancel,
+window close, a failed Add, custom-field preservation, optional clears, invalid
+table edits and preservation of unrelated parent edits. They work on temporary
+session files and confirm that child-dialog saves affect the draft only.
