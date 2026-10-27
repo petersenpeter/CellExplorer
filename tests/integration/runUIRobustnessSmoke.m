@@ -30,7 +30,7 @@ addpath(folder); cd(folder); clear gui_session NeuroScope2 uiwait; rehash;
 name=ce.io.basenameFromBasepath(source); sourceFile=fullfile(source,[name,'.session.mat']);
 sourceHash=ce.pipeline.fileFingerprint(sourceFile); loaded=load(sourceFile,'session'); original=loaded.session;
 warmup=figure('Visible','off'); drawnow; delete(warmup);
-summary=struct; failure=[]; completed=false; phase=0; metadataVisits=0;
+summary=struct; failure=[]; completed=false; phase=0; metadataVisits=0; bookmarkExpected='';
 for scenario=scenarios
     fprintf('Starting UI smoke scenario %d.\n',scenario);
     completed=false; phase=0; metadataVisits=0;
@@ -57,6 +57,7 @@ for scenario=scenarios
         baseline=ce.pipeline.fileFingerprint(file);
     else
         session.general.name='synthetic'; session.general.duration=6;
+        if isfield(session,'bookmarks'), session=rmfield(session,'bookmarks'); end
         session.general.notes='Synthetic recording for UI validation';
         session.extracellular.sr=2000; session.extracellular.srLfp=1000;
         session.extracellular.nChannels=16; session.extracellular.nSamples=12000;
@@ -90,6 +91,13 @@ for scenario=scenarios
         step=2; if scenario==25, step=10; end
         fid=fopen(fullfile(folder,'synthetic.lfp'),'w'); fwrite(fid,samples(:,1:step:end),'int16'); fclose(fid);
         ce.io.writeMat(fullfile(folder,'synthetic.session.mat'),struct('session',session));
+        if scenario==26
+            bookmarkFile=fullfile(folder,'synthetic.session.mat');
+            bookmarkBaseline=ce.pipeline.fileFingerprint(bookmarkFile);
+            legacy=ce.ui.neuroscope.BookmarkStore(fullfile(folder,'NeuroScope2-bookmarks'),folder,'synthetic');
+            legacy.add('Personal position',2);
+            legacyBaseline=ce.pipeline.fileFingerprint(legacy.File);
+        end
         if scenario==10
             events=struct('timestamps',[1.9 2.1;2.9 3.1;3.9 4.1],'peaks',[2;3;4]);
             ce.io.writeMat(fullfile(folder,'synthetic.layout.events.mat'),struct('layout',events));
@@ -174,6 +182,14 @@ for scenario=scenarios
         assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)));
     else
         assert(strcmp(fopen(sentinel),fullfile(folder,'unrelated-reader.txt')),'Viewer closed an unrelated file.'); fclose(sentinel);
+    end
+    if scenario==26
+        assert(strcmp(bookmarkExpected,ce.pipeline.fileFingerprint(bookmarkFile)), ...
+            'Closing a stale viewer must preserve session metadata and bookmarks.');
+    elseif scenario==18
+        stored=load(fullfile(folder,'synthetic.session.mat'),'session');
+        assert(isequal({stored.session.bookmarks.name},{'Start','Middle'}), ...
+            'Closing the viewer must retain immediately saved bookmarks.');
     end
     summary.(sprintf('scenario%d',scenario))=true;
     fprintf('Passed UI smoke scenario %d.\n',scenario);
@@ -314,7 +330,42 @@ summary.sourceUnchanged=true; disp(summary);
                 completed=true;
             else
                 s=state(findCallback(fig,'loadFromFile'));
-                if scenario==25
+                if scenario==26
+                    controls=s.UI.bookmarkControls;
+                    assert(strcmp(bookmarkBaseline,ce.pipeline.fileFingerprint(bookmarkFile)), ...
+                        'Opening a recording must not migrate or write bookmarks.');
+                    assert(s.UI.bookmarkStore.CanImport && isempty(s.UI.bookmarkStore.Entries));
+                    % Import changes only the persisted bookmarks, retaining a local metadata draft.
+                    s.UI.panel.notes.text.String='Unsaved notes'; s.UI.panel.notes.text.Callback([],[]);
+                    controls.import.Callback([],[]);
+                    current=state(findCallback(fig,'loadFromFile')); stored=load(bookmarkFile);
+                    assert(strcmp(stored.session.bookmarks(1).name,'Personal position'));
+                    assert(strcmp(current.data.session.general.notes,'Unsaved notes'));
+                    assert(~strcmp(stored.session.general.notes,'Unsaved notes'));
+                    assert(isequal(current.data.session.bookmarks,stored.session.bookmarks));
+                    assert(strcmp(legacyBaseline,ce.pipeline.fileFingerprint(legacy.File)));
+                    assert(~current.UI.bookmarkStore.CanImport);
+                    saveMetadata=findCallback(fig,'saveSessionMetadata'); saveMetadata([],[]);
+                    stored=load(bookmarkFile); assert(strcmp(stored.session.general.notes,'Unsaved notes'));
+                    current=state(findCallback(fig,'loadFromFile'));
+                    assert(strcmp(current.UI.sessionRevision,ce.pipeline.fileFingerprint(bookmarkFile)));
+                    % A field-only bookmark edit merges over unrelated external metadata.
+                    stored.session.general.notes='External notes'; stored.companion=42;
+                    ce.io.writeMat(bookmarkFile,stored);
+                    controls.name.String='Second'; controls.add.Callback([],[]);
+                    current=state(findCallback(fig,'loadFromFile')); stored=load(bookmarkFile);
+                    assert(strcmp(stored.session.general.notes,'External notes') && stored.companion==42);
+                    assert(strcmp(current.data.session.general.notes,'Unsaved notes'));
+                    assert(isequal(current.data.session.bookmarks,stored.session.bookmarks));
+                    bookmarkExpected=ce.pipeline.fileFingerprint(bookmarkFile);
+                    saveMetadata([],[]);
+                    assert(strcmp(bookmarkExpected,ce.pipeline.fileFingerprint(bookmarkFile)), ...
+                        'A stale full-session save must preserve externally edited metadata.');
+                    controls.name.String='Keep typed draft'; controls.reload.Callback([],[]);
+                    assert(strcmp(controls.name.String,'Keep typed draft'));
+                    current=state(findCallback(fig,'loadFromFile'));
+                    assert(strcmp(current.data.session.general.notes,'Unsaved notes'));
+                elseif scenario==25
                     controls=s.UI.qualityControls;
                     if phase==0
                         assert(isempty(s.UI.activityInset));
@@ -630,7 +681,7 @@ summary.sourceUnchanged=true; disp(summary);
                         assert(controls.selection.Value==2);
                         % A stale UI writer must preserve the external file and typed draft.
                         store=s.UI.bookmarkStore;
-                        external=ce.ui.neuroscope.BookmarkStore(fileparts(store.File),folder,'synthetic');
+                        external=ce.curation.SessionBookmarkStore(store.File,struct);
                         external.rename(2,'External name'); before=ce.pipeline.fileFingerprint(store.File);
                         controls.name.String='Unsaved rename'; controls.rename.Callback([],[]);
                         assert(strcmp(before,ce.pipeline.fileFingerprint(store.File)));
@@ -641,7 +692,7 @@ summary.sourceUnchanged=true; disp(summary);
                         assert(strcmp(current.UI.bookmarkStore.Entries(2).name,'External name'));
                         assert(strcmp(controls.name.String,'Unsaved rename'));
                         controls.rename.Callback([],[]);
-                        stored=load(store.File,'bookmarks'); assert(strcmp(stored.bookmarks(2).name,'Unsaved rename'));
+                        stored=load(store.File,'session'); assert(strcmp(stored.session.bookmarks(2).name,'Unsaved rename'));
                         current.UI.bookmarkStore.add('Same position',current.UI.bookmarkStore.Entries(2).time);
                         controls.reload.Callback([],[]); controls.selection.Value=3; controls.go.Callback([],[]);
                         phase=7; return

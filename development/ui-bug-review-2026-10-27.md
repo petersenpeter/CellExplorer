@@ -97,6 +97,17 @@ coverage on other releases, arbitrary custom plots, live acquisition hardware,
 external database workflows, all sorter formats or complete scientific-pipeline
 validation. No claim of cross-platform performance improvement is made here.
 
+## Bookmark persistence follow-up (27 October 2026)
+
+Bookmarks now live in `session.bookmarks`. NeuroScope2's manual and closing
+session saves use revision checks and exact backups, addressing the concurrent
+metadata overwrite portion of the P0 finding above. Bookmark edits patch only
+that field in the latest session and preserve unrelated external metadata.
+Smoke scenario 26 covers import, local drafts, external metadata changes, rejected
+manual saves and rejected closing saves. Event/metric persistence, dirty-close
+recovery, separation of viewer settings and transactional switching remain open;
+this follow-up does not resolve the entire P0 item.
+
 ## Recommended next order
 
 1. NeuroScope2 guarded persistence and dirty-close/switch behavior.

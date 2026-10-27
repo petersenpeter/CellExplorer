@@ -1711,10 +1711,10 @@ was inspected. These checks cover callbacks on MATLAB R2024b/Java 11/macOS;
 physical mouse gestures and other platforms remain manual checks.
 
 
-## Recording overview and personal bookmarks (2026-10-26)
+## Recording overview and session bookmarks (updated 2026-10-27)
 
 The existing General-tab epoch strip now highlights the visible time window in
-orange, labels recording time in seconds, and shows personal bookmarks as purple
+orange, labels recording time in seconds, and shows session bookmarks as purple
 triangles. Click a triangle to select that bookmark and navigate to its position.
 Existing epoch-strip navigation and active-event markers remain supported. Window
 and cursor graphics are reused during navigation; this overview does not scan the
@@ -1732,20 +1732,44 @@ Markers are limited to the current recording duration; saved positions
 beyond that duration remain listed as outside the recording and cannot be selected
 for navigation. Typing a name uses normal edit behavior, not viewer shortcuts.
 
-Bookmarks live in `NeuroScope2-bookmarks` beside the personal layout file, keyed by
-the canonical recording directory and basename. They are independent of session
-metadata, event flags and navigation history. Moving a recording to another path
-creates a different bookmark identity; automatic relocation/import is not provided.
-The `layoutPreferencesFile` override also redirects this bookmark directory, allowing
-all integration-test writes to remain temporary.
+Bookmarks are stored in `session.bookmarks` inside `<basename>.session.mat`:
 
-`BookmarkStore` validates names/positions and recording identity, stages MAT writes,
-and checks the last-read file fingerprint before modifying it. A stale writer,
-unsupported file or failed write leaves stored data and the local entries intact;
-errors appear in the status tooltip and MATLAB warning. Use **Reload bookmarks**
-after another viewer changes the file. This is optimistic conflict detection,
-not a cross-process lock: simultaneous writes can still race between checking and
-replacement. Files contain bookmark positions/names only, not copied recordings.
+```matlab
+session.bookmarks = struct('name', {'Theta example', 'Spiking burst'}, ...
+                          'time', {12.5, 48.2}); % seconds from recording start
+```
+
+Add, rename and remove save immediately, independently of the save-metadata-on-exit
+setting. The session struct is the authoritative metadata source; moving or sharing
+its MAT file also carries the bookmarks. An empty `struct('name',{},'time',{})`
+records an intentionally cleared list. Names are unique without regard to case.
+
+Existing personal files under `NeuroScope2-bookmarks` beside the layout-preferences
+file are offered through **Import personal bookmarks** when the session has no
+bookmark field. Import is explicit, writes the session field, and leaves the old
+file intact. Opening a recording does not migrate or write bookmarks. Once the
+session field exists, even if empty, the personal file is no longer used. The
+`layoutPreferencesFile` override still controls where legacy files are looked up.
+
+`ce.curation.SessionBookmarkStore` rereads the latest session before each edit and
+updates only its bookmark field, preserving unrelated metadata and companion MAT
+variables. It refuses an edit if another writer changed the bookmarks. A staged
+write is verified before replacement, with exact prior bytes archived under
+`revisions_session/`. Failed writes retain the saved file and local entries.
+Errors appear in the status tooltip and MATLAB warning. **Reload bookmarks** loads
+the saved list while retaining unrelated in-memory metadata and the typed name.
+
+NeuroScope2's explicit and closing metadata saves now also check the loaded file
+revision. A stale full-session save warns and leaves the external file intact;
+reload the recording before retrying, preserving any unsaved metadata separately.
+Bookmark-only edits can still merge over unrelated external metadata changes.
+These are optimistic checks, not a cross-process filesystem lock; a simultaneous
+write can still race between the final check and replacement.
+
+`testSessionBookmarks` covers session persistence, relocation, legacy import,
+unrelated-field and companion-variable preservation, exact backups, conflicts,
+deleted files, invalid input and failed writes. Smoke scenario **26** checks explicit
+import, metadata drafts, manual saves and closing a viewer after external edits.
 
 `testBookmarks` checks round trips, session identity, validation, stale-writer and
 write-failure preservation, overview bounds and reused graphic handles. Live smoke

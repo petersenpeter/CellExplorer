@@ -11,5 +11,9 @@ buttons=section.addButtons('navigate',{{'String','Previous','Callback',callbacks
     {'String','Go to','Callback',callbacks.go},{'String','Next','Callback',callbacks.next}});
 controls.previous=buttons(1); controls.go=buttons(2); controls.next=buttons(3);
 controls.reload=section.addControl('reload','pushbutton','String','Reload bookmarks','Callback',callbacks.reload);
+if isfield(callbacks,'import')
+    controls.import=section.addControl('import','pushbutton','String','Import personal bookmarks','Callback',callbacks.import);
+    section.setRowVisible('import',false);
+end
 controls.status=section.addControl('status','text','String','Positions are in seconds.','HorizontalAlignment','left');
 end

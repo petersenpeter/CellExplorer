@@ -2326,3 +2326,37 @@ measurements/graphics, and palette choice before lazy inset creation. The
 visually inspected; `git diff --check` passed. Temporary fixtures preserved frozen
 tutorial metadata. MATLAB R2024b Update 9/Java 11/macOS was tested; physical pointer
 gestures and other platforms remain separate checks.
+
+
+### Session-owned bookmarks — 27 October 2026
+
+Moved active NeuroScope2 bookmarks into `session.bookmarks` in the recording's
+`<basename>.session.mat`, with `name` and `time` (seconds) fields. Add, rename and
+remove still persist immediately. The saved session is authoritative when present;
+a supplied session can seed a recording that has no metadata file yet. Moving or
+sharing the recording metadata now carries its bookmarks without a path-keyed
+personal identity.
+
+Added explicit **Import personal bookmarks** for the former personal store when
+no session bookmark field exists. Opening the recording does not migrate it.
+Import preserves the legacy file; an intentionally empty session list prevents
+reimport. The old store class remains compatible for existing callers and tests.
+
+The new curation store checks the previous bookmark field before patching the
+latest session, preserving unrelated concurrent metadata and companion MAT
+variables. A shared session snapshot writer verifies staged content, checks the
+target revision and archives exact previous bytes in `revisions_session/`.
+The metadata editor retains its full validation through its existing wrapper.
+NeuroScope2's explicit and closing session saves also use revision guards, so a
+stale whole-session draft cannot overwrite externally saved bookmarks or metadata.
+Bookmark reload preserves unrelated drafts and typed names; invalid reloads and
+failed saves retain local entries. Dirty-close recovery and event/metric save
+routes remain separate work in the UI audit.
+
+Validation: **380 component tests passed**; GUI scenarios **18, 19 and 26** passed.
+After final reload/authority refinements, all **8 session-bookmark tests** and GUI
+scenario **26** passed again. **7 modified/new MATLAB files** passed parse checks;
+`git diff --check` passed. Checks used temporary synthetic recordings and frozen
+tutorial metadata; no research session or actual personal bookmark file was
+modified. Tested on MATLAB R2024b Update 9/Java 11/macOS. Revision checks remain
+optimistic rather than cross-process filesystem locking.

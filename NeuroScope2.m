@@ -119,7 +119,8 @@ end
 bookmarkCallbacks=struct('select',@selectBookmark,'add',@(~,~) bookmarkAction('add'), ...
     'rename',@(~,~) bookmarkAction('rename'),'remove',@(~,~) bookmarkAction('remove'), ...
     'go',@(~,~) goToBookmark(0),'previous',@(~,~) goToBookmark(-1), ...
-    'next',@(~,~) goToBookmark(1),'reload',@(~,~) reloadBookmarks);
+    'next',@(~,~) goToBookmark(1),'reload',@(~,~) reloadBookmarks(true), ...
+    'import',@(~,~) bookmarkAction('import'));
 [UI.bookmarkSection,UI.bookmarkControls]=ce.ui.neuroscope.buildBookmarkSection(UI.panel.general.main,UI.settings,bookmarkCallbacks);
 % Place bookmarks immediately below the existing epoch strip.
 contents=UI.panel.general.main.Contents;
@@ -250,9 +251,9 @@ if UI.settings.saveMetadata
     end
 
     try
-        saveStruct(session,'session','commandDisp',false);
-    catch
-        warning('Could not save session struct to basepath when closing NeuroScope2')
+        ce.curation.saveSessionSnapshot(session,UI.sessionFile,UI.sessionRevision);
+    catch exception
+        warning('NeuroScope2:MetadataSave','Session metadata was not saved on closing: %s',exception.message)
     end
 end
 
@@ -385,14 +386,24 @@ end
         UI.overviewBinding.flush();
     end
 
-    function reloadBookmarks
+    function reloadBookmarks(fromDisk)
+        if nargin<1, fromDisk=false; end
+        if ~fromDisk && ~isempty(UI.bookmarkStore) && strcmp(UI.bookmarkStore.File,UI.sessionFile)
+            refreshBookmarks; return
+        end
         try
             directory=fullfile(fileparts(layoutPreferencesFile),'NeuroScope2-bookmarks');
-            UI.bookmarkStore=ce.ui.neuroscope.BookmarkStore(directory,UI.data.basepath,UI.data.basename);
+            draft=data.session;
+            if fromDisk && isfield(draft,'bookmarks'), draft=rmfield(draft,'bookmarks'); end
+            UI.bookmarkStore=ce.curation.SessionBookmarkStore(UI.sessionFile,draft,directory);
+            if UI.bookmarkStore.HasBookmarks
+                data.session.bookmarks=UI.bookmarkStore.Entries;
+            elseif isfield(data.session,'bookmarks')
+                data.session=rmfield(data.session,'bookmarks');
+            end
             UI.bookmarkControls.status.String='Positions are in seconds.';
             UI.bookmarkControls.status.TooltipString='';
         catch exception
-            UI.bookmarkStore=[];
             bookmarkError(exception);
         end
         refreshBookmarks
@@ -418,6 +429,8 @@ end
             UI.bookmarkControls.go UI.bookmarkControls.previous UI.bookmarkControls.next],'Enable',state);
         state='off'; if ~isempty(UI.bookmarkStore) && UI.t_total>0, state='on'; end
         UI.bookmarkControls.add.Enable=state;
+        canImport=~isempty(UI.bookmarkStore) && UI.bookmarkStore.CanImport;
+        UI.bookmarkSection.setRowVisible('import',canImport);
     end
 
     function selectBookmark(~,~)
@@ -431,13 +444,20 @@ end
             switch action
                 case 'add'
                     if UI.t_total<=0, return; end
-                    UI.bookmarkStore.add(UI.bookmarkControls.name.String,max(0,min(UI.t0,UI.t_total)));
+                    UI.bookmarkStore.add(UI.bookmarkControls.name.String,max(0,min(UI.t0,UI.t_total)),data.session);
                 case 'rename'
-                    UI.bookmarkStore.rename(UI.bookmarkControls.selection.Value,UI.bookmarkControls.name.String);
+                    UI.bookmarkStore.rename(UI.bookmarkControls.selection.Value,UI.bookmarkControls.name.String,data.session);
                 case 'remove'
-                    UI.bookmarkStore.remove(UI.bookmarkControls.selection.Value);
+                    UI.bookmarkStore.remove(UI.bookmarkControls.selection.Value,data.session);
+                case 'import'
+                    UI.bookmarkStore.importPersonal(data.session);
             end
-            UI.bookmarkControls.status.String='Bookmarks saved.';
+            data.session.bookmarks=UI.bookmarkStore.Entries;
+            % Advance only our own metadata revision; external edits remain guarded.
+            if strcmp(UI.sessionRevision,UI.bookmarkStore.PreviousRevision)
+                UI.sessionRevision=UI.bookmarkStore.Revision;
+            end
+            UI.bookmarkControls.status.String='Bookmarks saved in session.';
             UI.bookmarkControls.status.TooltipString='';
             refreshBookmarks
             if strcmp(action,'add'), UI.bookmarkControls.selection.Value=numel(UI.bookmarkStore.Entries); end
@@ -4748,8 +4768,14 @@ end
     function saveSessionMetadata(~,~)
         session = data.session;
         session.neuroScope2.t0 = UI.t0;
-        saveStruct(session);
-        MsgLog('Session metadata saved',2);
+        try
+            result=ce.curation.saveSessionSnapshot(session,UI.sessionFile,UI.sessionRevision);
+            UI.sessionRevision=result.hash; data.session=session;
+            MsgLog('Session metadata saved',2);
+        catch exception
+            MsgLog(['Session metadata was not saved: ',exception.message],2);
+            warning('NeuroScope2:MetadataSave','%s',exception.message);
+        end
     end
     
     function toggleSpikes(~,~)
@@ -5503,6 +5529,10 @@ end
         UI.data.basename = basename;
         cd(UI.data.basepath)
         
+        sessionFile=ce.io.canonicalPath(fullfile(basepath,[basename,'.session.mat']));
+        sessionRevision='';
+        if isfile(sessionFile), sessionRevision=ce.pipeline.fileFingerprint(sessionFile); end
+        newSession=~isfield(data,'session') || ~isfield(UI,'sessionFile') || ~strcmp(UI.sessionFile,sessionFile);
         if ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.session.mat']),'file')
             data.session = loadSession(UI.data.basepath,UI.data.basename);
         elseif ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.xml']),'file')
@@ -5511,6 +5541,27 @@ end
             data.session = sessionTemplate(UI.data.basepath,'showGUI',true,'basename',basename);
         end
         
+        if newSession && isempty(sessionRevision) && isfile(sessionFile)
+            createdRevision=ce.pipeline.fileFingerprint(sessionFile);
+            createdSession=load(sessionFile,'session');
+            ce.curation.verifyFileRevision(sessionFile,createdRevision);
+            if isfield(createdSession,'session') && isequaln(createdSession.session,data.session)
+                sessionRevision=createdRevision;
+            end
+        end
+        ce.curation.verifyFileRevision(sessionFile,sessionRevision);
+        if newSession
+            UI.sessionFile=sessionFile; UI.sessionRevision=sessionRevision; UI.bookmarkStore=[];
+        elseif ~strcmp(UI.sessionRevision,sessionRevision) && isfile(sessionFile)
+            % The metadata editor may have saved this exact draft. Only adopt
+            % that revision when its contents match; Apply alone keeps the guard.
+            storedSession=load(sessionFile,'session');
+            ce.curation.verifyFileRevision(sessionFile,sessionRevision);
+            if isfield(storedSession,'session') && isequaln(storedSession.session,data.session)
+                UI.sessionRevision=sessionRevision;
+            end
+        end
+
         % Loading preferences from session struct
         try
             UI.t0 = data.session.neuroScope2.t0;
