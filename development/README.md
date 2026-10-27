@@ -2021,3 +2021,55 @@ exercise selected-cell overlays. Source metric-file fingerprints were unchanged.
 The [benchmark JSON](benchmarks/cellexplorer-population-cache-2026-10-27/benchmark.json)
 contains individual timings and cache counts. These local results do not establish
 performance for every custom layout, platform or physical pointer interaction.
+
+## Session editor previews and checks
+
+Open **Preview & checks** in `gui_session`, or use its existing validation menu.
+The page is created on first use and reads the current draft whenever opened or
+when **Refresh draft** is clicked. It shows acquisition metadata, the exact Save
+target, a probe map, an epoch timeline and a clickable issue table. Previewing
+preserves typed edits, custom fields and the editor's working metadata. Save,
+Apply and Cancel retain their existing behavior; previewing never saves.
+
+The probe map switches between electrode and spike groups. It retains physical
+1-based channel IDs when coordinates are missing and omits unknown locations.
+Click a site to select its group row, or open coordinates for an unassigned site.
+Independent x/y scales are explicitly labeled. Epoch bars retain their original
+table row numbers; clicking a bar selects that row. Overlapping intervals appear
+orange, gaps remain visible, and a dashed line marks a valid declared duration.
+Issue selection opens the relevant editor and focuses the field where available.
+
+`ce.data.sessionPreview` combines existing metadata validation with advisory
+checks for file availability, incomplete sample frames, sample-count/duration
+disagreement, missing coordinates, epoch ordering, overlap and duration bounds.
+File checks use file size only: no recording samples are read. A difference of up
+to one sample between duration and sample count is tolerated. Added contextual
+warnings do not block saving. Invalid numeric draft text produces a field-specific
+error and clears the previous preview rather than leaving stale plots visible.
+
+Validation: **352 component tests passed**. Live smoke scenarios **23, 1, 2 and 3**
+passed preview navigation, unsaved/custom-field preservation and existing
+Save/Apply/Cancel/concurrent-edit behavior. After final refinements, the 11 preview
+and metadata-editor tests and scenario 23 passed again. Six MATLAB files passed
+the parse-error check. The [default-size preview](benchmarks/session-preview-2026-10-27/preview-session-preview-780.png),
+[wide preview](benchmarks/session-preview-2026-10-27/preview-session-preview-980.png)
+and [tutorial preview](benchmarks/session-preview-2026-10-27/tutorial-preview.png)
+were visually inspected.
+
+`tests/integration/benchmarkSessionPreview(source,destination)` exercises the
+model and standalone view without writing to the source session. On the supplied
+128-channel tutorial, all 128 coordinates and three epochs were displayed. The
+median of five model evaluations was **14.7 ms**; initial hidden-window rendering
+including `drawnow` took **392 ms**. This excludes editor startup and sample reads.
+The raw file contains **243,000,720** frames; metadata declares **243,001,000**.
+Direct validation also identifies `general.duration` stored as the text `'12150'`;
+the editor's existing draft readback converts that text to a number. The standalone
+benchmark deliberately validates the stored value, so its one error does not mean
+the editor cannot parse the field. No source values were corrected automatically.
+Metadata fingerprints and raw-file size/mtime remained unchanged. See the
+[benchmark JSON](benchmarks/session-preview-2026-10-27/benchmark.json).
+
+These measurements use MATLAB R2024b Update 9/Java 11/macOS. Physical gestures,
+other platforms and full scientific pipeline validation remain separate checks.
+Region/bad-channel overlays, import/template diffs and richer inline editing are
+follow-up work; this page completes the initial preview slice.

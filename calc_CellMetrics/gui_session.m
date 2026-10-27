@@ -293,8 +293,8 @@ UI.panel.main = uipanel('Parent',UI.panel.center); % Main plot panel
 % UI.panel.bottom  = uix.HBox('Parent',UI.panel.center, 'Padding', 3); % Lower info panel
 set(UI.panel.center, 'Heights', [20 -1]); % set center panel size
 
-tabsList = {'general','epochs','animal','extracellular','spikeSorting','brainRegions','channelTags','inputs','behaviors'};
-tabsList2 = {'General','Epochs','Animal subject','Extracellular','Spike sorting','Brain regions','Tags','Time series & inputs','Behavioral tracking'};
+tabsList = {'general','epochs','animal','extracellular','spikeSorting','brainRegions','channelTags','inputs','behaviors','preview'};
+tabsList2 = {'General','Epochs','Animal subject','Extracellular','Spike sorting','Brain regions','Tags','Time series & inputs','Behavioral tracking','Preview & checks'};
 if exist('parameters','var') && ~isempty(parameters)
     tabsList = ['parameters',tabsList];
     tabsList2 = ['CellExplorer',tabsList2];
@@ -701,13 +701,17 @@ uicontrol('Parent',UI.tabs.behaviors,'Style','pushbutton','Position',[120, 5, 11
 uicontrol('Parent',UI.tabs.behaviors,'Style','pushbutton','Position',[235, 5, 110, 32],'String','Delete tracking(s)','Callback',@(src,evnt)deleteBehavior,'Units','normalized','tooltip','Delete selected tracking(s)');
 uicontrol('Parent',UI.tabs.behaviors,'Style','pushbutton','Position',[350, 5, 110, 32],'String','Duplicate tracking','Callback',@(src,evnt)duplicateBehavior,'Units','normalized','tooltip','Duplicate selected tracking(s)');
 
+% Preview controls are constructed only when first requested.
+UI.preview=[];
+set(UI.tabs.preview,'Units','normalized','Position',[0 0 1 1]);
+
 % Loading session struct into gui
 importSessionStruct
 UI.fig.Visible = 'on';
 UI.activeTab = 1;
 if exist('activeTab','var')
     idx1 = find(strcmp(tabsList,activeTab));
-    if ~isempty(UI.activeTab)
+    if ~isempty(idx1)
         UI.activeTab = idx1;
     end
 end
@@ -718,6 +722,7 @@ UI.buttons.(tabsList{UI.activeTab}).ForegroundColor = [0. 0.3 0.7];
 UI.panel.title.String = tabsList2{UI.activeTab};
 UI.fig.Name = ['Session metadata: ',session.general.name];
 uiLoaded = true;
+if strcmp(tabsList{UI.activeTab},'preview'), refreshSessionPreview; end
 uiwait(UI.fig)
 
 %% % % % % % % % % % % % % % % % % % % % %
@@ -1056,6 +1061,7 @@ uiwait(UI.fig)
         UI.buttons.(tabsList{UI.activeTab}).FontWeight = 'bold';
         UI.buttons.(tabsList{UI.activeTab}).ForegroundColor = [0. 0.3 0.7];
         UI.panel.title.String = tabsList2{UI.activeTab};
+        if strcmp(tabsList{UI.activeTab},'preview'), refreshSessionPreview; end
     end
     
     function importEpochsIntervalsFromMergePoints(~,~)
@@ -1332,17 +1338,70 @@ uiwait(UI.fig)
 
     
     function performStructValidation(~,~)
-        before = session; parametersBefore = parameters;
+        changeTab(UI.buttons.preview,[]);
+    end
+
+    function refreshSessionPreview(~,~)
+        if isempty(UI.preview) || ~isvalid(UI.preview)
+            UI.preview=ce.ui.SessionPreview(UI.tabs.preview,@refreshSessionPreview,@navigatePreviewIssue);
+        end
+        before=session; parametersBefore=parameters;
         try
             readBackFields;
-            validateDraft;
-            MsgLog('Session metadata passed editor validation.',2)
+            model=ce.data.sessionPreview(session);
+            target=sessionSaveTarget;
+            session=before; parameters=parametersBefore;
+            UI.preview.update(model,target);
         catch exception
-            session = before; parameters = parametersBefore;
-            MsgLog(exception.message,4)
+            session=before; parameters=parametersBefore;
+            UI.preview.invalid(exception);
         end
     end
-    
+
+    function navigatePreviewIssue(path)
+        if startsWith(path,'chanCoords.'), path=['extracellular.',path]; end
+        if startsWith(path,'epochs'), tab='epochs';
+        elseif startsWith(path,'extracellular'), tab='extracellular';
+        elseif startsWith(path,'spikeSorting'), tab='spikeSorting';
+        elseif startsWith(path,'animal'), tab='animal';
+        elseif startsWith(path,'brainRegions'), tab='brainRegions';
+        elseif startsWith(path,'channelTags'), tab='channelTags';
+        elseif startsWith(path,'timeSeries'), tab='inputs';
+        else, tab='general'; end
+        changeTab(UI.buttons.(tab),[]);
+        if startsWith(path,'extracellular.chanCoords')
+            UI.channelGroups.SelectedTab=UI.tabs.chanCoords;
+        end
+        for group={'electrodeGroups','spikeGroups'}
+            if contains(path,group{1})
+                UI.channelGroups.SelectedTab=UI.tabs.(group{1});
+                selectPreviewRow(UI.table.(group{1}),path);
+            end
+        end
+        if strcmp(tab,'epochs'), selectPreviewRow(UI.table.epochs,path); end
+        field=regexp(path,'[^.]+$','match','once');
+        if strcmp(path,'general.name'), field='session';
+        elseif strcmp(path,'general.basePath'), field='basepath';
+        elseif startsWith(path,'extracellular.chanCoords.'), field=['chanCoords_',field]; end
+        if isfield(UI.edit,field), uicontrol(UI.edit.(field)); end
+    end
+
+    function selectPreviewRow(table,path)
+        token=regexp(path,'\{(\d+)\}','tokens','once');
+        if isempty(token) || isempty(table.Data), return; end
+        row=str2double(token{1});
+        if row<=size(table.Data,1), table.Data(:,1)={false}; table.Data{row,1}=true; end
+    end
+
+    function target=sessionSaveTarget
+        target=fullfile(session.general.basePath,[session.general.name,'.session.mat']);
+        if strcmp(session.general.name,sessionIn.general.name) && ...
+                strcmp(ce.io.canonicalPath(session.general.basePath),ce.io.canonicalPath(basepath))
+            target=openedFile;
+        end
+        target=ce.io.canonicalPath(target);
+    end
+
     function edit_preferences_ProcessCellMetrics(~,~)
         edit preferences_ProcessCellMetrics
         MsgLog('Prerences are located in preferences_ProcessCellMetrics.m. Please rerun ProcessCellMetrics when making changes.',2)
@@ -1404,13 +1463,7 @@ uiwait(UI.fig)
         try
             readBackFields;
             validateDraft;
-            target = fullfile(session.general.basePath,[session.general.name,'.session.mat']);
-            % Retain an explicitly opened filename until name/path are edited.
-            if strcmp(session.general.name,sessionIn.general.name) && ...
-                    strcmp(ce.io.canonicalPath(session.general.basePath),ce.io.canonicalPath(basepath))
-                target = openedFile;
-            end
-            target = ce.io.canonicalPath(target);
+            target = sessionSaveTarget;
             if ~isfolder(fileparts(target))
                 [filename1,filepath1] = uiputfile('*.mat','Save session metadata',target);
                 if isequal(filename1,0) || isequal(filepath1,0)

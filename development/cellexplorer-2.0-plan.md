@@ -2020,3 +2020,47 @@ performance claim. Four changed/new MATLAB files passed the parse-error check;
 Further renderer work can target the remaining single-cell/custom plots and
 comparison backgrounds. The next planned cross-UI slice remains session-editor
 previews and validation.
+
+### Session editor draft previews and validation (2026-10-27)
+
+Implemented the initial **Preview & checks** page, also accessible through the
+existing validation menu. The lazy `ce.ui.SessionPreview` shows acquisition
+metadata, the resolved Save target, group-colored channel coordinates, an epoch
+timeline and a clickable issue table. Probe and epoch selections navigate to the
+matching editor row; issue selection opens the relevant field. Physical channel
+IDs survive missing coordinates. The probe explicitly labels its independent
+x/y scales, and the timeline marks overlaps and the declared duration.
+
+`ce.data.sessionPreview` combines existing validation with advisory cross-field
+and file-size checks, without reading binary samples. The editor reads current
+controls into a temporary draft and restores working metadata before rendering.
+Invalid text clears stale plots and reports its field. Typed edits and custom
+fields survive review; existing Save/Apply/Cancel semantics and validation rules
+are preserved. Preview and Save share the same target resolver, including an
+explicitly opened nonstandard filename. Refresh is explicit or on page entry;
+there is no background scan or automatic save.
+
+Validation: **352 component tests passed**. Live scenarios **23, 1, 2 and 3** passed
+preview/navigation, preservation and existing persistence checks. The 11 focused
+preview/editor tests and scenario 23 passed again after final refinements. Six
+MATLAB files passed the parse-error check. Default and enlarged editor previews
+and the standalone tutorial preview were visually inspected. All fixture writes
+were temporary; source metadata fingerprints and raw-file size/mtime were unchanged.
+
+The supplied tutorial displayed 128 channel positions and three epochs. Five
+model evaluations had a **14.7 ms** median; initial standalone hidden rendering
+including drawing took **392 ms**. File-size inspection found 243,000,720 frames
+against 243,001,000 declared samples. Direct stored-metadata validation also found
+the duration stored as text (`'12150'`); existing editor readback parses that value
+as numeric. Neither finding was corrected in the source. These local MATLAB
+R2024b Update 9/Java 11/macOS timings exclude editor startup and recording reads.
+See the [benchmark](benchmarks/session-preview-2026-10-27/benchmark.json),
+[default editor preview](benchmarks/session-preview-2026-10-27/preview-session-preview-780.png)
+and [tutorial preview](benchmarks/session-preview-2026-10-27/tutorial-preview.png).
+Physical gestures, other platforms and complete scientific pipeline validation
+remain separate checks.
+
+This completes the initial session-editor preview slice, not the overall UI
+modernization. Follow-up work includes region/bad-channel overlays and clearer
+import/template differences before applying changes. Remaining CellExplorer
+single-cell/custom renderers and comparison backgrounds also remain open.

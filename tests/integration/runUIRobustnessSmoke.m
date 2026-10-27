@@ -25,9 +25,22 @@ for scenario=scenarios
     fprintf('Starting UI smoke scenario %d.\n',scenario);
     completed=false; phase=0; metadataVisits=0;
     session=original; session.general.basePath=folder;
-    if scenario<=3
+    if scenario==23
+        session.general.duration=2; session.extracellular.nChannels=4;
+        session.extracellular.sr=100; session.extracellular.nSamples=200;
+        session.extracellular.precision='int16'; session.extracellular.fileName='preview.dat';
+        session.extracellular.nElectrodeGroups=2; session.extracellular.nSpikeGroups=2;
+        session.extracellular.electrodeGroups=struct('channels',{{[1 3],[2 4]}});
+        session.extracellular.spikeGroups=struct('channels',{{[1 2],[3 4]}});
+        session.extracellular.chanCoords=struct('x',[0 nan 20 20],'y',[0 0 0 20]);
+        session.spikeSorting={}; session.brainRegions=struct; session.channelTags=struct;
+        session.epochs={struct('name','First','startTime',0,'stopTime',1.2),struct('name','Second','startTime',1,'stopTime',2)};
+        session.custom.previewSentinel=[1 nan 3];
+        fid=fopen(fullfile(folder,'preview.dat'),'w'); fwrite(fid,zeros(4,200),'int16'); fclose(fid);
+    end
+    if scenario<=3 || scenario==23
         file=fullfile(folder,[name,'.session.mat']);
-        if scenario==1, file=fullfile(folder,'edited-metadata.mat'); end
+        if ismember(scenario,[1 23]), file=fullfile(folder,'edited-metadata.mat'); end
         ce.io.writeMat(file,struct('session',session));
         baseline=ce.pipeline.fileFingerprint(file);
     else
@@ -110,7 +123,7 @@ for scenario=scenarios
     if scenario==17, extensions={struct('id','extensionDemo','tab','other','build',@smokeSidebarSection)}; end
     setappdata(0,'ceUIRobustnessCallback',@exercise);
     try
-        if scenario==1, [returned,~,status]=gui_session('edited-metadata.mat');
+        if ismember(scenario,[1 23]), [returned,~,status]=gui_session('edited-metadata.mat');
         elseif scenario<=3, [returned,~,status]=gui_session(session);
         else, NeuroScope2('basepath',folder,'basename','synthetic','layoutPreferencesFile',fullfile(folder,'layout.mat'),'sidebarExtensions',extensions); end
     catch exception
@@ -119,7 +132,7 @@ for scenario=scenarios
     rmappdata(0,'ceUIRobustnessCallback');
     if ~isempty(failure), rethrow(failure); end
     assert(completed,'GUI test did not complete.');
-    if scenario==1 || scenario==3
+    if ismember(scenario,[1 3 23])
         assert(status==0 && isequaln(returned,session),'Cancel/close must restore input metadata.');
     elseif scenario==2
         assert(status==1 && strcmp(returned.general.notes,'apply without saving'));
@@ -145,15 +158,44 @@ summary.sourceUnchanged=true; disp(summary);
             end
         end
         for candidate=figs(:)'
-            if (scenario<=3 && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
+            if ((scenario<=3 || scenario==23) && startsWith(candidate.Name,'Session metadata')) || (scenario>3 && startsWith(candidate.Name,'NeuroScope2'))
                 fig=candidate; break
             end
         end
         if isempty(fig), error('test:MissingFigure','The GUI reached its wait boundary without a figure.'); end
         try
-            if scenario<=3
+            if scenario<=3 || scenario==23
                 s=state(findCallback(fig,'performStructValidation'));
-                if scenario==1
+                if scenario==23
+                    assert(isempty(s.UI.preview),'Preview must be lazy.');
+                    before=s.session; rawHash=ce.pipeline.fileFingerprint(fullfile(folder,'preview.dat'));
+                    s.UI.edit.notes.String='Unsaved preview notes'; s.UI.edit.sr.String='invalid';
+                    s.UI.buttons.preview.Callback(s.UI.buttons.preview,[]);
+                    current=state(findCallback(fig,'performStructValidation')); view=current.UI.preview;
+                    assert(isempty(view.Model) && strcmp(view.Checks(1).path,'extracellular.sr'));
+                    assert(isequaln(current.session,before) && strcmp(current.UI.edit.notes.String,'Unsaved preview notes'));
+                    view.Issues.CellSelectionCallback([],struct('Indices',[1 2]));
+                    current=state(findCallback(fig,'performStructValidation')); assert(strcmp(current.tabsList{current.UI.activeTab},'extracellular'));
+                    s.UI.edit.sr.String='100'; s.UI.buttons.preview.Callback(s.UI.buttons.preview,[]);
+                    assert(view.Model.report.valid && view.Model.fileBytes==1600 && isequal(view.Model.probe.ids,[1;3;4]));
+                    assert(contains(view.Target.String,'edited-metadata.mat') && any(strcmp({view.Checks.code},'EpochOverlap')));
+                    view.Groups.Value=2; view.Groups.Callback([],[]);
+                    view.Probe.ButtonDownFcn([],struct('IntersectionPoint',[20 0 0]));
+                    assert(s.UI.channelGroups.SelectedTab==s.UI.tabs.spikeGroups && s.UI.table.spikeGroups.Data{2,1});
+                    s.UI.buttons.preview.Callback(s.UI.buttons.preview,[]);
+                    rows=findobj(view.EpochAxes,'Type','patch'); rows(1).ButtonDownFcn([],[]);
+                    assert(any([s.UI.table.epochs.Data{:,1}]));
+                    % Cross-field warnings are advisory and the preview never writes.
+                    s.UI.edit.nSamples.String='199'; s.UI.buttons.preview.Callback(s.UI.buttons.preview,[]);
+                    assert(any(strcmp({view.Checks.code},'SampleCountMismatch')));
+                    assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)));
+                    assert(strcmp(rawHash,ce.pipeline.fileFingerprint(fullfile(folder,'preview.dat'))));
+                    current=state(findCallback(fig,'performStructValidation')); assert(isequaln(current.session,before));
+                    for size1={[980 740],[780 550]}
+                        fig.Position=[50 50 size1{1}]; drawnow; capture(fig,sprintf('session-preview-%d',size1{1}(1)));
+                    end
+                    s.UI.button.cancel.Callback([],[]);
+                elseif scenario==1
                     s.UI.edit.sr.String='not-a-number'; s.UI.button.save.Callback([],[]);
                     assert(strcmp(baseline,ce.pipeline.fileFingerprint(file)));
                     s.UI.button.ok.Callback([],[]); assert(isgraphics(fig));
