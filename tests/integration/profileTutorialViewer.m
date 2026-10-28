@@ -84,7 +84,7 @@ cleanupEnvironment(oldDirectory,oldPath,folder,existingFigures);
         end
     end
     function writeStub(name,body)
-        fid=fopen(fullfile(folder,[name,'.m']),'w'); fprintf(fid,'%s\n',body); fclose(fid);
+        writeMigrationStub(folder,name,body);
     end
 end
 

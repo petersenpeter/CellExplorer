@@ -9,7 +9,7 @@ switch lower(extension)
     case '.nwb'
         % MatNWB and its specifications remain in the legacy tree until their
         % format-specific migration has coverage.
-        ce.io.writeAtomic(file, @(temporary) saveCellMetrics2nwb(cell_metrics, temporary), @verifyNwb);
+        ce.io.writeAtomic(file, @(temporary) ce.io.nwb.writeCellMetrics(cell_metrics, temporary), @verifyNwb);
     otherwise
         error('ce:io:UnsupportedFormat', 'Unsupported cell metrics file format: %s', file);
 end

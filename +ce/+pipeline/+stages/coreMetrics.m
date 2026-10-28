@@ -48,7 +48,7 @@ for j = 1:count
     end
     temp = histcounts(times,edges)/binSize;
     patch.responseCurves.firingRateAcrossTime{j} = temp(:);
-    patch.firingRateGiniCoeff(j) = ce.metrics.calc_gini(temp);
+    patch.firingRateGiniCoeff(j) = ce.metrics.computeGini(temp);
     patch.firingRateCV(j) = std(temp(:))./mean(temp(:));
     patch.firingRateInstability(j) = median(abs(diff(temp(:))))./mean(temp(:));
     tau = diff(times);

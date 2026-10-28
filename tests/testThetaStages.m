@@ -7,7 +7,7 @@ folder = tempname; mkdir(folder);
 testCase.TestData.folder = folder; testCase.TestData.path = path;
 root = fileparts(fileparts(mfilename('fullpath')));
 copyfile(fullfile(root,'tests','fixtures','thetaLegacyReference.m.txt'),fullfile(folder,'thetaLegacyReference.m'));
-addpath(folder,fullfile(root,'util'),fullfile(root,'calc_CellMetrics','Helpers'));
+addpath(folder,fullfile(root,'util'),fullfile(root,'compatibility','vendor','fma'));
 session.general = struct('name','synthetic','basePath',folder);
 session.extracellular = struct('sr',20000,'srLfp',1250,'nChannels',2,'leastSignificantBit',.195);
 session.channelTags.Theta.channels = 2;

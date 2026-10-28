@@ -104,7 +104,7 @@ disp(rmfield(result,'snapshots'));
         end
     end
     function writeStub(name,text)
-        fid=fopen(fullfile(folder,[name,'.m']),'w'); closer=onCleanup(@() fclose(fid)); %#ok<NASGU>
+        writeMigrationStub(folder,name,text);
         fprintf(fid,'%s\n',text);
     end
 end

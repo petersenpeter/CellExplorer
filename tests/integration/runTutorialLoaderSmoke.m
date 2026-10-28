@@ -2,7 +2,7 @@ function summary = runTutorialLoaderSmoke(source, baselineFunction)
 %RUNTUTORIALLOADERSMOKE Compare complete batches from read-only tutorial copies.
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 originalPath = path; pathCleanup = onCleanup(@() path(originalPath));
-addpath(root,fullfile(root,'calc_CellMetrics'));
+addpath(root,genpath(fullfile(root,'compatibility')));
 basename = ce.io.basenameFromBasepath(source);
 sourceFile = fullfile(source,[basename,'.cell_metrics.cellinfo.mat']);
 sourceHash = ce.pipeline.fileFingerprint(sourceFile);

@@ -10,7 +10,7 @@ for record = inputs.records
     for name = fieldnames(preferences)'
         options = [options,{name{1},preferences.(name{1})}];
     end
-    psth = calc_PSTH(record.data,inputs.spikes,options{:},'eventName',record.name,'plots',showFigures);
+    psth = ce.metrics.computePsth(record.data,inputs.spikes,options{:},'eventName',record.name,'plots',showFigures);
     if size(psth.responsecurve,2) ~= numel(inputs.spikes.times)
         error('ce:pipeline:InvalidPsthOutput','PSTH cell count differs from spike identities for %s.',record.name);
     end

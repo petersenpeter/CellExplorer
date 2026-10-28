@@ -15,7 +15,7 @@ for record = inputs.records
     for name = fieldnames(states)'
         intervals = states.(name{1});
         if isempty(intervals), continue; end
-        statespikes = cellfun(@(X) ce_InIntervals(X,double(intervals)),allspikes.times,'UniformOutput',false);
+        statespikes = cellfun(@(X) ce.processing.intervals.findMembershipLegacy(X,double(intervals)),allspikes.times,'UniformOutput',false);
         patch.(['firingRate_',name{1}]) = cellfun(@(X) sum(X),statespikes) / sum(diff(intervals'));
         ISIs = cellfun(@(X,Y) X(Y(2:end-1)),allspikes.ISIs,statespikes,'UniformOutput',false);
         patch.(['firingRateISI_',name{1}]) = 1./cellfun(@median,ISIs);

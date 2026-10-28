@@ -40,7 +40,7 @@ function ccf=generateCommonCoordinates(session,varargin)
             chanCoords1.z = chanCoords1.z(:);
 
             % Calculating the common coordinates
-            ccf1(i) = bregma_to_CCF(chanCoords1,implantCoordinate,'plots',plots);
+            ccf1(i) = ce.processing.transformBregmaToCcf(chanCoords1,implantCoordinate,'plots',plots);
 
             % Adding
             if plots, text(ccf1(i).implantVector(1,1),ccf1(i).implantVector(1,3),ccf1(i).implantVector(1,2),num2str(i),'HorizontalAlignment','center','VerticalAlignment','bottom'); end
@@ -54,5 +54,5 @@ function ccf=generateCommonCoordinates(session,varargin)
         end
 
         % Saving the ccf to a basename.ccf.channelInfo.mat file
-        if p.Results.saveMat, saveStruct(ccf,'channelInfo','session',session); end
+        if p.Results.saveMat, ce.io.saveStruct(ccf,'channelInfo','session',session,'dataName','ccf'); end
     end

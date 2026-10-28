@@ -15,7 +15,7 @@ end
 metrics = orderfields(metrics);
 
 if any(contains(parameters.removeMetrics,{'deepSuperficial'}))
-    dispLog('Removing deepSuperficial metrics',basename)
+    ce.pipeline.logMessage('Removing deepSuperficial metrics',basename)
     field2remove = {'deepSuperficial','deepSuperficialDistance'};
     test = isfield(metrics,field2remove);
     metrics = rmfield(metrics,field2remove(test));

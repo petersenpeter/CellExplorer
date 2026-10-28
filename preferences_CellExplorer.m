@@ -101,7 +101,7 @@ UI.preferences.cellTypes = {'Unknown','Pyramidal Cell','Narrow Interneuron','Wid
 UI.preferences.deepSuperficial = {'Unknown','Cortical','Deep','Superficial'};
 UI.preferences.tags = {'Good','Bad','Noise','InverseSpike'};
 UI.preferences.groundTruth = {'PV','NOS1','GAT1','SST','Axoaxonic'};
-UI.preferences.groupDataMarkers = ce_append(["o","d","s","*","+"],["m","k","g"]'); 
+UI.preferences.groupDataMarkers = ce.ui.appendStrings(["o","d","s","*","+"],["m","k","g"]');
 
 UI.preferences.putativeConnectingMarkers = {'k','m','c','b'}; % 1) Excitatory, 2) Inhibitory, 3) Receiving Excitation, 4) receiving Inhibition, 
 UI.preferences.groundTruthMarker = 'o'; % Supports any Matlab marker symbols: https://www.mathworks.com/help/matlab/creating_plots/create-line-plot-with-markers.html

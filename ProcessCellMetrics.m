@@ -156,16 +156,16 @@ end
 if ~exist('session','var')
     basename = ce.io.basenameFromBasepath(basepath);
     if exist(fullfile(basepath,[basename,'.session.mat']),'file')
-        dispLog(['Loading ',basename,'.session.mat from basepath'],basename);
+        ce.pipeline.logMessage(['Loading ',basename,'.session.mat from basepath'],basename);
         load(fullfile(basepath,[basename,'.session.mat']),'session');
         session.general.basePath = basepath;
     elseif exist(fullfile(basepath,'session.mat'),'file')
-        dispLog('Loading session.mat from basepath',basename);
+        ce.pipeline.logMessage('Loading session.mat from basepath',basename);
         load(fullfile(basepath,'session.mat'),'session');
         session.general.basePath = basepath;
     else
         cd(basepath)
-        session = sessionTemplate(basepath);
+        session = ce.ui.session.prepareSession(basepath);
         parameters.showGUI = true;
     end
 end
@@ -218,9 +218,9 @@ end
 if parameters.showGUI
     session.general.basePath = basepath;
     parameters.preferences = preferences;
-    [session,parameters,status] = gui_session(session,parameters);
+    [session,parameters,status] = ce.ui.session.editSession(session,parameters);
     if status==0
-        dispLog('Cell metrics processing canceled by user',basename)
+        ce.pipeline.logMessage('Cell metrics processing canceled by user',basename)
         return
     end
     basename = session.general.name;
@@ -263,18 +263,18 @@ sr = session.extracellular.sr;
 managedWaveforms = parameters.getWaveformsFromDat && any(contains(parameters.metrics,{'waveform_metrics','all'})) && ...
     ~any(contains(parameters.excludeMetrics,{'waveform_metrics'}));
 if ~isempty(parameters.spikes)
-    dispLog('Using spikes provided as input',basename)
+    ce.pipeline.logMessage('Using spikes provided as input',basename)
     spikes{1} = parameters.spikes;
     parameters.spikes = [];
 else
-    dispLog('Getting spikes',basename)
-    spikes{1} = ce.pipeline.withRandomSeed(parameters.randomSeed,@() loadSpikes('session',session,'labelsToRead',preferences.loadSpikes.labelsToRead,'getWaveformsFromDat',parameters.getWaveformsFromDat && ~managedWaveforms,'forceReload',parameters.forceReloadSpikes,'showWaveforms',parameters.showWaveforms));
+    ce.pipeline.logMessage('Getting spikes',basename)
+    spikes{1} = ce.pipeline.withRandomSeed(parameters.randomSeed,@() ce.pipeline.loadSpikes('session',session,'labelsToRead',preferences.loadSpikes.labelsToRead,'getWaveformsFromDat',parameters.getWaveformsFromDat && ~managedWaveforms,'forceReload',parameters.forceReloadSpikes,'showWaveforms',parameters.showWaveforms));
 end
 if parameters.getWaveformsFromDat && ~managedWaveforms && (ce.pipeline.needsWaveforms(spikes{1}) || parameters.forceReloadSpikes)
     if parameters.headless
-        spikes{1} = ce.pipeline.withRandomSeed(parameters.randomSeed,@() getWaveformsFromDat(spikes{1},session,'showWaveforms',false,'saveMat',parameters.saveMat));
+        spikes{1} = ce.pipeline.withRandomSeed(parameters.randomSeed,@() ce.processing.waveforms.extractFromDat(spikes{1},session,'showWaveforms',false,'saveMat',parameters.saveMat));
     else
-        spikes{1} = ce.pipeline.withRandomSeed(parameters.randomSeed,@() loadSpikes('forceReload',true,'spikes',spikes{1},'session',session,'labelsToRead',preferences.loadSpikes.labelsToRead,'showWaveforms',parameters.showWaveforms));
+        spikes{1} = ce.pipeline.withRandomSeed(parameters.randomSeed,@() ce.pipeline.loadSpikes('forceReload',true,'spikes',spikes{1},'session',session,'labelsToRead',preferences.loadSpikes.labelsToRead,'showWaveforms',parameters.showWaveforms));
     end
 end
 
@@ -286,7 +286,7 @@ if ~isfield(spikes{1},'total')
     spikes{1}.total = cellfun(@(X) length(X),spikes{1}.times);
 end
 if ~isfield(spikes{1},'spindices')
-    spikes{1}.spindices = generateSpinDices(spikes{1}.times);
+    spikes{1}.spindices = ce.processing.buildSpikeIndices(spikes{1}.times);
 end
 
 if ~isfield(spikes{1},'cluID')
@@ -298,9 +298,9 @@ if ~isempty(parameters.restrictToIntervals)
     if size(parameters.restrictToIntervals,2) ~= 2
         error('restrictToIntervals has to be a Nx2 matrix')
     else
-        dispLog('Restricting analysis to provided intervals',basename)
+        ce.pipeline.logMessage('Restricting analysis to provided intervals',basename)
         
-        spikes_indices = cellfun(@(X) ce_InIntervals(X,double(parameters.restrictToIntervals)),spikes{1}.times,'UniformOutput',false);
+        spikes_indices = cellfun(@(X) ce.processing.intervals.findMembershipLegacy(X,double(parameters.restrictToIntervals)),spikes{1}.times,'UniformOutput',false);
         spikes{1}.times = cellfun(@(X,Y) X(Y),spikes{1}.times,spikes_indices,'UniformOutput',false);
         if isfield(spikes{1},'ts')
             spikes{1}.ts = cellfun(@(X,Y) X(Y),spikes{1}.ts,spikes_indices,'UniformOutput',false);
@@ -324,7 +324,7 @@ if ~isempty(parameters.restrictToIntervals)
         if isempty(spikes{1}.total)
             error(['CellExplorer: No spikes in the specified interval (' num2str(parameters.restrictToIntervals(1)) ,' - ', num2str(parameters.restrictToIntervals(2)),')'])
         end
-        spikes{1}.spindices = generateSpinDices(spikes{1}.times);
+        spikes{1}.spindices = ce.processing.buildSpikeIndices(spikes{1}.times);
     end
 end
 
@@ -334,7 +334,7 @@ if parameters.excludeManipulationIntervals
     manipulationFiles = {manipulationFiles.name};
     manipulationFiles(find(contains(manipulationFiles,parameters.ignoreManipulationTypes)))=[];
     if ~isempty(manipulationFiles)
-        dispLog('Excluding manipulation events',basename)
+        ce.pipeline.logMessage('Excluding manipulation events',basename)
         for iEvents = 1:length(manipulationFiles)
             eventName = strsplit(manipulationFiles{iEvents},'.'); 
             eventName = eventName{end-2};
@@ -356,7 +356,7 @@ if ~isempty(parameters.excludeIntervals)
     else
         disp(['  Excluding ',num2str(size(parameters.excludeIntervals,1)),' intervals in spikes (' num2str(sum(diff(parameters.excludeIntervals'))),' seconds)'])
         spikes{2} = spikes{1};
-        spikes_indices = cellfun(@(X) ~ce_InIntervals(X,double(parameters.excludeIntervals)),spikes{1}.times,'UniformOutput',false);
+        spikes_indices = cellfun(@(X) ~ce.processing.intervals.findMembershipLegacy(X,double(parameters.excludeIntervals)),spikes{1}.times,'UniformOutput',false);
         spikes{2}.times = cellfun(@(X,Y) X(Y),spikes{1}.times,spikes_indices,'UniformOutput',false);
         if isfield(spikes{1},'ts')
             try 
@@ -370,7 +370,7 @@ if ~isempty(parameters.excludeIntervals)
             spikes{2}.amplitudes = cellfun(@(X,Y) X(Y),spikes{1}.amplitudes,spikes_indices,'UniformOutput',false);
         end
         spikes{2}.total = cell2mat(cellfun(@(X,Y) length(X),spikes{2}.times,'UniformOutput',false));
-        spikes{2}.spindices = generateSpinDices(spikes{2}.times);
+        spikes{2}.spindices = ce.processing.buildSpikeIndices(spikes{2}.times);
     end
 else
     parameters.metricsToExcludeManipulationIntervals = {'none'};
@@ -382,7 +382,7 @@ end
 
 saveAsFullfile = fullfile(basepath,[basename,'.',parameters.saveAs,'.cellinfo.',parameters.fileFormat]);
 if exist(saveAsFullfile,'file') && ~parameters.forceReload
-    dispLog(['Loading existing metrics: ' saveAsFullfile],basename)
+    ce.pipeline.logMessage(['Loading existing metrics: ' saveAsFullfile],basename)
     loadedMetrics = load(saveAsFullfile,'cell_metrics');
     cell_metrics = loadedMetrics.cell_metrics;
 elseif exist(fullfile(basepath,[parameters.saveAs,'.',parameters.fileFormat]),'file') && ~parameters.forceReload
@@ -450,7 +450,7 @@ if any(contains(parameters.metrics,{'waveform_metrics','all'})) && ~any(contains
         for name = {'maxWaveformCh1','maxWaveformCh','shankID','peakVoltage'}
             cell_metrics.(name{1}) = spikes{spkExclu}.(name{1});
         end
-        dispLog(['Waveform extraction: ',result.status,' (',result.reason,')'],basename);
+        ce.pipeline.logMessage(['Waveform extraction: ',result.status,' (',result.reason,')'],basename);
     else
         stageResults = [stageResults,ce.pipeline.stageResult('waveform_extraction','skipped','cached_spikes_requested')];
     end
@@ -464,7 +464,7 @@ if any(contains(parameters.metrics,{'waveform_metrics','all'})) && ~any(contains
     if strcmp(result.status,'failed')
         error('ce:pipeline:StageFailed','Stage %s failed (%s): %s',result.name,result.error.identifier,result.error.message);
     end
-    dispLog(['Waveform shape: ',result.status,' (',result.reason,')'],basename);
+    ce.pipeline.logMessage(['Waveform shape: ',result.status,' (',result.reason,')'],basename);
     field2remove = {'derivative_TroughtoPeak','filtWaveform','filtWaveform_std','rawWaveform','rawWaveform_std','timeWaveform'};
     cell_metrics = rmfield(cell_metrics,field2remove(isfield(cell_metrics,field2remove)));
 
@@ -479,7 +479,7 @@ if any(contains(parameters.metrics,{'waveform_metrics','all'})) && ~any(contains
     if strcmp(result.status,'failed')
         error('ce:pipeline:StageFailed','Stage %s failed (%s): %s',result.name,result.error.identifier,result.error.message);
     end
-    dispLog(['Waveform localization: ',result.status,' (',result.reason,')'],basename);
+    ce.pipeline.logMessage(['Waveform localization: ',result.status,' (',result.reason,')'],basename);
 else
     stageResults = [stageResults,ce.pipeline.stageResult('waveform_extraction','skipped','not_requested'), ...
         ce.pipeline.stageResult('waveform_shape','skipped','not_requested'), ...
@@ -494,11 +494,11 @@ end
 %
 % if any(contains(parameters.metrics,{'PCA_features','all'})) && ~any(contains(parameters.excludeMetrics,{'PCA_features'}))
 %     spkExclu = setSpkExclu('PCA_features',parameters);
-%     dispLog('PCA classifications: Isolation distance, L-Ratio',basename)
+%     ce.pipeline.logMessage('PCA classifications: Isolation distance, L-Ratio',basename)
 %     if ~all(isfield(cell_metrics,{'isolationDistance66','lRatio'})) || parameters.forceReload == true
 %         if strcmp(session.spikeSorting{1}.method,{'Neurosuite','KlustaKwik'})
 %             disp('Getting PCA features for KlustaKwik')
-%             PCA_features = LoadNeurosuiteFeatures(spikes,session,parameters.excludeIntervals); %(session.spikeSorting{1}.relativePath,basename,sr,parameters.excludeIntervals);
+%             PCA_features = ce.ui.imports.importNeurosuiteFeatures(spikes,session,parameters.excludeIntervals); %(session.spikeSorting{1}.relativePath,basename,sr,parameters.excludeIntervals);
 %             for j = 1:cell_metrics.general.cellCount
 %                 cell_metrics.isolationDistance(j) = PCA_features.isolationDistance(find(PCA_features.UID == spikes{spkExclu}.UID(j)));
 %                 cell_metrics.lRatio(j) = PCA_features.lRatio(find(PCA_features.UID == spikes{spkExclu}.UID(j)));
@@ -520,7 +520,7 @@ end
 %             disp('Getting masked PCA features for MaskedKlustakwik')
 %             [clusterIDs, unitQuality, contaminationRate] = sqKwik.maskedClusterQuality(basepath);
 %             keyboard
-% %             getPCAfeatures(session)
+% %             ce.processing.waveforms.computePcaFeatures(session)
 % %             disp('  No PCAs available')
 %         end
 %     end
@@ -552,7 +552,7 @@ if any(contains(parameters.metrics,{'acg_metrics','all'})) && ~any(contains(para
     if strcmp(result.status,'failed')
         error('ce:pipeline:StageFailed','Stage %s failed (%s): %s',result.name,result.error.identifier,result.error.message);
     end
-    dispLog(['ACG metrics: ',result.status,' (',result.reason,')'],basename);
+    ce.pipeline.logMessage(['ACG metrics: ',result.status,' (',result.reason,')'],basename);
 else
     stageResults = [stageResults,ce.pipeline.stageResult('acg_metrics','skipped','not_requested')];
 end
@@ -563,7 +563,7 @@ end
 
 if any(contains(parameters.metrics,{'monoSynaptic_connections','all'})) && ~any(contains(parameters.excludeMetrics,{'monoSynaptic_connections'}))
     spkExclu = setSpkExclu('monoSynaptic_connections',parameters);
-    dispLog('MonoSynaptic connections',basename)
+    ce.pipeline.logMessage('MonoSynaptic connections',basename)
     [mono_res,result,monoPersistence] = ce.pipeline.prepareMonoSyn(spikes{spkExclu},session,parameters,spkExclu);
     stageResults = [stageResults,result];
     if strcmp(result.status,'failed')
@@ -571,10 +571,10 @@ if any(contains(parameters.metrics,{'monoSynaptic_connections','all'})) && ~any(
     end
     cell_metrics.general.processinginfo.stages.monosynaptic_detection = result.provenance;
     if ~monoPersistence.reviewRetained && ~isempty(monoPersistence.expectedHash)
-        dispLog('Previous monosynaptic file has changed or unverified provenance; it will be archived on save. Previous selections were not applied.',basename);
+        ce.pipeline.logMessage('Previous monosynaptic file has changed or unverified provenance; it will be archived on save. Previous selections were not applied.',basename);
     end
     if parameters.manualAdjustMonoSyn && (strcmp(result.status,'completed') || parameters.forceReload)
-        dispLog('Loading MonoSynaptic GUI for manual adjustment',basename);
+        ce.pipeline.logMessage('Loading MonoSynaptic GUI for manual adjustment',basename);
         mono_res = ce.ui.reviewMonoSyn(mono_res);
     end
     selection = ce.curation.validateMonoSynSelection(mono_res,ce.pipeline.monoSynAutomatic(mono_res));
@@ -589,7 +589,7 @@ if any(contains(parameters.metrics,{'monoSynaptic_connections','all'})) && ~any(
         error('ce:pipeline:StageFailed','Stage %s failed (%s): %s',result.name,result.error.identifier,result.error.message);
     end
     cell_metrics.general.processinginfo.monosynapticReview = mono_res.processinginfo.review;
-    dispLog(['Monosynaptic metrics: ',result.status,' (',result.reason,')'],basename);
+    ce.pipeline.logMessage(['Monosynaptic metrics: ',result.status,' (',result.reason,')'],basename);
 else
     stageResults = [stageResults,ce.pipeline.stageResult('monosynaptic_detection','skipped','not_requested'), ...
         ce.pipeline.stageResult('monosynaptic_metrics','skipped','not_requested')];
@@ -603,10 +603,10 @@ spkExclu = setSpkExclu('deepSuperficial',parameters);
 [cell_metrics,deepResult] = ce.pipeline.runDeepSuperficial(cell_metrics,spikes{spkExclu},session,parameters);
 stageResults = [stageResults,deepResult];
 if ~strcmp(deepResult.status,'skipped')
-    dispLog(['Deep/superficial: ',deepResult.status,' (',deepResult.reason,')'],basename);
+    ce.pipeline.logMessage(['Deep/superficial: ',deepResult.status,' (',deepResult.reason,')'],basename);
     review = cell_metrics.general.processinginfo.deepSuperficialReview;
     if review.preservedCellCount > 0
-        dispLog(['Deep/superficial: preserving annotations for ',num2str(review.preservedCellCount),' cells (',review.status,')'],basename);
+        ce.pipeline.logMessage(['Deep/superficial: preserving annotations for ',num2str(review.preservedCellCount),' cells (',review.status,')'],basename);
     end
 end
 
@@ -618,7 +618,7 @@ end
 stageResults = [stageResults,thetaResults];
 for thetaResult = thetaResults
     if ~strcmp(thetaResult.status,'skipped')
-        dispLog([thetaResult.name,': ',thetaResult.status,' (',thetaResult.reason,')'],basename);
+        ce.pipeline.logMessage([thetaResult.name,': ',thetaResult.status,' (',thetaResult.reason,')'],basename);
     end
 end
 
@@ -630,7 +630,7 @@ end
 stageResults = [stageResults,importResults];
 for importResult = importResults
     if ~strcmp(importResult.status,'skipped')
-        dispLog([importResult.name,': ',importResult.status,' (',importResult.reason,')'],basename);
+        ce.pipeline.logMessage([importResult.name,': ',importResult.status,' (',importResult.reason,')'],basename);
     end
 end
 
@@ -652,7 +652,7 @@ end
 stageResults = [stageResults,intervalResults];
 for intervalResult = intervalResults
     if ~strcmp(intervalResult.status,'skipped')
-        dispLog([intervalResult.name,': ',intervalResult.status,' (',intervalResult.reason,')'],basename);
+        ce.pipeline.logMessage([intervalResult.name,': ',intervalResult.status,' (',intervalResult.reason,')'],basename);
     end
 end
 
@@ -679,7 +679,7 @@ cell_metrics = ce.pipeline.runCustomCalculations(cell_metrics,session,spikes,par
 [cell_metrics,classResult] = ce.pipeline.runCellClass(cell_metrics,spikes{1},session,parameters);
 stageResults = [stageResults,classResult];
 if ~strcmp(classResult.status,'skipped')
-    dispLog(['CellClass import: ',classResult.status,' (',classResult.reason,')'],basename);
+    ce.pipeline.logMessage(['CellClass import: ',classResult.status,' (',classResult.reason,')'],basename);
 end
 
 %% % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
@@ -690,7 +690,7 @@ spkExclu = setSpkExclu('other_metrics',parameters);
 [cell_metrics,session] = ce.pipeline.updateMetadata(cell_metrics,spikes{spkExclu},session);
 [cell_metrics,coreResult] = ce.pipeline.runCoreMetrics(cell_metrics,spikes{spkExclu},parameters,preferences,spkExclu);
 stageResults = [stageResults,coreResult];
-dispLog(['Core metrics: ',coreResult.status,' (',coreResult.reason,')'],basename);
+ce.pipeline.logMessage(['Core metrics: ',coreResult.status,' (',coreResult.reason,')'],basename);
 
 if ~isfield(cell_metrics,'labels')
     cell_metrics.labels = repmat({''},1,cell_metrics.general.cellCount);
@@ -701,7 +701,7 @@ end
 % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
 
 if ~isfield(cell_metrics,'putativeCellType') || ~ parameters.keepCellClassification
-    dispLog(['Cell-type classification schema: ' preferences.putativeCellType.classification_schema],basename)
+    ce.pipeline.logMessage(['Cell-type classification schema: ' preferences.putativeCellType.classification_schema],basename)
     putativeCellType = celltype_classification.(preferences.putativeCellType.classification_schema)(cell_metrics,preferences);
     if all(size(putativeCellType)==[1,cell_metrics.general.cellCount]) && iscell(putativeCellType)
         cell_metrics.putativeCellType = putativeCellType;
@@ -734,7 +734,7 @@ else
 end
 
 if parameters.submitToDatabase && enableDatabase && isfield(cell_metrics,'spikeSortingID')
-    dispLog('Submitting cells to database',basename);
+    ce.pipeline.logMessage('Submitting cells to database',basename);
     if parameters.debugMode
         cell_metrics = db_submit_cells(cell_metrics,session);
         session = db_update_session(session,'forceReload',true);
@@ -778,7 +778,7 @@ end
 if exist('waveformCache','var')
     outputs.waveforms = struct('file',waveformCacheFile,'data',waveformCache);
 end
-if parameters.saveMat, dispLog(['Saving cells to: ',saveAsFullfile],basename); end
+if parameters.saveMat, ce.pipeline.logMessage(['Saving cells to: ',saveAsFullfile],basename); end
 if ~isempty(spikeImportPreparation)
     if ~parameters.saveMat, ce.pipeline.verifySpikeImport(spikeImportPreparation.pending); end
     outputs.spikeImport = spikeImportPreparation;
@@ -846,8 +846,8 @@ if parameters.summaryFigures
     end
 end
 
-dispLog(['Cell metrics calculations complete. Elapsed time is ', num2str(toc(timerCalcMetrics),5),' seconds.'],basename)
-trackGoogleAnalytics('ProcessCellMetrics',2.1); % Anonymous tracking of usage
+ce.pipeline.logMessage(['Cell metrics calculations complete. Elapsed time is ', num2str(toc(timerCalcMetrics),5),' seconds.'],basename)
+ce.integrations.trackUsage('ProcessCellMetrics',2.1); % Anonymous tracking of usage
 
 end
 

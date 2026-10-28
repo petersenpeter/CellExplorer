@@ -95,7 +95,7 @@ summary=struct('cells',count,'groundTruthExport',true,'monosynapticSave',true,'p
         end
     end
     function writeStub(name,value)
-        fid=fopen(fullfile(folder,[name,'.m']),'w'); c=onCleanup(@() fclose(fid)); fprintf(fid,'%s\n',value);
+        writeMigrationStub(folder,name,value);
     end
 end
 function fun=callback(viewer,label)

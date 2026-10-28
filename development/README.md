@@ -74,7 +74,7 @@ baseline, not a new minimum MATLAB version for the entire application.
 - `ce.metrics` owns the migrated Gini, spatial splitter, log ISI and waveform
   calculations. Their implementations are unchanged, including plotting defaults.
 
-Legacy functions remain in `calc_CellMetrics` and forward to these APIs. Keep the
+Legacy functions remain in `compatibility` and forward to these APIs. Keep the
 repository root on the MATLAB path so package functions resolve. Existing
 `addpath(genpath(...))` installations continue to work. Most migrated data/I/O
 components need only the repository root. Phy import also uses the bundled
@@ -174,7 +174,7 @@ profileSummary = profileTutorialViewer('/path/to/tutorial/session', 10);
 
 This integration check needs the recording and the relevant MATLAB toolboxes. It
 is not part of CI and does not exercise raw waveform extraction or every metric
-stage. Keep the current checkout's root and `calc_CellMetrics` ahead of older
+stage. Keep the current checkout's root and `compatibility` ahead of older
 CellExplorer installations on the MATLAB path when running interactive checks.
 
 ## Stage execution and cache provenance

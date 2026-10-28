@@ -10,7 +10,7 @@ addpath(genpath(root));
 % Run an exact viewer copy so comparison caches remain inside the fixture.
 copyfile(fullfile(root,'CellExplorer.m'),fullfile(folder,'CellExplorer.m'));
 clear CellExplorer
-setappdata(0,'ceViewerSmokeMetricsLabels',@metrics_labels);
+setappdata(0,'ceViewerSmokeMetricsLabels',@ce.data.getMetricLabels);
 setappdata(0,'ceViewerSmokeUiwait',@uiwait);
 writeStub('uiwait',sprintf(['function uiwait(varargin)\n', ...
     'fig=varargin{1};\n', ...
@@ -242,7 +242,7 @@ disp(summary);
         end
     end
     function writeStub(name,body)
-        fid=fopen(fullfile(folder,[name,'.m']),'w'); fprintf(fid,'%s\n',body); fclose(fid);
+        writeMigrationStub(folder,name,body);
     end
 end
 

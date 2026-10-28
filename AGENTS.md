@@ -6,7 +6,7 @@
 - `docs/` is the public documentation website. Keep internal plans, migration
   inventories and contributor guidance in `development/`.
 - Put new implementation in the appropriate `+ce` component. Do not add unrelated
-  helpers to `calc_CellMetrics` or create another catch-all utilities directory.
+  helpers to `compatibility` or create another catch-all utilities directory.
 - Preserve public functions, MAT variable/filename conventions and custom extension
   packages. Keep legacy forwarding functions for migrated public APIs.
 - Moving numerical code must not change its formulas. Separate scientific changes

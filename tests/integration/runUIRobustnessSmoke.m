@@ -22,7 +22,7 @@ oldPath=path; oldDirectory=pwd; folder=tempname; mkdir(folder);
 cleanup=onCleanup(@() finish(oldPath,oldDirectory,folder)); %#ok<NASGU>
 addpath(genpath(root));
 for name={'CellExplorer','NeuroScope2'}, copyfile(fullfile(root,[name{1},'.m']),fullfile(folder,[name{1},'.m'])); end
-copyfile(fullfile(root,'calc_CellMetrics','gui_session.m'),fullfile(folder,'gui_session.m'));
+copyfile(fullfile(root,'compatibility','ui','session','gui_session.m'),fullfile(folder,'gui_session.m'));
 writeStub('uiwait','function uiwait(varargin); drawnow; callback=getappdata(0,''ceUIRobustnessCallback''); callback([],[]); end');
 writeStub('db_is_active','function value=db_is_active; value=false; end');
 writeStub('trackGoogleAnalytics','function trackGoogleAnalytics(varargin); end');
@@ -1869,7 +1869,7 @@ summary.sourceUnchanged=true; disp(summary);
         frame=getframe(fig); imwrite(frame.cdata,fullfile(directory,[name,'-',label,extension]));
     end
     function writeStub(name,value)
-        fid=fopen(fullfile(folder,[name,'.m']),'w'); c=onCleanup(@() fclose(fid)); fprintf(fid,'%s\n',value);
+        writeMigrationStub(folder,name,value);
     end
 end
 function finish(oldPath,oldDirectory,folder)

@@ -41,7 +41,7 @@ for j = 1:cell_metrics.general.cellCount
         trilat_nChannels = min([preferences.waveform.trilat_nChannels,numel(peakVoltage)]);
         bestChannels = cell_metrics.waveforms.channels_all{j}(idx(1:trilat_nChannels));
         beta0 = [cell_metrics.general.chanCoords.x(bestChannels(1)),cell_metrics.general.chanCoords.y(bestChannels(1))]; % initial position
-        trilat_pos = trilat(cell_metrics.general.chanCoords.x(bestChannels),cell_metrics.general.chanCoords.y(bestChannels),peakVoltage(idx(1:trilat_nChannels)),beta0,0); % ,1,cell_metrics.waveforms.filt_all{j}(bestChannels,:)
+        trilat_pos = ce.processing.waveforms.fitPosition2d(cell_metrics.general.chanCoords.x(bestChannels),cell_metrics.general.chanCoords.y(bestChannels),peakVoltage(idx(1:trilat_nChannels)),beta0,0); % ,1,cell_metrics.waveforms.filt_all{j}(bestChannels,:)
         cell_metrics.trilat_x(j) = trilat_pos(1);
         cell_metrics.trilat_y(j) = trilat_pos(2);
 
@@ -118,7 +118,7 @@ if isfield(inputs.geometry,'ccf')
                     cell_metrics.ccf_y(j) = nan;
                     cell_metrics.ccf_z(j) = nan;
                 else
-                    trilat_pos = trilat3([cell_metrics.general.ccf.x(bestChannels),cell_metrics.general.ccf.y(bestChannels),cell_metrics.general.ccf.z(bestChannels)],peakVoltage(idx(1:trilat_nChannels)),beta0,0);
+                    trilat_pos = ce.processing.waveforms.fitPosition3d([cell_metrics.general.ccf.x(bestChannels),cell_metrics.general.ccf.y(bestChannels),cell_metrics.general.ccf.z(bestChannels)],peakVoltage(idx(1:trilat_nChannels)),beta0,0);
                     cell_metrics.ccf_x(j) = trilat_pos(1);
                     cell_metrics.ccf_y(j) = trilat_pos(2);
                     cell_metrics.ccf_z(j) = trilat_pos(3);

@@ -17,7 +17,7 @@ $$
 
 This was done, as the spiking autocorrelogram gives strong indications for the underlying cell type, and a cell's general firing properties and we wanted a parametrized way of capturing this.
 
-The fiting is performed in the script [`fit_ACG.m`](https://github.com/petersenpeter/CellExplorer/blob/master/calc_CellMetrics/fit_ACG.m), which takes the narrow ACGs as input (-50ms: 0.5ms :50ms).
+The fiting is performed in the script [`fit_ACG.m`](https://github.com/petersenpeter/CellExplorer/blob/master/compatibility/metrics/acg/fit_ACG.m), which takes the narrow ACGs as input (-50ms: 0.5ms :50ms).
 
 ### Fitting method
 Below figure shows three example fits for a typical wide interneuron (top row), narrow interneuron and a pyramidal cell. The contribution of each exponential function is shown in the second row for the three examples. The exponential decay components captures the slow decay of the ACG (red curves) while the rise and burst components together describes the fast rise and burstiness of the cells.

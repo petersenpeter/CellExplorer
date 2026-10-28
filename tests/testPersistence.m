@@ -117,8 +117,11 @@ function testNwbAdapterRoutingAndFailurePreservation(testCase)
 % Exercise the existing adapter boundary without claiming MatNWB validation.
 fixtureSource = fullfile(fileparts(mfilename('fullpath')),'fixtures','nwb_adapter','saveCellMetrics2nwb.m.txt');
 fixturePath = fullfile(testCase.TestData.folder,'adapter');
-mkdir(fixturePath);
-copyfile(fixtureSource,fullfile(fixturePath,'saveCellMetrics2nwb.m'));
+adapterPath = fullfile(fixturePath,'+ce','+io','+nwb');
+mkdir(adapterPath);
+body = strrep(fileread(fixtureSource),'function saveCellMetrics2nwb(', 'function writeCellMetrics(');
+fid = fopen(fullfile(adapterPath,'writeCellMetrics.m'),'w');
+fwrite(fid,body); fclose(fid);
 originalPath = path;
 cleanup = onCleanup(@() path(originalPath));
 addpath(fixturePath, '-begin');
@@ -138,7 +141,7 @@ function testCoreWorksWithoutLegacyPath(testCase)
 originalPath = path;
 cleanup = onCleanup(@() path(originalPath));
 root = fileparts(fileparts(mfilename('fullpath')));
-rmpath(fullfile(root,'calc_CellMetrics'));
+rmpath(genpath(fullfile(root,'compatibility')));
 ce.io.saveStruct(fixture,'cellinfo','basepath',testCase.TestData.folder, ...
     'basename','synthetic','dataName','cell_metrics','commandDisp',false);
 loaded = ce.io.loadStruct('cell_metrics','cellinfo','basepath',testCase.TestData.folder,'basename','synthetic');

@@ -107,7 +107,7 @@ disp(summary);
     end
 
     function writeStub(name,text)
-        fid=fopen(fullfile(folder,[name,'.m']),'w'); fileCleanup=onCleanup(@() fclose(fid)); fprintf(fid,'%s\n',text);
+        writeMigrationStub(folder,name,text);
     end
 end
 

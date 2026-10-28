@@ -14,14 +14,14 @@ for record = inputs.records
     end
     for j = 1:numel(firingRateMap.map)
         patch.spatialPeakRate(j) = max(firingRateMap.map{j});
-        temp = place_cell_condition(firingRateMap.map{j});
+        temp = ce.metrics.spatial.classifyPlaceCell(firingRateMap.map{j});
         patch.spatialCoherence(j) = temp.SpatialCoherence;
         patch.placeCell(j) = temp.condition;
         patch.placeFieldsCount(j) = temp.placefield_count;
         temp3 = cumsum(sort(firingRateMap.map{j},'descend'));
         if ~all(temp3==0 | isnan(temp3))
             patch.spatialCoverageIndex(j) = find(temp3>0.75*temp3(end),1)/(length(temp3)*0.75);
-            patch.spatialGiniCoeff(j) = ce.metrics.calc_gini(firingRateMap.map{j});
+            patch.spatialGiniCoeff(j) = ce.metrics.computeGini(firingRateMap.map{j});
         else
             patch.spatialCoverageIndex(j) = nan;
             patch.spatialGiniCoeff(j) = nan;

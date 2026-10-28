@@ -201,7 +201,8 @@ originalPath = path;
 cleanup = onCleanup(@() path(originalPath));
 root = fileparts(fileparts(mfilename('fullpath')));
 restoredefaultpath;
-addpath(root,fullfile(root,'calc_CellMetrics'));
+addpath(root,genpath(fullfile(root,'compatibility')));
+shadowNativeDependencies(testCase.TestData.folder);
 options = coreOptions(testCase);
 report = ce.pipeline.preflight(options{:},'metrics',{'acg_metrics'});
 verifyTrue(testCase,ismember('MissingDependency',{report.errors.code}));
@@ -220,7 +221,8 @@ writeCachedSession(testCase);
 originalPath = path; cleanup = onCleanup(@() path(originalPath));
 root = fileparts(fileparts(mfilename('fullpath')));
 restoredefaultpath;
-addpath(root,fullfile(root,'calc_CellMetrics'));
+addpath(root,genpath(fullfile(root,'compatibility')));
+shadowNativeDependencies(testCase.TestData.folder);
 options = coreOptions(testCase);
 report = ce.pipeline.preflight(options{:},'metrics',{'monoSynaptic_connections'});
 verifyTrue(testCase,any(contains({report.errors.message},'FindInInterval')));
@@ -380,4 +382,16 @@ session.extracellular.nSpikeGroups = 1;
 session.extracellular.electrodeGroups.channels = {[1 2]};
 session.extracellular.spikeGroups.channels = {[1 2]};
 session.spikeSorting = {struct('format','Phy','relativePath','')};
+end
+
+function shadowNativeDependencies(folder)
+% A MATLAB stub is deliberately not an executable MEX on this platform.
+owner = fullfile(folder,'native-shadow','+ce','+native');
+mkdir(owner);
+for name = {'CCGHeart','FindInInterval'}
+    fid = fopen(fullfile(owner,[name{1},'.m']),'w');
+    fprintf(fid,'function varargout = %s(varargin)\nerror(''ce:test:NativeStubCalled'',''Preflight must not execute native code.'');\nend\n',name{1});
+    fclose(fid);
+end
+addpath(fullfile(folder,'native-shadow'),'-begin');
 end

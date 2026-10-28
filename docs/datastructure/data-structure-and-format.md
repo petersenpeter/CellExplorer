@@ -42,7 +42,7 @@ CellExplorer also uses a `basename.lfp` file - A low-pass filtered and down-samp
 Each type of data is saved in its own MATLAB structure, please see the list of data containers in the next section.
 
 ### Session metadata
-A MATLAB struct `session` stored in a .mat file: `basename.session.mat`. The session struct contains all session-level metadata. The session struct can be generated using the [sessionTemplate.m](https://github.com/petersenpeter/CellExplorer/blob/master/calc_CellMetrics/sessionTemplate.m) and inspected with [gui_session.m](https://github.com/petersenpeter/CellExplorer/blob/master/calc_CellMetrics/gui_session.m). The `basename.session.mat` files should be stored in the basepath. It is structured as defined below:
+A MATLAB struct `session` stored in a .mat file: `basename.session.mat`. The session struct contains all session-level metadata. The session struct can be generated using the [sessionTemplate.m](https://github.com/petersenpeter/CellExplorer/blob/master/compatibility/ui/session/sessionTemplate.m) and inspected with [gui_session.m](https://github.com/petersenpeter/CellExplorer/blob/master/compatibility/ui/session/gui_session.m). The `basename.session.mat` files should be stored in the basepath. It is structured as defined below:
 
 * `general`
   * `name` : name of session (also referred to as the basename of the session)
@@ -183,7 +183,7 @@ A MATLAB struct `session` stored in a .mat file: `basename.session.mat`. The ses
     * `equipment` : hardware used to acquire the data
 
 ### Spikes
-A MATLAB struct `spikes` stored in a .mat file: `basename.spikes.cellinfo.mat`. It can be generated with [loadSpikes.m](https://github.com/petersenpeter/CellExplorer/blob/master/calc_CellMetrics/loadSpikes.m). The processing module `ProcessCellMetrics.m` used the script `loadSpikes.m`, to load spike-data from various pipelines/data formats, including KiloSort, Phy, and Neurosuite and saves it to a spikes struct: `basename.spikes.cellinfo.mat`, which is saved to the basepath. The struct has the following fields:
+A MATLAB struct `spikes` stored in a .mat file: `basename.spikes.cellinfo.mat`. It can be generated with [loadSpikes.m](https://github.com/petersenpeter/CellExplorer/blob/master/compatibility/pipeline/loadSpikes.m). The processing module `ProcessCellMetrics.m` used the script `loadSpikes.m`, to load spike-data from various pipelines/data formats, including KiloSort, Phy, and Neurosuite and saves it to a spikes struct: `basename.spikes.cellinfo.mat`, which is saved to the basepath. The struct has the following fields:
 * `ts`: a 1xN cell-struct for N units each containing a [nSpikes x 1] vector with nSpikes spike events in samples.
 * `times`: a 1xN cell-struct for N units each containing a [nSpikes x 1] vector with nSpikes spike events in seconds.
 * `cluID`: a 1xN vector with inherited IDs from the applied clustering algorithm.

@@ -22,7 +22,7 @@ elseif isfield(session,'analysisTags') && isfield(session.analysisTags,'chanMapF
     coordinates = struct('x',data.xcoords,'y',data.ycoords);
     source = session.analysisTags.chanMapFile;
 else
-    coordinates = generateChanCoords(session);
+    coordinates = ce.processing.generateChannelCoordinates(session);
     source = 'generated';
 end
 geometry.chanCoords = validateCoordinates(coordinates,{'x','y'},session.extracellular.nChannels,false);

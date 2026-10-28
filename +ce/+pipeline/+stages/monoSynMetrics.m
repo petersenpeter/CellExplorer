@@ -24,7 +24,7 @@ for type = {'excitatory','inhibitory'}
     for index = 1:size(pairs,1)
         reference = pairs(index,1); target = pairs(index,2);
         patch.putativeConnections.([type{1},'TransProb'])(index) = ...
-            ce_GetTransProb(ccg(:,reference,target),inputs.total(reference),inputs.binSize,settings.convolutionWindow);
+            ce.metrics.monosynaptic.computeTransmissionProbability(ccg(:,reference,target),inputs.total(reference),inputs.binSize,settings.convolutionWindow);
     end
 end
 end

@@ -182,7 +182,7 @@ UI = preferences_CellExplorer(UI);
 
 % Setting last used preferences
 if ~summaryFigures
-    UI.preferences = setLayout_CellExplorer(UI.preferences,1);
+    UI.preferences = ce.ui.manageCellExplorerLayout(UI.preferences,1);
 end
 % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
 % Checking for Matlab version requirement (Matlab R2017a)
@@ -389,7 +389,7 @@ while ii <= cell_metrics.general.cellCount
     
     % Show popup for first time user
     if UI.preferences.showIntroduction
-        introPopUpCellExplorer
+        ce.ui.showIntroduction
         UI.preferences.showIntroduction = false;
     end
     % Waiting for uiresume call
@@ -410,11 +410,11 @@ checkpointRecovery; % Flush completed edits even when the figure has already clo
 
 % Saving layout-preferences
 if ~summaryFigures
-    setLayout_CellExplorer(UI.preferences,2);
+    ce.ui.manageCellExplorerLayout(UI.preferences,2);
 end
 
 % Tracking usage (anonymously)
-trackGoogleAnalytics('CellExplorer',CellExplorerVersion,'metrics',cell_metrics); % Anonymous tracking of usage
+ce.integrations.trackUsage('CellExplorer',CellExplorerVersion,'metrics',cell_metrics); % Anonymous tracking of usage
 
 % Cleaning cell_metrics before returning it to workspace 
 cell_metrics = saveCellMetricsStruct(cell_metrics);
@@ -549,7 +549,7 @@ function updateUI
     if ColorVal == 5 % major brain regions 
         if ~isfield(UI.params,'brainRegionsLevel') | isempty(UI.params.brainRegionsLevel) | ~isfield(UI.params,'subset_pre') | numel(UI.params.subset) ~= numel(UI.params.subset_pre) | UI.params.subset ~= UI.params.subset_pre
             if isempty(UI.brainRegions.relational_tree)
-                temp = load('brainRegions_relational_tree.mat','relational_tree');
+                temp = load(ce.data.atlas.resourceFile('brainRegions_relational_tree.mat'),'relational_tree');
                 UI.brainRegions.relational_tree = temp.relational_tree;
             end
             kk = 1;
@@ -558,7 +558,7 @@ function updateUI
             UI.params.brainRegionsLevel = {};
             UI.classes.plotBrainRegions = ones(1,length(UI.classes.plot));
             for i = 1:numel(brainRegionsLevel1)
-                acronym_out = getBrainRegionChildren(brainRegionsLevel1{i},UI.brainRegions.relational_tree);
+                acronym_out = ce.data.atlas.getRegionChildren(brainRegionsLevel1{i},UI.brainRegions.relational_tree);
                 idx2 = ismember(lower(cell_metrics.brainRegion(UI.params.subset)),lower([acronym_out,brainRegionsLevel1{i}]));
                 if any(idx2)
                     UI.classes.plotBrainRegions(UI.params.subset(idx2)) = kk;
@@ -763,7 +763,7 @@ function updateUI
         % Reference data
         if strcmp(UI.preferences.referenceData, 'Points') && ~isempty(reference_cell_metrics) && isfield(reference_cell_metrics,UI.plot.xTitle) && isfield(reference_cell_metrics,UI.plot.yTitle)
             idx = find(ismember(referenceData.clusClas,referenceData.selection));
-            ce_gscatter(reference_cell_metrics.(UI.plot.xTitle)(idx), reference_cell_metrics.(UI.plot.yTitle)(idx), referenceData.clusClas(idx), UI.classes.colors2,8,'x');
+            ce.plotting.plotGroupedScatter(reference_cell_metrics.(UI.plot.xTitle)(idx), reference_cell_metrics.(UI.plot.yTitle)(idx), referenceData.clusClas(idx), UI.classes.colors2,8,'x');
         elseif strcmp(UI.preferences.referenceData, 'Image') && ~isempty(reference_cell_metrics) && UI.checkbox.logx.Value == 0 && isfield(reference_cell_metrics,UI.plot.xTitle) && isfield(reference_cell_metrics,UI.plot.yTitle)
             if ~exist('referenceData1','var') || ~isfield(referenceData1,'z') || ~strcmp(referenceData1.x_field,UI.plot.xTitle) || ~strcmp(referenceData1.y_field,UI.plot.yTitle) || referenceData1.x_log ~= UI.checkbox.logx.Value || referenceData1.y_log ~= UI.checkbox.logy.Value || ~strcmp(referenceData1.plotType, 'Image')
                 if UI.checkbox.logx.Value == 1
@@ -818,7 +818,7 @@ function updateUI
             % Ground truth data
             if strcmp(UI.preferences.groundTruthData, 'Points') && ~isempty(groundTruth_cell_metrics) && isfield(groundTruth_cell_metrics,UI.plot.xTitle) && isfield(groundTruth_cell_metrics,UI.plot.yTitle)
                 idx = find(ismember(groundTruthData.clusClas,groundTruthData.selection));
-                ce_gscatter(groundTruth_cell_metrics.(UI.plot.xTitle)(idx), groundTruth_cell_metrics.(UI.plot.yTitle)(idx), groundTruthData.clusClas(idx), UI.classes.colors3,8,UI.preferences.groundTruthMarker);
+                ce.plotting.plotGroupedScatter(groundTruth_cell_metrics.(UI.plot.xTitle)(idx), groundTruth_cell_metrics.(UI.plot.yTitle)(idx), groundTruthData.clusClas(idx), UI.classes.colors3,8,UI.preferences.groundTruthMarker);
             elseif strcmp(UI.preferences.groundTruthData, 'Image') && ~isempty(groundTruth_cell_metrics) && UI.checkbox.logx.Value == 0 && isfield(groundTruth_cell_metrics,UI.plot.xTitle) && isfield(groundTruth_cell_metrics,UI.plot.yTitle)
                 if ~exist('groundTruthData1','var') || ~isfield(groundTruthData1,'z') || ~strcmp(groundTruthData1.x_field,UI.plot.xTitle) || ~strcmp(groundTruthData1.y_field,UI.plot.yTitle) || groundTruthData1.x_log ~= UI.checkbox.logx.Value || groundTruthData1.y_log ~= UI.checkbox.logy.Value
                     
@@ -1325,7 +1325,7 @@ function updateUI
                     else
                         drops_idx{m} = UI.params.subset(idx((~isnan(plotX(temp1)) & plotX(temp1) > 0 & ~isinf(plotX(temp1)))));
                     end
-                    drops_y_pos{m} = ce_raincloud_plot(plotX(temp1),'randomNumbers',UI.params.randomNumbers(temp1),'box_on',box_on,'box_dodge',1,'line_width',1,'color',UI.classes.colors(m,:),'alpha',0.4,'box_dodge_amount',0.025+(counter-1)*0.21,'dot_dodge_amount',0.13+(counter-1)*0.21,'bxfacecl',UI.classes.colors(m,:),'box_col_match',1,'log_axis',UI.checkbox.logx.Value,'markerSize',UI.preferences.markerSize,'normalization',UI.preferences.rainCloudNormalization,'norm_value',(ids_count(m)),'ylim',ylim1);
+                    drops_y_pos{m} = ce.plotting.plotRaincloud(plotX(temp1),'randomNumbers',UI.params.randomNumbers(temp1),'box_on',box_on,'box_dodge',1,'line_width',1,'color',UI.classes.colors(m,:),'alpha',0.4,'box_dodge_amount',0.025+(counter-1)*0.21,'dot_dodge_amount',0.13+(counter-1)*0.21,'bxfacecl',UI.classes.colors(m,:),'box_col_match',1,'log_axis',UI.checkbox.logx.Value,'markerSize',UI.preferences.markerSize,'normalization',UI.preferences.rainCloudNormalization,'norm_value',(ids_count(m)),'ylim',ylim1);
                     counter = counter + 1;
                 end
             end
@@ -1420,7 +1420,7 @@ function updateUI
         % Reference data
         if strcmp(UI.preferences.referenceData, 'Points') && ~isempty(reference_cell_metrics)
             idx = find(ismember(referenceData.clusClas,referenceData.selection));
-            ce_gscatter(reference_cell_metrics.troughToPeak(idx) * 1000, reference_cell_metrics.acg_tau_rise(idx), referenceData.clusClas(idx), UI.classes.colors2,8,'x');
+            ce.plotting.plotGroupedScatter(reference_cell_metrics.troughToPeak(idx) * 1000, reference_cell_metrics.acg_tau_rise(idx), referenceData.clusClas(idx), UI.classes.colors2,8,'x');
         elseif strcmp(UI.preferences.referenceData, 'Image') && ~isempty(reference_cell_metrics)
             yyaxis left
             set(UI.axes(2), 'YScale', 'linear');
@@ -1433,7 +1433,7 @@ function updateUI
         % Ground truth data
         if strcmp(UI.preferences.groundTruthData, 'Points') && ~isempty(groundTruth_cell_metrics)
             idx = find(ismember(groundTruthData.clusClas,groundTruthData.selection));
-            ce_gscatter(groundTruth_cell_metrics.troughToPeak(idx) * 1000, groundTruth_cell_metrics.acg_tau_rise(idx), groundTruthData.clusClas(idx), UI.classes.colors3,8,UI.preferences.groundTruthMarker);
+            ce.plotting.plotGroupedScatter(groundTruth_cell_metrics.troughToPeak(idx) * 1000, groundTruth_cell_metrics.acg_tau_rise(idx), groundTruthData.clusClas(idx), UI.classes.colors3,8,UI.preferences.groundTruthMarker);
         elseif strcmp(UI.preferences.groundTruthData, 'Image') && ~isempty(groundTruth_cell_metrics)
             yyaxis left
             groundTruthData.image = 1-sum(groundTruthData.z(:,:,:,groundTruthData.selection),4);
@@ -1858,8 +1858,8 @@ end
                 end
             end
 
-            if exist('plotAllenBrainGrid.m','file')
-                plotAllenBrainGrid
+            if exist('ce.plotting.plotBrainGrid','file')
+                ce.plotting.plotBrainGrid
             end
             xlabel(['x ( Anterior-Posterior; ',char(181),'m)']), zlabel(['y (Superior-Inferior; ',char(181),'m)']), ylabel(['z (Left-Right; ',char(181),'m)']), axis equal, set(plotAxes, 'ZDir','reverse','Clipping','off','ButtonDownFcn',[]);
             view(ccf_ratio(1),ccf_ratio(2)); 
@@ -2831,7 +2831,7 @@ end
                 end 
                 axis tight, ax6 = axis; 
                 if isfield(general,'epochs')
-                    epochVisualization(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
+                    ce.plotting.plotEpochs(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
                     axis tight, ax6 = axis;
                 end
 
@@ -2879,7 +2879,7 @@ end
                 axis tight, ylim([-0.5,length(subset222)+0.5])
                 ax6 = axis;
                 if isfield(general,'epochs')
-                    epochVisualization(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
+                    ce.plotting.plotEpochs(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
                     axis tight, ax6 = axis;
                 end
                 
@@ -2918,7 +2918,7 @@ end
                 axis tight, ax6 = axis;  
                 if strcmpi(customPlotSelection,'RCs_firingRateAcrossTime')
                     if isfield(general,'epochs')
-                        epochVisualization(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
+                        ce.plotting.plotEpochs(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
                         axis tight, ax6 = axis;
                     end
                     plotTemporalStates
@@ -2982,7 +2982,7 @@ end
                 axis tight, ax6 = axis; 
                 if contains(customPlotSelection,'RCs_firingRateAcrossTime')
                     if isfield(general,'epochs')
-                        epochVisualization(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
+                        ce.plotting.plotEpochs(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
                         axis tight, ax6 = axis;
                     end
                     plotTemporalStates
@@ -3046,7 +3046,7 @@ end
                 axis tight, ax6 = axis; 
                 if contains(customPlotSelection,'RCs_firingRateAcrossTime')
                     if isfield(general,'epochs')
-                        epochVisualization(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
+                        ce.plotting.plotEpochs(general.epochs,plotAxes,-0.1*ax6(4),-0.005*ax6(4),ax6(4));
                         axis tight, ax6 = axis;
                     end
                     plotTemporalStates
@@ -3749,7 +3749,7 @@ end
 
     function plotGroupData(plotX1,plotY1,plotConnections1,highlightCurrentCell)
         if ~isempty(UI.classes.colors)
-            ce_gscatter(plotX1(UI.params.subset), plotY1(UI.params.subset), UI.classes.plot(UI.params.subset), UI.classes.colors,UI.preferences.markerSize,'.');
+            ce.plotting.plotGroupedScatter(plotX1(UI.params.subset), plotY1(UI.params.subset), UI.classes.plot(UI.params.subset), UI.classes.colors,UI.preferences.markerSize,'.');
         end
         if UI.preferences.displayExcitatory && ~isempty(UI.cells.excitatory_subset)
             line(plotX1(UI.cells.excitatory_subset), plotY1(UI.cells.excitatory_subset),'Marker','^','LineStyle','none','color',UI.preferences.putativeConnectingMarkers{1},'HitTest','off')
@@ -3798,7 +3798,7 @@ end
 
     function plotGroupScatter(plotX1,plotY1)
         if ~isempty(UI.classes.colors)
-            ce_gscatter(plotX1(UI.params.subset), plotY1(UI.params.subset), UI.classes.plot(UI.params.subset), UI.classes.colors,UI.preferences.markerSize,'.');
+            ce.plotting.plotGroupedScatter(plotX1(UI.params.subset), plotY1(UI.params.subset), UI.classes.plot(UI.params.subset), UI.classes.colors,UI.preferences.markerSize,'.');
         end
         if UI.preferences.displayExcitatory && ~isempty(UI.cells.excitatory_subset)
             line(plotX1(UI.cells.excitatory_subset), plotY1(UI.cells.excitatory_subset),'Marker','^','LineStyle','none','color',UI.preferences.putativeConnectingMarkers{1}, 'HitTest','off')
@@ -4754,7 +4754,7 @@ end
     end
 
     function editSortingMetric(~,~)
-        sortingMetrics = generateMetricsList(cell_metrics,'double',UI.preferences.sortingMetric);
+        sortingMetrics = ce.data.listMetrics(cell_metrics,'double',UI.preferences.sortingMetric);
         selectMetrics.dialog = dialog('Position', [300, 300, 400, 518],'Name','Select metric for sorting image data','WindowStyle','modal','visible','off'); movegui(selectMetrics.dialog,'center'), set(selectMetrics.dialog,'visible','on')
         selectMetrics.sessionList = uicontrol('Parent',selectMetrics.dialog,'Style','listbox','String',sortingMetrics,'Position',[10, 50, 380, 457],'Value',1,'Max',1,'Min',1);
         uicontrol('Parent',selectMetrics.dialog,'Style','pushbutton','Position',[10, 10, 180, 30],'String','OK','Callback',@(src,evnt)close_dialog);
@@ -5607,7 +5607,7 @@ end
         if ~isfield(tSNE_metrics,'preferences')
             tSNE_metrics.preferences = UI.preferences.tSNE;
         end
-        tSNE_metrics_temp = tSNE_from_CellMetrics(cell_metrics,tSNE_metrics.preferences,ce_waitbar,UI.params.subset);
+        tSNE_metrics_temp = ce.ui.computeMetricEmbedding(cell_metrics,tSNE_metrics.preferences,ce_waitbar,UI.params.subset);
         if ~isempty(tSNE_metrics_temp)
             tSNE_metrics = tSNE_metrics_temp;
             MsgLog('Dimensionality reduction calculations complete.');
@@ -5621,15 +5621,15 @@ end
     function adjustDeepSuperficial1(~,~)
         % Adjust Deep-Superfical assignment for session and update cell_metrics
         if UI.BatchMode
-            deepSuperficialfromRipple = gui_DeepSuperficial(cell_metrics.general.basepaths{batchIDs},general.basename);
+            deepSuperficialfromRipple = ce.ui.deepsuperficial.editClassification(cell_metrics.general.basepaths{batchIDs},general.basename);
         elseif exist(cell_metrics.general.basepath,'dir')
-            deepSuperficialfromRipple = gui_DeepSuperficial(cell_metrics.general.basepath,general.basename);
+            deepSuperficialfromRipple = ce.ui.deepsuperficial.editClassification(cell_metrics.general.basepath,general.basename);
         else
             uiwait(msgbox('Please select the basepath for this session','Basepath missing','modal'));
             tempDir = uigetdir(pwd,'Please select the basepath for this session');
             if ~isnumeric(tempDir)
                 cell_metrics.general.basepath = tempDir;
-                deepSuperficialfromRipple = gui_DeepSuperficial(cell_metrics.general.basepath,general.basename);
+                deepSuperficialfromRipple = ce.ui.deepsuperficial.editClassification(cell_metrics.general.basepath,general.basename);
             end
         end
         if ~isempty(deepSuperficialfromRipple)
@@ -8642,9 +8642,9 @@ end
     
     function showMetricsTable(~,~)
         if ~isempty(UI.params.ClickedCells)
-            generate_cell_metrics_table(cell_metrics, UI.params.ClickedCells);
+            ce.ui.showMetricTable(cell_metrics, UI.params.ClickedCells);
         else
-            generate_cell_metrics_table(cell_metrics);
+            ce.ui.showMetricTable(cell_metrics);
         end
     end
     
@@ -8655,7 +8655,7 @@ end
     
     function plotSupplementaryFigure(~,~)
         axisScale = {'lin','log'};
-        UI = gui_supplementaryPlot(UI);
+        UI = ce.ui.showSupplementaryPlot(UI);
         
         if UI.supplementaryFigure.waveformNormalization==1
             UI.preferences.zscoreWaveforms=1;
@@ -8735,25 +8735,25 @@ end
         
         % 1. Population plot: Peak voltage
         subplot('Position',[0.76 0.815 0.23 .155])
-        ce_raincloud_plot(cell_metrics.(UI.supplementaryFigure.metrics{5}),'scatter_on',0,'log_axis',UI.supplementaryFigure.axisScale(5)-1,'color', [0.9 0.9 0.9]);
+        ce.plotting.plotRaincloud(cell_metrics.(UI.supplementaryFigure.metrics{5}),'scatter_on',0,'log_axis',UI.supplementaryFigure.axisScale(5)-1,'color', [0.9 0.9 0.9]);
         axis tight, figureLetter('D','right'), xlabel(UI.labels.(UI.supplementaryFigure.metrics{5})), % xticks([10 100 1000])
         set(gca,'Color','none','YColor','none','box','off','TickLength',[0.03 1], 'XScale', axisScale{UI.supplementaryFigure.axisScale(5)});
         
         % 2. Population plot:  Isolation distance
         subplot('Position',[0.76 0.57 0.23 .145])
-        ce_raincloud_plot(cell_metrics.(UI.supplementaryFigure.metrics{6}),'scatter_on',0,'log_axis',UI.supplementaryFigure.axisScale(6)-1,'color', [0.9 0.9 0.9]);
+        ce.plotting.plotRaincloud(cell_metrics.(UI.supplementaryFigure.metrics{6}),'scatter_on',0,'log_axis',UI.supplementaryFigure.axisScale(6)-1,'color', [0.9 0.9 0.9]);
         axis tight, xlabel(UI.labels.(UI.supplementaryFigure.metrics{6})), % xticks([10 100]); xlim([10,300]), 
         set(gca,'Color','none','YColor','none','box','off','TickLength',[0.03 1], 'XScale', axisScale{UI.supplementaryFigure.axisScale(6)});
         
         % 3. Population plot:  L_ratio
         subplot('Position',[0.76 0.335 0.23 .142])
-        ce_raincloud_plot(cell_metrics.(UI.supplementaryFigure.metrics{7}),'scatter_on',0,'log_axis',UI.supplementaryFigure.axisScale(7)-1,'color', [0.9 0.9 0.9]);
+        ce.plotting.plotRaincloud(cell_metrics.(UI.supplementaryFigure.metrics{7}),'scatter_on',0,'log_axis',UI.supplementaryFigure.axisScale(7)-1,'color', [0.9 0.9 0.9]);
         axis tight, xlabel(UI.labels.(UI.supplementaryFigure.metrics{7})), % xticks(10.^(-5:2:1)); xlim(10.^([-5 2]))
         set(gca,'Color','none','YColor','none','box','off','TickLength',[0.03 1], 'XScale', axisScale{UI.supplementaryFigure.axisScale(7)});
         
         % 4. Population plot:  refractory period
         subplot('Position',[0.76 0.1 0.23 .142])
-        ce_raincloud_plot(cell_metrics.(UI.supplementaryFigure.metrics{8}),'scatter_on',0,'log_axis',UI.supplementaryFigure.axisScale(8)-1,'color', [0.9 0.9 0.9]);
+        ce.plotting.plotRaincloud(cell_metrics.(UI.supplementaryFigure.metrics{8}),'scatter_on',0,'log_axis',UI.supplementaryFigure.axisScale(8)-1,'color', [0.9 0.9 0.9]);
         axis tight, xlabel(UI.labels.(UI.supplementaryFigure.metrics{8})), %xticks(10.^(-2:2:2));
         set(gca,'Color','none','YColor','none','box','off','TickLength',[0.03 1], 'XScale', axisScale{UI.supplementaryFigure.axisScale(8)});
         
@@ -8762,7 +8762,7 @@ end
             saveFig.save = true;
             saveFig.path = UI.supplementaryFigure.savePath;
             saveFig.fileFormat = UI.supplementaryFigure.fileFormat;
-            ce_savefigure(fig,pwd,['Supplementary figure ' datestr(now, 'dd-mm-yyyy HH.MM.SS')],1,saveFig)
+            ce.plotting.saveFigure(fig,pwd,['Supplementary figure ' datestr(now, 'dd-mm-yyyy HH.MM.SS')],1,saveFig)
         end
         
         movegui(fig,'center'), set(fig,'visible','on')
@@ -9100,7 +9100,7 @@ end
         if UI.BatchMode
             sessionMetaFilename = fullfile(cell_metrics.general.basepaths{cell_metrics.batchIDs(ii)},[cell_metrics.general.basenames{cell_metrics.batchIDs(ii)},'.session.mat']);
             if exist(sessionMetaFilename,'file')
-                gui_session(sessionMetaFilename);
+                ce.ui.session.editSession(sessionMetaFilename);
             else
                 MsgLog(['Session metadata file not available:' sessionMetaFilename],2)
             end
@@ -9108,11 +9108,11 @@ end
             basename = ce.io.basenameFromBasepath(pwd);
             sessionMetaFilename = fullfile(cell_metrics.general.basepath,[cell_metrics.general.basename,'.session.mat']);
             if exist(sessionMetaFilename,'file')
-                gui_session(sessionMetaFilename);
+                ce.ui.session.editSession(sessionMetaFilename);
             elseif exist(fullfile(cell_metrics.general.basepath,[cell_metrics.general.basename,'.session.mat']),'file')
-                gui_session(fullfile(cell_metrics.general.basepath,[cell_metrics.general.basename,'.session.mat']));
+                ce.ui.session.editSession(fullfile(cell_metrics.general.basepath,[cell_metrics.general.basename,'.session.mat']));
             elseif exist([basename,'.session.mat'],'file')
-                gui_session;
+                ce.ui.session.editSession;
             else
                 MsgLog(['Session metadata file not available:' sessionMetaFilename],2)
             end
@@ -9570,7 +9570,7 @@ end
                             bar_from_patch_centered_bins(general.ccg_time*1000,general.ccg(:,plot_cells2(1),plot_cells2(j)),col1), hold on
                             if UI.monoSyn.dispHollowGauss && j > 1
                                 norm_factor = cell_metrics.spikeCount(plot_cells2(1))*0.0005;
-                                [ ~,pred] = ce_cch_conv(general.ccg(:,plot_cells2(1),plot_cells2(j))*norm_factor,20); hold on
+                                [ ~,pred] = ce.metrics.monosynaptic.convolveCorrelogram(general.ccg(:,plot_cells2(1),plot_cells2(j))*norm_factor,20); hold on
                                 nBonf = round(.004/0.001)*2; % alpha = 0.001;
                                 % hiBound=poissinv(1-0.001/nBonf,pred);
                                 hiBound=poissinv(1-0.001,pred);
@@ -9622,7 +9622,7 @@ end
                     uicontrol('Parent',exportPlots.dialog,'Style','pushbutton','Position',[155, 5, 140, 30],'String','Cancel','Callback',@(src,evnt)CancelPlot_dialog,'Units','normalized');
 
                 elseif choice == 15
-                    generate_cell_metrics_table(cell_metrics, UI.params.ClickedCells);
+                    ce.ui.showMetricTable(cell_metrics, UI.params.ClickedCells);
                 elseif choice > 16
                     % Plots any custom plot for selected cells in a single new figure with subplots
                     fig = figure('Name',['CellExplorer: ',actionList{choice},' for selected cells: ', num2str(cellIDs)],'NumberTitle','off','pos',UI.params.figureSize,'DefaultAxesLooseInset',[.01,.01,.01,.01],'visible','off');
@@ -9721,7 +9721,7 @@ end
                                 ylabel(['Cell ', num2str(cellIDs(j)), ', Group ', num2str(cell_metrics.electrodeGroup(cellIDs(j)))])
                             end
                             if (mod(j,5)==0 || j == length(cellIDs)) && jj == length(selectedActions)
-                                ce_savefigure(gcf,savePath1,[cell_metrics.sessionName{cellIDs(j)},'.CellExplorer_MultipleCells_', num2str(nPlots)],0,saveFig)
+                                ce.plotting.saveFigure(gcf,savePath1,[cell_metrics.sessionName{cellIDs(j)},'.CellExplorer_MultipleCells_', num2str(nPlots)],0,saveFig)
                                 nPlots = nPlots+1;
                             end
                         end
@@ -9760,7 +9760,7 @@ end
                         end
                     end
                     movegui(fig,'center'), set(fig,'visible','on') 
-                    ce_savefigure(fig,savePath1,['CellExplorer_Cells_', num2str(cell_metrics.UID(cellIDs),'%d_')],0,saveFig)
+                    ce.plotting.saveFigure(fig,savePath1,['CellExplorer_Cells_', num2str(cell_metrics.UID(cellIDs),'%d_')],0,saveFig)
                     
                 elseif choice == 13 && ~isempty(selectedActions)
                     
@@ -9827,7 +9827,7 @@ end
                         
                         movegui(fig,'center'), set(fig,'visible','on') 
                         % Saving figure
-                        ce_savefigure(fig,savePath1,[cell_metrics.sessionName{cellIDs(j)},'.CellExplorer_cell_', num2str(cell_metrics.UID(cellIDs(j)))],0,saveFig)
+                        ce.plotting.saveFigure(fig,savePath1,[cell_metrics.sessionName{cellIDs(j)},'.CellExplorer_cell_', num2str(cell_metrics.UID(cellIDs(j)))],0,saveFig)
                     end
                 end
             end
@@ -10450,7 +10450,7 @@ end
             for i = 1:length(ids)
                 temp1 = UI.params.subset(find(plotClas_subset==ids(i)));
                 if length(temp1)>1
-                    ce_raincloud_plot(cell_metrics.(fieldName)(temp1),'box_on',box_on,'box_dodge',1,'line_width',1,'color',UI.classes.colors(i,:),'alpha',0.4,'box_dodge_amount',0.025+(counter-1)*0.21,'dot_dodge_amount',0.13+(counter-1)*0.21,'bxfacecl',UI.classes.colors(i,:),'box_col_match',1,'randomNumbers',UI.params.randomNumbers(temp1),'log_axis',log_axis,'normalization',UI.preferences.rainCloudNormalization,'norm_value',(ids_count(i)),'scatter_on',scatter_on,'ylim',ylim1);
+                    ce.plotting.plotRaincloud(cell_metrics.(fieldName)(temp1),'box_on',box_on,'box_dodge',1,'line_width',1,'color',UI.classes.colors(i,:),'alpha',0.4,'box_dodge_amount',0.025+(counter-1)*0.21,'dot_dodge_amount',0.13+(counter-1)*0.21,'bxfacecl',UI.classes.colors(i,:),'box_col_match',1,'randomNumbers',UI.params.randomNumbers(temp1),'log_axis',log_axis,'normalization',UI.preferences.rainCloudNormalization,'norm_value',(ids_count(i)),'scatter_on',scatter_on,'ylim',ylim1);
                     counter = counter + 1;
                 end
             end
@@ -11166,7 +11166,7 @@ end
         end
         
         % Updates format of tags if outdated
-        cell_metrics = validateGroupFormat(cell_metrics,'tags');
+        cell_metrics = ce.data.normalizeGroups(cell_metrics,'tags');
         if ~isfield(cell_metrics, 'tags')
             cell_metrics.tags = struct();
         end
@@ -11177,7 +11177,7 @@ end
         % Dynamic tag controls are rebuilt only after initialization succeeds.
 
         % Initialize ground truth classification
-        cell_metrics = validateGroupFormat(cell_metrics,'groundTruthClassification');
+        cell_metrics = ce.data.normalizeGroups(cell_metrics,'groundTruthClassification');
         if ~isfield(cell_metrics, 'groundTruthClassification')
             cell_metrics.groundTruthClassification = struct();
         end
@@ -11316,7 +11316,7 @@ end
         end
         
         % Loading and defining labels
-        UI.labels = metrics_labels(UI.lists.metrics);
+        UI.labels = ce.data.getMetricLabels(UI.lists.metrics);
         
         % Setting initial settings for plots, popups and listboxes
         UI.popupmenu.xData.String = UI.lists.metrics;
@@ -11714,11 +11714,11 @@ end
             if sum(cell_metrics.spikeCount(subset1)) > 3000000
                 ce_waitbar = waitbar(0,'Generating CCGs','Name',['Generating CCGs for ' general.basename],'WindowStyle','modal');
             end
-            spindices = generateSpinDices(cell_metrics.spikes.times(subset1));
+            spindices = ce.processing.buildSpikeIndices(cell_metrics.spikes.times(subset1));
             spike_times = spindices(:,1); 
             spike_cluster_index = spindices(:,2);
             [~, ~, spike_cluster_index] = unique(spike_cluster_index);
-            [ccg2,time2] = CCG(spike_times,spike_cluster_index,'binSize',0.0005,'duration',0.100,'norm','rate');
+            [ccg2,time2] = ce.native.CCG(spike_times,spike_cluster_index,'binSize',0.0005,'duration',0.100,'norm','rate');
             if UI.BatchMode
                 cell_metrics.general.batch{batchIDsIn}.ccg = ccg2;
                 cell_metrics.general.batch{batchIDsIn}.ccg_time = time2;
@@ -12284,7 +12284,7 @@ end
         else
             inputReferenceData = 0;
         end
-        list_metrics = generateMetricsList(cell_metrics,'all');
+        list_metrics = ce.data.listMetrics(cell_metrics,'all');
         compareToGroundTruth.dialog = dialog('Position', [300, 300, 400, 518],'Name','Select the metrics to compare','WindowStyle','modal','visible','off'); movegui(compareToGroundTruth.dialog,'center'), set(compareToGroundTruth.dialog,'visible','on')
         compareToGroundTruth.sessionList = uicontrol('Parent',compareToGroundTruth.dialog,'Style','listbox','String',list_metrics,'Position',[10, 50, 380, 457],'Value',1,'Max',100,'Min',1);
         uicontrol('Parent',compareToGroundTruth.dialog,'Style','pushbutton','Position',[10, 10, 180, 30],'String','OK','Callback',@(src,evnt)close_dialog);
@@ -12437,7 +12437,7 @@ end
                 review=context.mono;
             end
             localCell=find(context.viewerIndices==ii);
-            review=gui_MonoSyn(review,localCell); % Struct input cannot save a source file.
+            review=ce.ui.monosynaptic.editConnections(review,localCell); % Struct input cannot save a source file.
             UI.monoSyn.pendingReview=struct('context',context,'review',review);
             checkpointRecovery;
             answer=questdlg('Save the manual monosynaptic curation?','Save monosynaptic curation','Yes','No','Yes');
@@ -12604,8 +12604,8 @@ end
     end
 
     function names=resolveFilterRegion(name)
-        loaded=load('brainRegions_relational_tree.mat','relational_tree');
-        names=[getBrainRegionChildren(name,loaded.relational_tree),{name}];
+        loaded=load(ce.data.atlas.resourceFile('brainRegions_relational_tree.mat'),'relational_tree');
+        names=[ce.data.atlas.getRegionChildren(name,loaded.relational_tree),{name}];
     end
 
     function MsgLog(message,priority)
@@ -12909,9 +12909,9 @@ end
             y1 = mean(1000*diff(t_bench));
             y_std = std(1000*diff(t_bench));
             idx = 1:length(testGroupsSizes);
-            f1(1) = errorbarPatch(testGroupsSizes,y1(idx),y_std(idx),[0.8 0.2 0.2]);
-            f1(2) = errorbarPatch(testGroupsSizes,y1(idx+length(idx)),y_std(idx+length(idx)),[0.2 0.8 0.2]);
-            f1(3) = errorbarPatch(testGroupsSizes,y1(idx+length(idx)*2),y_std(idx+length(idx)*2),[0.2 0.2 0.8]);
+            f1(1) = ce.plotting.plotErrorPatch(testGroupsSizes,y1(idx),y_std(idx),[0.8 0.2 0.2]);
+            f1(2) = ce.plotting.plotErrorPatch(testGroupsSizes,y1(idx+length(idx)),y_std(idx+length(idx)),[0.2 0.8 0.2]);
+            f1(3) = ce.plotting.plotErrorPatch(testGroupsSizes,y1(idx+length(idx)*2),y_std(idx+length(idx)*2),[0.2 0.2 0.8]);
             xlabel('Number of cells'), ylabel('Processing time (ms)'), ylim([0,500])
             legend(f1,{'Layout: 1+3','Layout: 3+3','Layout: 3+6 simple',}), title('Average processing times')
              drawnow nocallbacks;

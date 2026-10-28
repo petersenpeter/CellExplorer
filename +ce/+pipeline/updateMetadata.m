@@ -30,7 +30,7 @@ metrics.maxWaveformCh = spikes.maxWaveformCh1-1;
 metrics.maxWaveformCh1 = spikes.maxWaveformCh1;
 metrics.general.electrodeGroups = session.extracellular.electrodeGroups.channels;
 if isfield(session,'brainRegions') && ~isempty(session.brainRegions)
-    regions = findBrainRegion(session); % Keep existing mapping conventions.
+    regions = ce.data.getChannelBrainRegions(session); % Keep existing mapping conventions.
     metrics.brainRegion = regions(spikes.maxWaveformCh1);
 end
 channels = [session.extracellular.electrodeGroups.channels{:}];

@@ -98,9 +98,9 @@ else
             cell_metrics.general.fileFormat = params.fileFormat;
             cell_metrics.general.saveAs = params.saveAs;
         case 'json'
-            cell_metrics = loadJsonCellMetrics(file); % Legacy format adapter.
+            cell_metrics = ce.io.readJsonCellMetrics(file); % Legacy format adapter.
         case 'nwb'
-            cell_metrics = loadNwbCellMetrics(file); % Legacy MatNWB adapter.
+            cell_metrics = ce.io.nwb.readCellMetrics(file); % Legacy MatNWB adapter.
         otherwise
             error('ce:io:UnsupportedFormat','Unsupported metrics format: %s.',params.fileFormat);
     end

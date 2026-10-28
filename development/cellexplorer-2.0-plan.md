@@ -10,7 +10,8 @@ noninteractive operation dependable, and make changes independently testable.
 
 Keep the public entry points, existing MAT filenames and variable names, and
 custom calculation/plot packages compatible. Introduce MATLAB package functions
-incrementally; retain forwarding functions at established public paths. Do not
+incrementally; retain forwarding functions for established public names. The
+organized adapters now live in `compatibility/` (renamed from `calc_CellMetrics`). Do not
 change scientific formulas as part of a relocation. Do not remove an apparently
 unused function without investigating external use.
 
@@ -19,6 +20,7 @@ unused function without investigating external use.
 | Location | Responsibility |
 | --- | --- |
 | Top-level entry points | Compatible launch/load/process APIs |
+| `compatibility/` | Original public names forwarding to maintained `+ce` APIs |
 | `+ce/+data` | Data contracts, validation, identity and migrations |
 | `+ce/+io` | File loading, verified replacement, format adapters |
 | `+ce/+metrics` | Numerical metric calculations |
@@ -37,6 +39,10 @@ During migration, dependencies on unmigrated functions must be explicit and
 documented. Resolve resources relative to their owner, not the working directory.
 
 ## Migration inventory
+
+The [calc_CellMetrics restructuring plan](calc-cellmetrics-restructuring-plan.md)
+defines the component layout, naming rules, compatibility boundaries and ordered
+migration batches and implementation/verification record for this folder's restructuring.
 
 The companion `migration-inventory.csv` records the files in `calc_CellMetrics`
 and `util`, proposed ownership, compatibility requirements, and migration status.

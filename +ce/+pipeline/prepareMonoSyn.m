@@ -26,11 +26,11 @@ if any(cellfun(@isempty,spikes.times))
     error('ce:pipeline:EmptyMonoSynUnit','Monosynaptic detection requires spikes from every selected unit; choose intervals that retain each unit or supply a consistent reduced session.');
 end
 % The detector uses positional IDs in spindices, not the session's UID values.
-spikes.spindices = generateSpinDices(spikes.times);
+spikes.spindices = ce.processing.buildSpikeIndices(spikes.times);
 spikes.total = cellfun(@numel,spikes.times);
 inputs = struct('times',{spikes.times},'UID',spikes.UID,'cluID',spikes.cluID, ...
     'shankID',spikes.shankID,'sr',session.extracellular.sr);
-resource = fullfile(fileparts(which('ce_MonoSynConvClick')),'ce_ProbSynMat.mat');
+resource = ce.metrics.monosynaptic.probabilityTableFile;
 inputs.probabilityResource = struct('present',isfile(resource),'sha256','');
 if isfile(resource), inputs.probabilityResource.sha256 = ce.pipeline.fileFingerprint(resource); end
 settings = ce.pipeline.stageSettings(parameters,struct(),subset);

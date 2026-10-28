@@ -60,7 +60,7 @@ for field = {'channelTags','analysisTags'}
     end
 end
 context.session = session;
-for functionName = {'preferences_ProcessCellMetrics','generateSpinDices','dispLog'}
+for functionName = {'preferences_ProcessCellMetrics','ce.processing.buildSpikeIndices','ce.pipeline.logMessage'}
     requireFunction(functionName{1},false);
 end
 
@@ -161,15 +161,15 @@ if selected('waveform_metrics') || selected('acg_metrics')
 end
 if selected('monoSynaptic_connections')
     requiredToolboxes{end+1} = 'Statistics and Machine Learning Toolbox';
-    for dependencyName = {'ce_MonoSynConvClick','ce_cch_conv','ce_InIntervals','ce_GetTransProb','isdmatrix','isdvector','isdscalar'}
+    for dependencyName = {'ce.metrics.monosynaptic.detectConnections','ce.metrics.monosynaptic.convolveCorrelogram','ce.processing.intervals.findMembershipLegacy','ce.metrics.monosynaptic.computeTransmissionProbability','isdmatrix','isdvector','isdscalar'}
         requireFunction(dependencyName{1},false);
     end
 end
 needsCCG = selected('acg_metrics') || selected('monoSynaptic_connections') || selected('event_metrics') || ...
     selected('manipulation_metrics');
 if needsCCG
-    requireFunction('CCG',false);
-    requireFunction('CCGHeart',true);
+    requireFunction('ce.native.CCG',false);
+    requireFunction('ce.native.CCGHeart',true);
 end
 if selected('event_metrics') || selected('manipulation_metrics')
     requiredToolboxes{end+1} = 'Statistics and Machine Learning Toolbox';
@@ -178,8 +178,8 @@ if selected('event_metrics') || selected('manipulation_metrics')
     end
 end
 if selected('state_metrics')
-    requireFunction('ce_InIntervals',false);
-    requireFunction('isdmatrix',false);
+    requireFunction('ce.processing.intervals.findMembershipLegacy',false);
+    requireFunction('ce.vendor.fma.isdmatrix',false);
 end
 if selected('spatial_metrics')
     for dependencyName = {'place_cell_condition','SpatialCoherence','nanconv'}
@@ -187,7 +187,7 @@ if selected('spatial_metrics')
     end
 end
 if selected('monoSynaptic_connections') || selected('state_metrics') || ~isempty(parameters.restrictToIntervals) || ~isempty(parameters.excludeIntervals) || parameters.excludeManipulationIntervals
-    requireFunction('FindInInterval',true);
+    requireFunction('ce.native.FindInInterval',true);
 end
 if selected('deepSuperficial')
     try

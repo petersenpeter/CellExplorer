@@ -74,7 +74,7 @@ else
     basepath = p.Results.basepath;
     basename = p.Results.basename;
     if isempty(basename)
-        basename = basenameFromBasepath(basepath);
+        basename = ce.io.basenameFromBasepath(basepath);
     end
     if ~isempty(parameters.session)
         basename = parameters.session.general.name;
@@ -251,7 +251,7 @@ if ishandle(UI.fig)
 end
 
 % Using google analytics for anonymous tracking of usage
-trackGoogleAnalytics('NeuroScope2',1);
+ce.integrations.trackUsage('NeuroScope2',1);
 
 % Unexpected exits retain recovery drafts rather than silently saving sources.
 checkpointDrafts;
@@ -1018,7 +1018,7 @@ next=UI.nextViewer;
         UI.plot_axis1.XAxis.MinorTick = 'on';
         UI.plot_axis1.XAxis.MinorTickValues = 0:0.01:2;
         set(0,'units','pixels');
-        ce_dragzoom(UI.plot_axis1,'on');
+        ce.ui.interaction.dragZoom(UI.plot_axis1,'on');
         UI.Pix_SS = get(0,'screensize');
         UI.Pix_SS = UI.Pix_SS(3)*2;
 
@@ -1204,7 +1204,7 @@ next=UI.nextViewer;
                 UI.legend = [UI.legend;' '];
             end
         end
-        text_string = (['\color[rgb]{',num2strCommaSeparated(clr),'} ',text_string]);
+        text_string = (['\color[rgb]{',ce.ui.formatCommaSeparated(clr),'} ',text_string]);
         UI.legend = [UI.legend;text_string];
     end
 
@@ -2234,7 +2234,7 @@ next=UI.nextViewer;
                     xdata = [waveforms_xdata(:,idx_uids);nan(1,sum(idx_uids))];
                     ydata = [waveforms(:,idx_uids);nan(1,sum(idx_uids))];
                     line(UI.plot_axis1,xdata(:),ydata(:), 'color', [spike_identity_colormap(unique_electrodeGroups(i),:),0.5],'HitTest','off')
-                    addLegend(labels_cell_types{unique_electrodeGroups(i)},num2strCommaSeparated(spike_identity_colormap(unique_electrodeGroups(i),:)));
+                    addLegend(labels_cell_types{unique_electrodeGroups(i)},ce.ui.formatCommaSeparated(spike_identity_colormap(unique_electrodeGroups(i),:)));
                 end
 
             elseif plotStyle == 4 % Group data from Cell metrics
@@ -2324,7 +2324,7 @@ next=UI.nextViewer;
                 end
                 populationRate = (populationRate/max(populationRate))*diff(UI.dataRange.populationRate)+UI.dataRange.populationRate(1)+0.001;
                 line(populationBins, populationRate,'Marker','none','LineStyle','-','color',[spike_identity_colormap(unique_electrodeGroups(i),:),0.5], 'HitTest','off','linewidth',1.5);
-%                 addLegend(labels_cell_types{unique_electrodeGroups(i)},num2strCommaSeparated(spike_identity_colormap(unique_electrodeGroups(i),:)));
+%                 addLegend(labels_cell_types{unique_electrodeGroups(i)},ce.ui.formatCommaSeparated(spike_identity_colormap(unique_electrodeGroups(i),:)));
             end
 
         else % 1: UID, 2: Single group
@@ -2820,7 +2820,7 @@ next=UI.nextViewer;
 
     function viewSessionMetaData(~,~)
         % Opens the gui_session for the current session to editing metadata
-        [session1,~,statusExit] = gui_session(data.session);
+        [session1,~,statusExit] = ce.ui.session.editSession(data.session);
         if statusExit
             data.session = session1;
             initData(basepath,basename);
@@ -2843,7 +2843,7 @@ next=UI.nextViewer;
 
     function defineGroupData(~,~)
         if isfield(data,'cell_metrics')
-            [data.cell_metrics,UI] = dialog_metrics_groupData(data.cell_metrics,UI);
+            [data.cell_metrics,UI] = ce.ui.dialogs.editMetricGroups(data.cell_metrics,UI);
             % Group data
             % Filters tagged cells ('tags','groups','groundTruthClassification')
             if ~isempty(UI.groupData1)
@@ -3711,7 +3711,7 @@ next=UI.nextViewer;
     end
 
     function initAudioDeviceWriter(~,~)
-        if isToolboxInstalled('DSP System Toolbox') || isToolboxInstalled('Audio Toolbox')
+        if ce.pipeline.isToolboxInstalled('DSP System Toolbox') || ce.pipeline.isToolboxInstalled('Audio Toolbox')
             if UI.settings.plotStyle == 4
                 sr = data.session.extracellular.srLfp;
             else
@@ -4633,7 +4633,7 @@ next=UI.nextViewer;
                     initTraces;
                     uiresume(UI.fig);
                 elseif UI.uitabgroup_channels.Selection == 4 && isfield(data.session.extracellular,'chanCoords') && ~isempty(data.session.extracellular.chanCoords.x) && ~isempty(data.session.extracellular.chanCoords.y)
-                    image_toolbox_installed = isToolboxInstalled('Image Processing Toolbox');
+                    image_toolbox_installed = ce.pipeline.isToolboxInstalled('Image Processing Toolbox');
                     if ~verLessThan('matlab', '9.5') & image_toolbox_installed
                         x_lim_data = [min(data.session.extracellular.chanCoords.x),max(data.session.extracellular.chanCoords.x)];
                         y_lim_data = [min(data.session.extracellular.chanCoords.y),max(data.session.extracellular.chanCoords.y)];
@@ -4643,7 +4643,7 @@ next=UI.nextViewer;
                     end
                 end
             otherwise
-                data.session = gui_session(data.session,[],'extracellular');
+                data.session = ce.ui.session.editSession(data.session,[],'extracellular');
                 initData(basepath,basename);
                 initTraces;
                 uiresume(UI.fig);
@@ -4713,8 +4713,8 @@ next=UI.nextViewer;
     function toggleSpikes(~,~)
         % Toggle spikes data
         if ~isfield(data,'spikes') && exist(fullfile(basepath,[basename,'.spikes.cellinfo.mat']),'file')
-            data.spikes = loadSpikes('session',data.session);
-            data.spikes.spindices = generateSpinDices(data.spikes.times);
+            data.spikes = ce.pipeline.loadSpikes('session',data.session);
+            data.spikes.spindices = ce.processing.buildSpikeIndices(data.spikes.times);
             if ~isfield(data.spikes,'maxWaveformCh1') && isfield(data.spikes,'maxWaveformCh')
                 data.spikes.maxWaveformCh1 = data.spikes.maxWaveformCh+1;
             elseif ~isfield(data.spikes,'maxWaveformCh1')
@@ -5015,9 +5015,9 @@ next=UI.nextViewer;
             case 'Metrics'
                 if isfield(data,'cell_metrics')
                     if ~isempty(UI.selectedUnits)
-                        generate_cell_metrics_table(data.cell_metrics, UI.spikeToMetric(UI.selectedUnits));
+                        ce.ui.showMetricTable(data.cell_metrics, UI.spikeToMetric(UI.selectedUnits));
                     else
-                        generate_cell_metrics_table(data.cell_metrics);
+                        ce.ui.showMetricTable(data.cell_metrics);
                     end
                 end
         end
@@ -5038,8 +5038,8 @@ next=UI.nextViewer;
     end
 
     function names=resolveFilterRegion(name)
-        loaded=load('brainRegions_relational_tree.mat','relational_tree');
-        names=[getBrainRegionChildren(name,loaded.relational_tree),{name}];
+        loaded=load(ce.data.atlas.resourceFile('brainRegions_relational_tree.mat'),'relational_tree');
+        names=[ce.data.atlas.getRegionChildren(name,loaded.relational_tree),{name}];
     end
 
     function reverseSpikeSorting(~,~)
@@ -5485,11 +5485,11 @@ next=UI.nextViewer;
         if isfile(sessionFile), sessionRevision=ce.pipeline.fileFingerprint(sessionFile); end
         newSession=~isfield(data,'session') || ~isfield(UI,'sessionFile') || ~strcmp(UI.sessionFile,sessionFile);
         if ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.session.mat']),'file')
-            data.session = loadSession(UI.data.basepath,UI.data.basename);
+            data.session = ce.ui.session.loadSession(UI.data.basepath,UI.data.basename);
         elseif ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.xml']),'file')
-            data.session = sessionTemplate(UI.data.basepath,'showGUI',false,'basename',basename);
+            data.session = ce.ui.session.prepareSession(UI.data.basepath,'showGUI',false,'basename',basename);
         elseif ~isfield(data,'session')
-            data.session = sessionTemplate(UI.data.basepath,'showGUI',true,'basename',basename);
+            data.session = ce.ui.session.prepareSession(UI.data.basepath,'showGUI',true,'basename',basename);
         end
 
         if newSession && isempty(sessionRevision) && isfile(sessionFile)
@@ -5643,7 +5643,7 @@ next=UI.nextViewer;
         UI.forceNewData = true;
 
         % Detecting CellExplorer/Buzcode files
-        UI.data.detectecFiles = detectCellExplorerFiles(UI.data.basepath,UI.data.basename);
+        UI.data.detectecFiles = ce.io.listSessionFiles(UI.data.basepath,UI.data.basename);
 
         % Events: basename.*.events.mat
         updateEventsDataList
@@ -5715,7 +5715,7 @@ next=UI.nextViewer;
         % Generating epoch interval-visualization
         delete(UI.epochAxes.Children)
         if isfield(data.session,'epochs')
-            epochVisualization(data.session.epochs,UI.epochAxes,0,1);
+            ce.plotting.plotEpochs(data.session.epochs,UI.epochAxes,0,1);
             if UI.t_total>0
                 set(UI.epochAxes,'XLim',[0,UI.t_total])
             end
@@ -5732,10 +5732,10 @@ next=UI.nextViewer;
         UI.settings.chanCoordsToPlot = 1:data.session.extracellular.nChannels;
         delete(UI.chanCoordsAxes.Children)
         if isfield(data.session.extracellular,'chanCoords') && isfield(data.session.extracellular.chanCoords,'x') &&~isempty(data.session.extracellular.chanCoords.x) && ~isempty(data.session.extracellular.chanCoords.y)
-            chanCoordsVisualization(data.session.extracellular.chanCoords,UI.chanCoordsAxes);
+            ce.plotting.plotChannelCoordinates(data.session.extracellular.chanCoords,UI.chanCoordsAxes);
             updateChanCoordsColorHighlight
 
-            image_toolbox_installed = isToolboxInstalled('Image Processing Toolbox');
+            image_toolbox_installed = ce.pipeline.isToolboxInstalled('Image Processing Toolbox');
             if ~verLessThan('matlab', '9.5') && image_toolbox_installed
                 x_lim_data = [min(data.session.extracellular.chanCoords.x),max(data.session.extracellular.chanCoords.x)];
                 y_lim_data = [min(data.session.extracellular.chanCoords.y),max(data.session.extracellular.chanCoords.y)];
@@ -5755,15 +5755,15 @@ next=UI.nextViewer;
 
     function setRecentSessions
         if isdeployed
-            CellExplorer_path = pwd;
+            previousHistoryFile = fullfile(pwd,'data_NeuroScope2.mat');
         else
             [CellExplorer_path,~,~] = fileparts(which('CellExplorer.m'));
-            CellExplorer_path = fullfile(CellExplorer_path,'calc_CellMetrics');
+            previousHistoryFile = ce.io.resolveCompatibilityFile('data_NeuroScope2.mat',CellExplorer_path);
         end
         try
             recentSessions=ce.ui.neuroscope.recordRecentSession( ...
                 fullfile(fileparts(layoutPreferencesFile),'NeuroScope2-recent.mat'),basepath,basename, ...
-                fullfile(CellExplorer_path,'data_NeuroScope2.mat'));
+                previousHistoryFile);
         catch exception
             recentSessions=struct('basepaths',{{basepath}},'basenames',{{basename}});
             warning('NeuroScope2:RecentSessions','Recent history was not saved: %s',exception.message);
@@ -5833,14 +5833,14 @@ next=UI.nextViewer;
             selectedIntervals = reshape(polygon1.coords(1:n_even_points),2,[])';
             states = sort(selectedIntervals,2);
             if size(states,1)>1
-                states = ConsolidateIntervals(states);
+                states = ce.processing.intervals.consolidate(states);
             end
             if ~isfield(data.events.(UI.settings.eventData),'added_intervals')
                 data.events.(UI.settings.eventData).added_intervals = [];
             end
             if actionType == 2
                 if size([data.events.(UI.settings.eventData).added_intervals;states],1)>1
-                    data.events.(UI.settings.eventData).added_intervals = ConsolidateIntervals([data.events.(UI.settings.eventData).added_intervals;states]);
+                    data.events.(UI.settings.eventData).added_intervals = ce.processing.intervals.consolidate([data.events.(UI.settings.eventData).added_intervals;states]);
                 else
                     data.events.(UI.settings.eventData).added_intervals = [data.events.(UI.settings.eventData).added_intervals;states];
                 end
@@ -5848,7 +5848,7 @@ next=UI.nextViewer;
                 UI.settings.addEventonClick = 0;
             elseif actionType == 3
                 if ~isempty(data.events.(UI.settings.eventData).added_intervals)
-                    data.events.(UI.settings.eventData).added_intervals = SubtractIntervals(data.events.(UI.settings.eventData).added_intervals,states);
+                    data.events.(UI.settings.eventData).added_intervals = ce.processing.intervals.subtract(data.events.(UI.settings.eventData).added_intervals,states);
                 end
                 UI.elements.lower.performance.String = 'Intervals removed';
                 UI.settings.addEventonClick = 0;
@@ -6909,7 +6909,7 @@ next=UI.nextViewer;
         % Loading timeserie data
         if exist(fullfile(basepath,[basename,'.',timeserieData,'.timeseries.mat']),'file')
             if ~isfield(data,'timeseries') || ~isfield(data.timeseries,timeserieData)
-                data.timeseries.(timeserieData) = loadStruct(timeserieData,'timeseries','session',data.session);
+                data.timeseries.(timeserieData) = ce.io.loadStruct(timeserieData,'timeseries','session',data.session);
                 if size(data.timeseries.(timeserieData).timestamps,2)>1
                     data.timeseries.(timeserieData).timestamps = data.timeseries.(timeserieData).timestamps';
                 end
@@ -6947,7 +6947,7 @@ next=UI.nextViewer;
             UI.panel.states.showStates.Value = 0;
         elseif exist(fullfile(basepath,[basename,'.',UI.settings.statesData,'.states.mat']),'file')
             if ~isfield(data,'states') || ~isfield(data.states,UI.settings.statesData)
-                data.states.(UI.settings.statesData) = loadStruct(UI.settings.statesData,'states','session',data.session);
+                data.states.(UI.settings.statesData) = ce.io.loadStruct(UI.settings.statesData,'states','session',data.session);
             end
             UI.settings.showStates = true;
             UI.panel.states.showStates.Value = 1;
@@ -7043,7 +7043,7 @@ next=UI.nextViewer;
             UI.settings.showBehavior = false;
         elseif exist(fullfile(basepath,[basename,'.',UI.settings.behaviorData,'.behavior.mat']),'file')
             if ~isfield(data,'behavior') || ~isfield(data.behavior,UI.settings.behaviorData)
-                temp = loadStruct(UI.settings.behaviorData,'behavior','session',data.session);
+                temp = ce.io.loadStruct(UI.settings.behaviorData,'behavior','session',data.session);
                 if ~isfield(temp,'timestamps')
                     MsgLog(['Failed to load behavior data - no timestamps: ' UI.settings.behaviorData],4);
                     UI.panel.behavior.showBehavior.Value = 0;
@@ -7246,7 +7246,7 @@ next=UI.nextViewer;
         % Checking if any actions should be performed after the analysis is complete
         if ~isempty(out) && isfield(out,'refresh') && isfield(out.refresh, 'events') && out.refresh.events
             % Detecting CellExplorer/Buzcode files
-            UI.data.detectecFiles = detectCellExplorerFiles(UI.data.basepath,UI.data.basename);
+            UI.data.detectecFiles = ce.io.listSessionFiles(UI.data.basepath,UI.data.basename);
 
             % Refreshing events: basename.*.events.mat
             updateEventsDataList
@@ -7255,7 +7255,7 @@ next=UI.nextViewer;
 
         elseif ~isempty(out) && isfield(out,'refresh') && isfield(out.refresh, 'timeseries') && out.refresh.timeseries
             % Detecting CellExplorer/Buzcode files
-            UI.data.detectecFiles = detectCellExplorerFiles(UI.data.basepath,UI.data.basename);
+            UI.data.detectecFiles = ce.io.listSessionFiles(UI.data.basepath,UI.data.basename);
 
             % Refreshing timeseries: basename.*.timeseries.mat
             updateTimeSeriesDataList2
@@ -7412,7 +7412,7 @@ next=UI.nextViewer;
                     UID = UID+1;
                 end
                 spikes.numcells = numel(spikes.times);
-                spikes.spindices = generateSpinDices(spikes.times);
+                spikes.spindices = ce.processing.buildSpikeIndices(spikes.times);
                 spikes.spindices(:,3) = spikes.maxWaveformCh1(spikes.spindices(:,2));
 
                 data.spikes_kilosort = spikes;
@@ -7443,8 +7443,8 @@ next=UI.nextViewer;
             [file,path] = uigetfile('*.xml','Please select the klustakwik xml file for this session');
             if ~isequal(file,0)
                 basename1 = file(1:end-4);
-                spikes = loadSpikes('basepath',path,'basename',basename1,'format','klustakwik','saveMat',false,'getWaveformsFromDat',false,'getWaveformsFromSource',true);
-                spikes.spindices = generateSpinDices(spikes.times);
+                spikes = ce.pipeline.loadSpikes('basepath',path,'basename',basename1,'format','klustakwik','saveMat',false,'getWaveformsFromDat',false,'getWaveformsFromSource',true);
+                spikes.spindices = ce.processing.buildSpikeIndices(spikes.times);
                 data.spikes_klusta = spikes;
                 UI.settings.showKlusta = true;
                 uiresume(UI.fig);
@@ -7521,7 +7521,7 @@ next=UI.nextViewer;
                 spikes.spindices = [alltimes groups(sortidx)];
 
 
-                % spikes = loadSpikes(data.session,'format','spykingcircus','saveMat',false,'getWaveformsFromDat',false,'getWaveformsFromSource',false);
+                % spikes = ce.pipeline.loadSpikes(data.session,'format','spykingcircus','saveMat',false,'getWaveformsFromDat',false,'getWaveformsFromSource',false);
                 data.spikes_spykingcircus = spikes;
                 UI.settings.showSpykingcircus = true;
                 uiresume(UI.fig);
@@ -7594,7 +7594,7 @@ next=UI.nextViewer;
     end
 
     function editIntanMeta(~,~)
-        [session1,~,statusExit] = gui_session(data.session,[],'inputs');
+        [session1,~,statusExit] = ce.ui.session.editSession(data.session,[],'inputs');
         if statusExit
             data.session = session1;
             initData(basepath,basename);
@@ -7642,7 +7642,7 @@ next=UI.nextViewer;
         content.field_options = {{'Export to .png file (image)','Export to .pdf file (vector graphics)','Export figure via the export setup dialog'},'text','text','text','text'}; % options for popupmenus
         content.field_required = [true false false false false]; % field required?
         content.field_tooltip = {'Export format','Add notes to export?','Show basename?','Show scalebar?','Show timestamp?'};
-        content = content_dialog(content);
+        content = ce.ui.dialogs.editContent(content);
 
         if ~content.continue
             return
@@ -7711,7 +7711,7 @@ next=UI.nextViewer;
         content.field_options = {{'Archival','Motion JPEG AVI', 'MPEG-4','Uncompressed AVI','Save as .gif file (animation)'},'text','text',{'x/10','x/5','x/4','x/2','1x','2x','4x'}}; % options for popupmenus
         content.field_required = [true,true,true,true]; % field required?
         content.field_tooltip = {'File profile','Framerate of video (Hz)','Duration of video (sec)','Playback speed'};
-        content = content_dialog(content);
+        content = ce.ui.dialogs.editContent(content);
 
         if ~content.continue
             return
@@ -7925,7 +7925,7 @@ next=UI.nextViewer;
                 MsgLog('Colorpick faield',4)
             end
         else
-            colorpick_out = uicolorpicker(colorpick1,title1);
+            colorpick_out = ce.ui.dialogs.pickColor(colorpick1,title1);
         end
     end
 
@@ -7947,7 +7947,7 @@ next=UI.nextViewer;
     function loadFromFolder(~,~)
         UI.settings.stream=false;
         path1=uigetdir(pwd,'Please select the data folder');
-        if ~isequal(path1,0), switchRecording(path1,basenameFromBasepath(path1)); end
+        if ~isequal(path1,0), switchRecording(path1,ce.io.basenameFromBasepath(path1)); end
     end
 
     function loadFromFile(~,~)

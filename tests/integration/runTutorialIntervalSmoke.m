@@ -3,8 +3,8 @@ function summary = runTutorialIntervalSmoke(source, baselineFunction)
 % Optional baselineFunction compares the pre-extraction pipeline numerically.
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 originalPath = path; pathCleanup = onCleanup(@() path(originalPath));
-addpath(root,fullfile(root,'calc_CellMetrics'),fullfile(root,'util'), ...
-    fullfile(root,'calc_CellMetrics','mex'),fullfile(root,'calc_CellMetrics','Helpers'));
+addpath(root,genpath(fullfile(root,'compatibility')),fullfile(root,'util'), ...
+    fullfile(root,'compatibility','native'),fullfile(root,'compatibility','vendor','fma'));
 basename = ce.io.basenameFromBasepath(source);
 folder = tempname; mkdir(folder); cleanup = onCleanup(@() rmdir(folder,'s'));
 copyfile(fullfile(source,[basename,'.session.mat']),fullfile(folder,[basename,'.session.mat']));

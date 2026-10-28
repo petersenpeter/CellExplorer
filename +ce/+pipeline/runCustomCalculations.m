@@ -11,7 +11,7 @@ for index = 1:numel(names)
     if parameters.headless
         error('ce:pipeline:UnverifiedExtension','Custom calculation %s has no declared headless contract.',name);
     end
-    dispLog(['Custom calculation:',name],session.general.name);
+    ce.pipeline.logMessage(['Custom calculation:',name],session.general.name);
     candidate = customCalculations.(name)(metrics,session,spikes,parameters);
     if ~isstruct(candidate) || ~isscalar(candidate) || ~isfield(candidate,'general') || ...
             ~isstruct(candidate.general) || ~isscalar(candidate.general) || ...

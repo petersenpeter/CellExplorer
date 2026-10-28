@@ -2,7 +2,7 @@ function patch = waveformShape(spikes, session, preferences, showFigures)
 %WAVEFORMSHAPE Waveform descriptors from supplied/extracted waveform arrays.
 % Raw extraction and spatial localization are separate, currently legacy steps.
 patch = struct();
-bad = get_bad_channels(session);
+bad = ce.data.getBadChannels(session);
 good = setdiff(1:session.extracellular.nChannels,bad);
 source = {'filtWaveform_std','rawWaveform','rawWaveform_std','rawWaveform_all', ...
     'filtWaveform_all','timeWaveform_all','channels_all','filtWaveform','timeWaveform'};
@@ -37,7 +37,7 @@ if isfield(spikes,'filtWaveform_all')
         patch.waveforms.peakVoltage_all{index}(good) = range(spikes.filtWaveform_all{index}(good,:),2);
     end
 end
-values = ce.metrics.calc_waveform_metrics(spikes,session.extracellular.sr,'showFigures',showFigures);
+values = ce.metrics.computeWaveformMetrics(spikes,session.extracellular.sr,'showFigures',showFigures);
 patch.troughToPeak = values.troughtoPeak;
 patch.troughtoPeakDerivative = values.derivative_TroughtoPeak;
 patch.ab_ratio = values.ab_ratio;

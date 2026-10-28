@@ -3,7 +3,7 @@ function summary = runTutorialSpikeLoadSmoke(source)
 % The tutorial includes cached spikes, not original .clu/.res/.spk inputs.
 root=fileparts(fileparts(fileparts(mfilename('fullpath'))));
 originalPath=path; pathCleanup=onCleanup(@() path(originalPath));
-addpath(root,fullfile(root,'calc_CellMetrics'));
+addpath(root,genpath(fullfile(root,'compatibility')));
 folder=tempname; mkdir(folder); cleanup=onCleanup(@() rmdir(folder,'s'));
 basename=ce.io.basenameFromBasepath(source);
 sourceFile=fullfile(source,[basename,'.spikes.cellinfo.mat']);

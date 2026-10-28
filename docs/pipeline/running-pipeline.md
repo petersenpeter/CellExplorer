@@ -36,7 +36,7 @@ CellExplorer can be used with single recording sessions as well as batches of se
 The pipeline follows the data standards [described here]({{"/datastructure/data-structure-and-format/"|absolute_url}}). Saving your data in the specified data formats, integrates your data better with CellExplorer, allowing you to plot spike rasters and event histograms among other things.
 
 To run the pipeline from a session struct, please see this example
-[sessionTemplate.m](https://github.com/petersenpeter/CellExplorer/blob/master/calc_CellMetrics/sessionTemplate.m) file for how to format this properly. Please edit the template file to fit it to your data.
+[sessionTemplate.m](https://github.com/petersenpeter/CellExplorer/blob/master/compatibility/ui/session/sessionTemplate.m) file for how to format this properly. Please edit the template file to fit it to your data.
 ```m
 session = sessionTemplate;
 ```
