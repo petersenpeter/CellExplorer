@@ -6,6 +6,9 @@ The `docs/` directory contains the public documentation website.
 See the [modernization plan](cellexplorer-2.0-plan.md) and
 [migration inventory](migration-inventory.csv) for scope, ownership and progress.
 
+The next bounded work item is the [waveform extraction refactor plan](waveform-extraction-refactor-plan.md),
+starting with an independent numerical reference before changing implementation.
+
 The current [ten-step implementation record](ten-step-implementation.md) links
 individual changes and checks. See [release readiness and migration notes](2.0-release-readiness.md)
 for preferences, recovery, identity contracts, extensions and platform limits.
