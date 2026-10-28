@@ -17,3 +17,10 @@ verifyEqual(testCase,actual,expected);
 verifyClass(testCase,actual,'int16');
 clear recording
 end
+
+function testInvalidWindowDoesNotReadPastRecording(t)
+recording = struct('Data',int16(1:240));
+verifyError(t,@() ce.io.binary.readWaveformWindows(recording,[2 59],2,4),'ce:io:InvalidWaveformWindow');
+verifyError(t,@() ce.io.binary.readWaveformWindows(recording,1,2,4),'ce:io:InvalidWaveformWindow');
+verifyError(t,@() ce.io.binary.readWaveformWindows(recording,3.5,2,4),'ce:io:InvalidWaveformWindow');
+end

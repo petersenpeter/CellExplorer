@@ -14,6 +14,9 @@ a1 = config.a1;
 goodChannels = config.goodChannels;
 electrodeGroups = config.electrodeGroups;
 nElectrodeGroups = config.nElectrodeGroups;
+if isempty(goodChannels)
+    error('ce:waveforms:NoGoodChannels','No physical channels remain for peak waveform selection.');
+end
 keepWaveforms_filt = config.keepWaveforms_filt;
 keepWaveforms_raw = config.keepWaveforms_raw;
 window_interval = wfWin-ceil(wfWinKeep*sr):wfWin-1+ceil(wfWinKeep*sr);
@@ -77,7 +80,14 @@ end
 
 
 % Fitting peakVoltage sorted with exponential function with length constant
+if ~isfield(unit,'shankID') || ~isscalar(unit.shankID) || ...
+        unit.shankID < 1 || unit.shankID > numel(electrodeGroups) || unit.shankID ~= fix(unit.shankID)
+    error('ce:waveforms:InvalidChannels','Peak channel must resolve to a valid electrode group.');
+end
 nChannelFit = min([16,length(goodChannels),length(electrodeGroups{unit.shankID})]);
+if config.hasSpikes && nChannelFit < 3
+    error('ce:waveforms:InsufficientFitChannels','Amplitude decay requires at least three eligible channels in the selected group.');
+end
 x = 1:nChannelFit;
 y = unit.peakVoltage_sorted(x);
 if config.hasSpikes

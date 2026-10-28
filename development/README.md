@@ -6,8 +6,8 @@ The `docs/` directory contains the public documentation website.
 See the [modernization plan](cellexplorer-2.0-plan.md) and
 [migration inventory](migration-inventory.csv) for scope, ownership and progress.
 
-The next bounded work item is the [waveform extraction refactor plan](waveform-extraction-refactor-plan.md),
-starting with an independent numerical reference before changing implementation.
+The [waveform extraction refactor record](waveform-extraction-refactor-plan.md) describes
+the independent numerical reference, component boundaries and failure guarantees.
 
 The current [ten-step implementation record](ten-step-implementation.md) links
 individual changes and checks. See [release readiness and migration notes](2.0-release-readiness.md)
@@ -232,6 +232,15 @@ against standalone calculations, changes the interval to 60 seconds, checks reus
 and skipped provenance, and injects a failure to verify saved metrics survive.
 
 ## Raw waveform and localization stages
+
+`ce.pipeline.extractWaveforms` and `ce.pipeline.detectBadChannels` coordinate the
+raw waveform workflow. Binary windows belong to `ce.io.binary`, pure numerical
+kernels to `ce.processing.waveforms`, and preview figures to `ce.ui.waveforms`.
+Original public names and the initial processing-package aliases still forward
+to these coordinators. Direct extraction defers its optional noise MAT write
+until all selected units succeed; `saveMat` does not save the returned spikes.
+Invalid requests fail before opening a preview. Failed or cancelled extraction
+preserves the existing noise file and closes its unfinished preview.
 
 When `waveform_metrics` and `getWaveformsFromDat=true` are selected, extraction
 uses a separate `basename.<saveAs>.waveformExtraction.cache.mat` sidecar. It stores

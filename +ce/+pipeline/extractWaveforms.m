@@ -14,14 +14,14 @@ nChannels = recording.nChannels;
 sr = recording.sr;
 electrodeGroups = recording.electrodeGroups;
 nElectrodeGroups = recording.nElectrodeGroups;
-fileNameRaw = recording.fileNameRaw;
 precision = recording.precision;
 timerVal = tic;
 
 % Determining any extra bad channels from noiselevel of .dat file
+noiseLevel = [];
 if params.getBadChannelsFromDat
     try
-        session = ce.pipeline.detectBadChannels(session,'filtFreq',params.filtFreq,'saveMat',params.saveMat);
+        [session,noiseLevel] = ce.pipeline.detectBadChannels(session,'filtFreq',params.filtFreq,'saveMat',false);
     catch exception
         if params.strictBadChannels, rethrow(exception); end
     end
@@ -46,6 +46,10 @@ else
     goodChannels = setdiff(1:nChannels,bad_channels);
 end
 
+if isempty(goodChannels)
+    error('ce:waveforms:NoGoodChannels','No physical channels remain for peak waveform selection.');
+end
+
 int_gt_0 = @(n,sr) (isempty(n)) || (n <= 0 ) || (n >= sr/2) || isnan(n);
 
 if int_gt_0(params.filtFreq(1),sr) && ~int_gt_0(params.filtFreq(1),sr)
@@ -68,14 +72,8 @@ end
 
 wfWin = round((wfWin_sec * sr)/2);
 window_interval = wfWin-ceil(wfWinKeep*sr):wfWin-1+ceil(wfWinKeep*sr); % +- 0.8 ms of waveform
-if ~exist(fullfile(basepath,fileNameRaw),'file')
-    error(['Binary file missing: ', fullfile(basepath,fileNameRaw)])
-end
-s = dir(fullfile(basepath,fileNameRaw));
-
-duration = s.bytes/(2*nChannels*sr);
-rawData = memmapfile(fullfile(basepath,fileNameRaw),'Format',precision,'writable',false);
-
+duration = recording.duration;
+rawData = memmapfile(recording.file,'Format',precision,'writable',false);
 
 for i = 1:length(params.unitsToProcess)
     ii = params.unitsToProcess(i);
@@ -97,7 +95,9 @@ for i = 1:length(params.unitsToProcess)
         'nElectrodeGroups',nElectrodeGroups,'keepWaveforms_filt',keepWaveforms_filt, ...
         'keepWaveforms_raw',keepWaveforms_raw,'hasSpikes',~isempty(spikes.times{ii}));
     unit = struct;
-    if isfield(spikes,'shankID'), unit.shankID = spikes.shankID(ii); end
+    if isfield(spikes,'shankID') && numel(spikes.shankID) >= ii
+        unit.shankID = spikes.shankID(ii);
+    end
     if isempty(view)
         unit = ce.processing.waveforms.computeUnitWaveforms(windows,config,unit);
     else
@@ -141,6 +141,8 @@ spikes.processinginfo.params.WaveformsWinKeep = wfWinKeep;
 spikes.processinginfo.params.WaveformsFilterType = 'butter';
 clear rawData
 
+% Successful extraction is the commit boundary for direct-call noise output.
+if params.saveMat && ~isempty(noiseLevel), ce.io.saveNoiseLevel(noiseLevel,session); end
 if ~isempty(view), view.finish(numel(params.unitsToProcess),toc(timerVal)); end
 disp(['Waveform extraction complete. Total duration: ' num2str(round(toc(timerVal)/60)),' minutes'])
 end

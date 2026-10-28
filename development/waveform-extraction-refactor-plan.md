@@ -1,6 +1,6 @@
 # Waveform extraction: focused refactor plan
 
-Status: planned, 28 October 2026. Implementation has not started.
+Status: implemented and verified on synthetic inputs, 28 October 2026.
 Structural baseline: `f0aaf07` on `CellExplorer-2.0`.
 
 ## Outcome and scope
@@ -15,9 +15,9 @@ a new processing framework, recording-format expansion, parallelization project
 or GUI redesign. Supported original function names remain in `compatibility`;
 maintained implementation belongs in `+ce`.
 
-## What the source review established
+## What the checkpoint source review established
 
-The current implementation is
+At the structural baseline, the implementation was
 [`ce.processing.waveforms.extractFromDat`](../+ce/+processing/+waveforms/extractFromDat.m).
 It parses options, resolves metadata, estimates bad channels, opens a memory map,
 samples spikes, filters/detrends windows, chooses peak channels, computes waveform
@@ -43,14 +43,13 @@ The managed path already has important guarantees worth retaining:
 - [`rawRecording`](../+ce/+pipeline/rawRecording.m) explicitly restricts managed
   extraction to complete, interleaved `int16` frames and checks recording identity.
 
-There is a reference-test gap: `testExtractionMatchesLegacyAndReuses` currently
-compares managed extraction with `getWaveformsFromDat`, which forwards to the same
+The checkpoint had a reference-test gap: `testExtractionMatchesLegacyAndReuses` compared managed extraction with `getWaveformsFromDat`, which forwards to the same
 implementation. That checks routing and configuration, not independent scientific
-equivalence. A frozen reference must come before further extraction.
+equivalence. The independent fixtures now close this gap.
 
-## Proposed ownership and interfaces
+## Implemented ownership and interfaces
 
-These are proposed new implementation names; existing public APIs remain valid.
+These implementation names are now in use; existing public APIs remain valid.
 Use local helpers for small implementation details rather than publishing every
 loop or assignment as another API.
 
@@ -74,7 +73,7 @@ only `ce.pipeline.waveformFields` and waveform provenance. Do not introduce a
 second cache, transaction system, global callback registry or base-workspace API.
 
 The view receives per-unit numerical diagnostics and progress metadata through
-an explicit callback. A headless run supplies no view. Do not retain all units'
+its explicit `update` method. A headless run supplies no view. Do not retain all units'
 intermediate tensors solely for rendering; preserve the current per-unit working
 set and explicit `keepWaveforms_*` options.
 
@@ -103,7 +102,7 @@ set and explicit `keepWaveforms_*` options.
 - Preserve the direct-call `strictBadChannels=false` behavior in the structural
   change. Managed calls continue to propagate detector failures.
 
-## Implementation sequence and acceptance gates
+## Implementation sequence and acceptance gates (original plan)
 
 ### 1. Freeze the scientific baseline
 
@@ -223,6 +222,75 @@ session are part of this plan. Foreground rendering and other-platform/scientifi
 validation are reported separately.
 
 Checkpoint evidence is 463 component tests and eight hidden GUI checks from the
-completed structural migration. Those results do not validate this unimplemented
-waveform refactor. The first implementation deliverable is the independent
-reference harness in step 1, followed by the IO and numerical extraction.
+completed structural migration. Those checkpoint results are separate from the waveform refactor checks below.
+
+
+## Implementation record
+
+- `7561139`: froze independent extraction and noise-detector fixtures from
+  `f0aaf07`, recording source and fixture hashes. Only entry function names and
+  the reference extractor's detector call changed. Fixture files are copied to
+  a temporary path for execution and never call the new kernels.
+- `6533a34`: extracted the binary reader, numerical kernels, pipeline
+  coordinators, request/recording resolution and views. All 21 focused checks
+  passed before failure-behavior changes. Exact comparisons include every output
+  field, retained tensors, timestamps and RNG state; no numerical tolerance was
+  required on MATLAB R2024b.
+- The subsequent hardening change validates positional rows, channel metadata,
+  complete int16 frames, window dimensions and eligible spikes before opening a
+  view. Reader bounds are checked before indexing. Empty eligible spikes,
+  all-bad channels and fewer than three channels for the three-coefficient fit
+  fail explicitly instead of manufacturing scientific outputs.
+- Direct extraction now estimates noise without writing, then atomically writes
+  `basename.noiseLevel.channelInfo.mat` after every requested unit and preview
+  update succeeds. The variable remains `noiseLevel`; provenance retains
+  `getBadChannelsFromDat`. It never writes a spikes file. Standalone noise
+  detection saves after its requested plot succeeds. A persistence error is now
+  reported, including when the direct extractor uses `strictBadChannels=false`.
+- Cancellation and plotting/kernel/write errors close only the operation's
+  unfinished preview. Successful previews stay open. Rendering restores RNG
+  state even if graphics callbacks consume random draws. Image exports remain
+  explicit side effects, separate from atomic MAT replacement.
+- Cache dependencies name the coordinator, request/recording resolution,
+  sampling validation, reader and numerical kernels. A temporary changed kernel
+  triggers `changed_implementationHash`; a changed view preserves cache reuse.
+  Compatibility aliases and view implementation files are not numerical cache
+  dependencies.
+
+`waveformRecording` and `validateWaveformSampling` are shared pipeline helpers;
+`ce.io.saveNoiseLevel` owns the established noise-file provenance and atomic write.
+The original `getWaveformsFromDat` / `getBadChannelsFromDat` APIs and the first
+`ce.processing.waveforms` aliases remain supported. Internal pipeline and
+Allen/event-window callers use the canonical coordinators.
+
+### Verification and remaining limits
+
+- Full component suite: **483 tests passed**, logged in
+  `/tmp/ce-waveform-component-suite.log`.
+- Final focused run: **32 waveform tests passed**, including the additional
+  standalone noise-preview check added after the full run. This overlaps the
+  component suite; it is not 32 additional component tests. Log:
+  `/tmp/ce-waveform-final-focused.log`.
+- `checkcode` parsed 26 waveform-related MATLAB sources without reported syntax
+  errors. `git diff --check` passed.
+- Both runs used `tests/run_background.sh`, MATLAB R2024b and
+  `-noFigureWindows`, in separate processes. Hidden view checks are included;
+  no native/foreground screenshots or active-session execution occurred.
+
+The final focused set covers the independent baseline; unsorted and duplicate
+binary windows; multiple non-positional UIDs and physical channel groups; sample
+and second timestamps; subset ordering; optional retained tensors; hidden view
+updates/cancellation; invalid requests; reader/kernel/replacement failures;
+retry; cache invalidation/reuse; and preservation of existing MAT files.
+
+All inputs and failure probes are temporary synthetic data. No recording in the
+research workspace is changed. Full-recording equivalence, foreground/native
+rendering, other MATLAB releases/platforms, and peak process memory remain
+unverified. Intermediate window/tensor storage is scoped to the current unit;
+only the explicit `keepWaveforms_*` outputs accumulate across units. The reader
+returns an additional integer block of channel × sample × selected-event size;
+no performance improvement or large-recording memory benchmark is claimed.
+
+The low-pass branch and direct-call two-byte duration assumption remain unchanged.
+Managed extraction still requires int16. A representative recording can be
+selected for read-only comparison in a temporary workspace as a follow-up.

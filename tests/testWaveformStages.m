@@ -255,3 +255,35 @@ verifyEqual(testCase,geometry.ccf.x,ones(count,1)*7);
 session.extracellular.ccf.x=1;
 verifyError(testCase,@() ce.pipeline.resolveGeometry(session),'ce:pipeline:InvalidCoordinates');
 end
+
+function testKernelChangesInvalidateButViewChangesDoNot(testCase)
+[session,spikes,parameters,preferences] = fixture(testCase);
+[~,result,cache,file] = ce.pipeline.prepareWaveforms(spikes,session,parameters,preferences,1);
+assertEqual(testCase,result.status,'completed',result.error.message);
+ce.io.writeMat(file,struct('waveformCache',cache));
+originalPath=path; originalFolder=pwd;
+stubFolder=fullfile(testCase.TestData.folder,'dependencyChange');
+kernelFolder=fullfile(stubFolder,'+ce','+processing','+waveforms'); mkdir(kernelFolder);
+originalKernel=which('ce.processing.waveforms.computeUnitWaveforms');
+copyfile(originalKernel,fullfile(kernelFolder,'computeUnitWaveforms.m'));
+fid=fopen(fullfile(kernelFolder,'computeUnitWaveforms.m'),'a'); fprintf(fid,'\n%% Independent implementation fingerprint probe.\n'); fclose(fid);
+cleanup=onCleanup(@() restoreDependencyPath(originalPath,originalFolder)); %#ok<NASGU>
+addpath(stubFolder,'-begin'); cd(stubFolder); clear ce.processing.waveforms.computeUnitWaveforms; rehash;
+[~,result,cache] = ce.pipeline.prepareWaveforms(spikes,session,parameters,preferences,1);
+assertEqual(testCase,result.status,'completed',result.error.message);
+verifyEqual(testCase,result.reason,'changed_implementationHash');
+ce.io.writeMat(file,struct('waveformCache',cache));
+viewFolder=fullfile(stubFolder,'+ce','+ui','+waveforms'); mkdir(viewFolder);
+fid=fopen(fullfile(viewFolder,'plotNoiseLevels.m'),'w');
+fprintf(fid,'function plotNoiseLevels(varargin)\nerror(''test:UnexpectedView'',''Headless runs do not render'');\nend\n'); fclose(fid);
+clear ce.ui.waveforms.plotNoiseLevels; rehash;
+[~,result] = ce.pipeline.prepareWaveforms(spikes,session,parameters,preferences,1);
+verifyEqual(testCase,result.status,'reused');
+verifyEqual(testCase,result.reason,'matching_fingerprints');
+end
+
+function restoreDependencyPath(originalPath,originalFolder)
+cd(originalFolder); path(originalPath);
+clear ce.processing.waveforms.computeUnitWaveforms ce.ui.waveforms.plotNoiseLevels
+rehash;
+end

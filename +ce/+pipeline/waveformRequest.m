@@ -25,6 +25,31 @@ parse(p,varargin{:})
 
 params = p.Results;
 recording = ce.pipeline.waveformRecording(session);
+ce.pipeline.validateWaveformSampling(params,recording);
+rows = params.unitsToProcess;
+if ~isvector(rows) || isempty(rows) || ~isreal(rows) || ...
+        any(~isfinite(rows) | rows ~= fix(rows) | rows < 1 | rows > numel(spikes.times))
+    error('ce:waveforms:InvalidUnits','unitsToProcess must contain positional indices into spikes.times.');
+end
+for row = reshape(rows,1,[])
+    times = spikes.times{row};
+    if isfield(spikes,'ts')
+        if numel(spikes.ts) < row
+            error('ce:waveforms:InvalidTimestamps','spikes.ts must contain each selected positional row.');
+        end
+        times = spikes.ts{row};
+        if any(times ~= fix(times))
+            error('ce:waveforms:InvalidTimestamps','spikes.ts must contain integer sample offsets.');
+        end
+        times = times./recording.sr;
+    end
+    if ~isnumeric(times) || ~isreal(times) || (~isempty(times) && ~isvector(times)) || any(~isfinite(times))
+        error('ce:waveforms:InvalidTimestamps','Selected timestamps must be finite real vectors.');
+    end
+    if ~any(times > params.wfWin_sec/1.8 & times < recording.duration-params.wfWin_sec/1.8)
+        error('ce:waveforms:NoEligibleSpikes','Unit row %d has no spikes inside the extraction margins.',row);
+    end
+end
 if params.filtFreq(2) > recording.sr/2
     params.filtFreq(2) = recording.sr/2-1;
 end
