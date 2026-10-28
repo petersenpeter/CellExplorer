@@ -64,7 +64,7 @@ end
 % Determining any extra bad channels from noiselevel of .dat file
 if params.getBadChannelsFromDat
     try
-        session = ce.processing.waveforms.detectBadChannels(session,'filtFreq',filtFreq);
+        session = ce.pipeline.detectBadChannels(session,'filtFreq',filtFreq);
     end
 end
 

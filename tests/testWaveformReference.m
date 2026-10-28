@@ -102,3 +102,26 @@ verifyEqual(t,actual,expected); verifyEqual(t,rng,expectedRng);
 verifyEqual(t,findall(0,'Type','figure'),figures);
 verifyEqual(t,{dir(t.TestData.folder).name},{files.name});
 end
+
+function testHiddenPreviewMatchesHeadlessAndPreservesOtherFigures(t)
+visibility = get(groot,'DefaultFigureVisible');
+cleanup = onCleanup(@() set(groot,'DefaultFigureVisible',visibility)); %#ok<NASGU>
+set(groot,'DefaultFigureVisible','off');
+other = figure('Visible','off','Tag','unrelatedWaveformTest');
+figureCleanup = onCleanup(@() cleanupPreview(other)); %#ok<NASGU>
+args = {'nPull',5,'saveMat',false,'saveFig',false,'saveSummaryFigure',false, ...
+    'getBadChannelsFromDat',false};
+rng(23); expected = ce.pipeline.extractWaveforms(t.TestData.spikes,t.TestData.session,args{:},'showWaveforms',false);
+expectedRng = rng;
+rng(23); actual = ce.pipeline.extractWaveforms(t.TestData.spikes,t.TestData.session,args{:},'showWaveforms',true);
+verifyEqual(t,actual,expected); verifyEqual(t,rng,expectedRng);
+verifyTrue(t,isgraphics(other));
+preview = findall(groot,'Tag','ceWaveformExtraction');
+verifyNumElements(t,preview,1); verifyEqual(t,char(preview.Visible),'off');
+verifyNotEmpty(t,findall(preview,'Type','axes'));
+end
+
+function cleanupPreview(other)
+delete(findall(groot,'Tag','ceWaveformExtraction'));
+if isgraphics(other), delete(other); end
+end

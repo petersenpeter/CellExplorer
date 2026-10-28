@@ -93,7 +93,7 @@ for iProbe = 1:session.extracellular.nElectrodeGroups
     session1{iProbe}.extracellular.nElectrodeGroups = 1;
     channel_offset(iProbe) = numel([session.extracellular.electrodeGroups.channels{1:iProbe}]) - numel([session.extracellular.electrodeGroups.channels{1}]);
     session1{iProbe}.channelTags.Bad.channels = session.channelTags.Bad.channels(ismember(session1{iProbe}.channelTags.Bad.channels,session.extracellular.electrodeGroups.channels{iProbe})) - channel_offset(iProbe);
-    session1{iProbe} = ce.processing.waveforms.detectBadChannels(session1{iProbe},'extraLabel', ['probe #' num2str(iProbe)]);
+    session1{iProbe} = ce.pipeline.detectBadChannels(session1{iProbe},'extraLabel', ['probe #' num2str(iProbe)]);
     session.channelTags.Bad.channels = unique([session.channelTags.Bad.channels,session1{iProbe}.channelTags.Bad.channels + channel_offset(iProbe)]);
 end
 disp(['Applying channel offset: ', num2str(channel_offset),' (diff: ' , num2str(diff(channel_offset)),')'])
@@ -107,13 +107,13 @@ if parallel_toolbox_installed
     gcp;
     parfor iProbe = 1:numel(probesToProcess)
         disp(['Getting waveforms from ',num2str(numel(unitsToProcess{probesToProcess(iProbe)})) ,' cells from binary file (',num2str(probesToProcess(iProbe)),'/',num2str(session.extracellular.nElectrodeGroups),')'])
-        spikes_out{iProbe} = ce.processing.waveforms.extractFromDat(spikes,session1{probesToProcess(iProbe)},'unitsToProcess',unitsToProcess{probesToProcess(iProbe)},'saveFig', true,'extraLabel', ['probe #' num2str(iProbe)]);
+        spikes_out{iProbe} = ce.pipeline.extractWaveforms(spikes,session1{probesToProcess(iProbe)},'unitsToProcess',unitsToProcess{probesToProcess(iProbe)},'saveFig', true,'extraLabel', ['probe #' num2str(iProbe)]);
     end
 else
     disp('Extracting waveforms')
     for iProbe = 1:numel(probesToProcess)
         disp(['Getting waveforms from ',num2str(numel(unitsToProcess{probesToProcess(iProbe)})) ,' cells from binary file (',num2str(probesToProcess(iProbe)),'/',num2str(session.extracellular.nElectrodeGroups),')'])
-        spikes_out{iProbe} = ce.processing.waveforms.extractFromDat(spikes,session1{probesToProcess(iProbe)},'unitsToProcess',unitsToProcess{probesToProcess(iProbe)},'saveFig', true,'extraLabel', ['probe #' num2str(iProbe)]);
+        spikes_out{iProbe} = ce.pipeline.extractWaveforms(spikes,session1{probesToProcess(iProbe)},'unitsToProcess',unitsToProcess{probesToProcess(iProbe)},'saveFig', true,'extraLabel', ['probe #' num2str(iProbe)]);
     end
 end
 
