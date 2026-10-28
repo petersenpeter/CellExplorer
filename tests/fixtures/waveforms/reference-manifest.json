@@ -1,0 +1,17 @@
+{
+  "revision": "f0aaf07f1da625fe92fcb0ac3f4a20205a69787b",
+  "sources": [
+    {
+      "source": "+ce/+processing/+waveforms/extractFromDat.m",
+      "sourceSha256": "bb81de540aa05e5cca46e814f83b3b042ebfb1962ec53b122b8e1ae10b6f90ba",
+      "fixture": "waveformExtractionReference.m.txt",
+      "fixtureSha256": "0aed55b9355d3073735ec92beac7f1d7a7eeee53ed42937ce4b6e52b58f3a1b5"
+    },
+    {
+      "source": "+ce/+processing/+waveforms/detectBadChannels.m",
+      "sourceSha256": "1124ddf1a47c85a4db25d4f92290cf2e57778a0a9c4d41f8a0c3b985550bb7d5",
+      "fixture": "waveformNoiseReference.m.txt",
+      "fixtureSha256": "8b165ad8be96e453892001ee6856d518e3481d3462a1d7b9f23e80c01dc2b165"
+    }
+  ]
+}

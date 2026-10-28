@@ -5,6 +5,12 @@ end
 function setup(testCase)
 folder = tempname; mkdir(folder);
 testCase.TestData.folder = folder;
+testCase.TestData.path = path;
+root = fileparts(fileparts(mfilename('fullpath')));
+for name = {'waveformExtractionReference','waveformNoiseReference'}
+    copyfile(fullfile(root,'tests','fixtures','waveforms',[name{1},'.m.txt']),fullfile(folder,[name{1},'.m']));
+end
+addpath(folder);
 session.general = struct('name','synthetic','basePath',folder);
 session.animal.name = 'synthetic';
 session.extracellular = struct('sr',20000,'nChannels',8,'precision','int16', ...
@@ -28,6 +34,7 @@ writeRaw(fullfile(folder,'synthetic.dat'),int16(data));
 end
 
 function teardown(testCase)
+path(testCase.TestData.path);
 rmdir(testCase.TestData.folder,'s');
 end
 
@@ -36,7 +43,7 @@ function testExtractionMatchesLegacyAndReuses(testCase)
 before = rng;
 [actual,result,cache,file] = ce.pipeline.prepareWaveforms(spikes,session,parameters,preferences,1);
 assertEqual(testCase,result.status,'completed',result.error.message);
-expected = ce.pipeline.withRandomSeed(parameters.randomSeed,@() getWaveformsFromDat(spikes,session, ...
+expected = ce.pipeline.withRandomSeed(parameters.randomSeed,@() waveformExtractionReference(spikes,session, ...
     'nPull',preferences.waveform.nPull,'showWaveforms',false,'saveMat',false));
 for name = ce.pipeline.waveformFields
     verifyEqual(testCase,actual.(name{1}),expected.(name{1}));
