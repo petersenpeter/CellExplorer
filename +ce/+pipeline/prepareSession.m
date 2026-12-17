@@ -1,4 +1,4 @@
-function session = prepareSession(input1,varargin)
+function [session,showEditor] = prepareSession(input1,varargin)
 % This script can be used to create a session struct (the metadata structure used by CellExplorer).
 % It must be called from the basepath of your dataset, or be provided with a basepath as input (first input)
 % Check the website of the CellExplorer for more details: https://cellexplorer.org/
@@ -18,16 +18,20 @@ function session = prepareSession(input1,varargin)
 % E.g. : session = sessionTemplateCustom(input1,varargin)
 %
 % - Example calls:
-% session = ce.ui.session.prepareSession(session)                                % Load session from session struct
-% session = ce.ui.session.prepareSession(basepath,'showGUI',true)                % Load from basepath and shows gui
-% session = ce.ui.session.prepareSession(basepath,'basename','name_of_session')
+% session = ce.pipeline.prepareSession(session)                                % Load session from session struct
+% session = ce.pipeline.prepareSession(basepath,'basename','name_of_session')
+%
+% This function opens no window. 'showGUI' is accepted for the public sessionTemplate
+% command and returned as showEditor; the caller opens the session editor:
+% [session,showEditor] = ce.pipeline.prepareSession(basepath,'showGUI',true);
+% if showEditor, session = ce.ui.session.editSession(session); end
 
 p = inputParser;
 addRequired(p,'input1',@(X) (ischar(X) && exist(X,'dir')) || isstruct(X)); % specify a valid path or an existing session struct
 addParameter(p,'basename',[],@isstr);
 addParameter(p,'importSkippedChannels',true,@islogical); % Import skipped channels from the xml as bad channels
 addParameter(p,'importSyncedChannels',true,@islogical);  % Import channel not synchronized between electrode groups and spike groups as bad channels
-addParameter(p,'showGUI',false,@islogical);              % Show the session gui
+addParameter(p,'showGUI',false,@islogical);              % Returned as showEditor; see above
 
 % Parsing inputs
 parse(p,input1,varargin{:})
@@ -35,6 +39,7 @@ basename = p.Results.basename;
 importSkippedChannels = p.Results.importSkippedChannels;
 importSyncedChannels = p.Results.importSyncedChannels;
 showGUI = p.Results.showGUI;
+showEditor = false; % Set at the end: an early return never asked for the editor
 
 % Initializing session struct and defining basepath, if not specified as an input
 if ischar(input1)
@@ -361,7 +366,5 @@ if (importSkippedChannels || importSyncedChannels) && exist(fullfile(session.gen
     end
 end
 
-% Shows GUI if requested by user
-if showGUI
-    session = ce.ui.session.editSession(session);
-end
+% The session editor, if requested, is opened by the caller
+showEditor = showGUI;

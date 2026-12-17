@@ -21,16 +21,12 @@ function session = sessionTemplate(input1,varargin)
 % session = sessionTemplate(session)                                % Load session from session struct
 % session = sessionTemplate(basepath,'showGUI',true)                % Load from basepath and shows gui
 % session = sessionTemplate(basepath,'basename','name_of_session')
-% Compatibility entry point. Implementation: ce.ui.session.prepareSession.
+% Public entry point. Implementation: ce.pipeline.prepareSession; 'showGUI' opens the session editor here.
 % Public argument/output counts and omitted optional arguments are preserved.
 ceArgs = {};
 if nargin >= 1, ceArgs{end+1} = input1; end
 ceArgs = [ceArgs, varargin];
-if nargout == 0
-    ce.ui.session.prepareSession(ceArgs{:});
-else
-    ceOutputs = cell(1,nargout);
-    [ceOutputs{:}] = ce.ui.session.prepareSession(ceArgs{:});
-    if nargout >= 1, session = ceOutputs{1}; end
-end
+[ceSession,ceShowEditor] = ce.pipeline.prepareSession(ceArgs{:});
+if ceShowEditor, ceSession = ce.ui.session.editSession(ceSession); end
+if nargout >= 1, session = ceSession; end
 end

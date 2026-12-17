@@ -36,7 +36,7 @@ CellExplorer can be used with single recording sessions as well as batches of se
 The pipeline follows the data standards [described here]({{"/datastructure/data-structure-and-format/"|absolute_url}}). Saving your data in the specified data formats, integrates your data better with CellExplorer, allowing you to plot spike rasters and event histograms among other things.
 
 To run the pipeline from a session struct, please see this example
-[sessionTemplate.m](https://github.com/petersenpeter/CellExplorer/blob/master/compatibility/ui/session/sessionTemplate.m) file for how to format this properly. Please edit the template file to fit it to your data.
+[sessionTemplate.m](https://github.com/petersenpeter/CellExplorer/blob/master/sessionTemplate.m) file for how to format this properly. Please edit the template file to fit it to your data.
 ```m
 session = sessionTemplate;
 ```
@@ -60,7 +60,7 @@ Once complete, view the result in CellExplorer by typing:
 cell_metrics = CellExplorer('metrics',cell_metrics);
 ```
 ### Running CellExplorer in batch mode from list of data paths
-To open multiple sessions together you can run CellExplorer in batch mode. Below is an example for running CellExplorer on three sessions from the database:
+To open multiple sessions together you can run CellExplorer in batch mode. Below is an example for running CellExplorer on three sessions:
 
 ```m
 bsasepaths = {'sessionName1','sessionName2','sessionName3'};
@@ -68,24 +68,3 @@ cell_metrics = loadCellMetricsBatch('basepaths',bsasepaths);
 cell_metrics = CellExplorer('metrics',cell_metrics);
 ```
 As you perform classifications in CellExplorer, you may save back to the original cell metrics stored with the sessions defined above. You can perform the batch mode from a list of paths as well.
-
-## Running pipeline using the Buzsaki lab database (for Buzsaki lab members)
-CellExplorer processing module `ProcessCellMetrics` uses a single Matlab struct for handling metadata. The struct is automatically loaded from the -buzsaki lab database if you are running the pipeline with the database, and is located in the base path once a session has been processed. To run the pipeline on a session named 'PetersSession' using the database type:
-```m
-cell_metrics = ProcessCellMetrics('sessionName','PetersSession');
-```
-To view the result in CellExplorer type:
-```m
-cell_metrics = CellExplorer('metrics',cell_metrics);
-```
-
-### Running CellExplorer in batch mode from database
-To open multiple sessions together you can run CellExplorer in batch mode. Below is an example for running CellExplorer on three sessions from the database:
-
-```m
-sessionNames = {'sessionName1','sessionName2','sessionName3'};
-cell_metrics = loadCellMetricsBatch('sessions',sessionNames);
-cell_metrics = CellExplorer('metrics',cell_metrics);
-```
-
-As you perform classifications in CellExplorer in batch mode, you can save your progress to the original sessions. You can work in batch mode from a list of paths as well.

@@ -92,7 +92,7 @@ function dataIn = editStates(dataIn,varargin)
         basepath = parameters.session.general.basePath;
     end
     if isempty(parameters.session)
-        data.session = ce.ui.session.loadSession(basepath,basename);
+        data.session = ce.pipeline.loadSession(basepath,basename);
     else
         data.session = parameters.session;
     end

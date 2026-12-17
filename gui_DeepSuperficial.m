@@ -6,7 +6,7 @@ function deepSuperficialfromRipple = gui_DeepSuperficial(basepath,basename)
 % By Peter Petersen
 % petersen.peter@gmail.com
 % Last edited: 21-12-2020
-% Compatibility entry point. Implementation: ce.ui.deepsuperficial.editClassification.
+% Public entry point. Implementation: ce.ui.deepsuperficial.editClassification.
 % Public argument/output counts and omitted optional arguments are preserved.
 ceArgs = {};
 if nargin >= 1, ceArgs{end+1} = basepath; end

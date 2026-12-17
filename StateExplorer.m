@@ -22,7 +22,7 @@ function dataIn = StateExplorer(dataIn,varargin)
     % % % % % % % % % % % % % % % % % % % % % % % % %
 
     % Global variables
-% Compatibility entry point. Implementation: ce.ui.states.editStates.
+% Public entry point. Implementation: ce.ui.states.editStates.
 % Public argument/output counts and omitted optional arguments are preserved.
 ceArgs = {};
 if nargin >= 1, ceArgs{end+1} = dataIn; end

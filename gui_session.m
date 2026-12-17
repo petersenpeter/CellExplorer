@@ -19,7 +19,7 @@ function [session,parameters,statusExit] = gui_session(sessionIn,parameters,acti
 
 % % % % % % % % % % % % % % % % % % % % % %
 % Database initialization
-% Compatibility entry point. Implementation: ce.ui.session.editSession.
+% Public entry point of the session editor. Implementation: ce.ui.session.editSession.
 % Public argument/output counts and omitted optional arguments are preserved.
 ceArgs = {};
 if nargin >= 1, ceArgs{end+1} = sessionIn; end

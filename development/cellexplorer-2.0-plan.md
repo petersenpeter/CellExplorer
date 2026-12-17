@@ -12,15 +12,33 @@ Keep the public entry points, existing MAT filenames and variable names, and
 custom calculation/plot packages compatible. Introduce MATLAB package functions
 incrementally; retain forwarding functions for established public names. The
 organized adapters now live in `compatibility/` (renamed from `calc_CellMetrics`). Do not
-change scientific formulas as part of a relocation. Do not remove an apparently
+change scientific formulas as part of a relocation.
+
+`compatibility/` is temporary: it holds old names kept alive during the transition
+and is retired under the policy in step 3. A primary interface or command is not a
+temporary name and does not belong there. Its entry point is at the repository
+root, with the implementation in `+ce`:
+
+| Kind | Root entry points |
+| --- | --- |
+| Interfaces | `CellExplorer`, `NeuroScope2`, `gui_session`, `StateExplorer`, `gui_MonoSyn`, `gui_DeepSuperficial` |
+| Commands | `ProcessCellMetrics`, `sessionTemplate`, `loadSession`, `loadSpikes`, `loadCellMetrics`, `loadCellMetricsBatch` |
+
+The root, not a plain `ui/` folder: the root and the `+ce` package are reachable
+with only the repository root on the MATLAB path, while a plain folder works only
+when the repository is added with subfolders. The public names keep their
+established spelling; the lowerCamelCase rule applies to `ce.*` names. Before
+`compatibility/` is retired, every remaining name in it is classified as either
+permanent public API, which gets a visible home, or a legacy alias with a
+documented replacement. Do not remove an apparently
 unused function without investigating external use.
 
 ## Target organization
 
 | Location | Responsibility |
 | --- | --- |
-| Top-level entry points | Compatible launch/load/process APIs |
-| `compatibility/` | Original public names forwarding to maintained `+ce` APIs |
+| Top-level entry points | Primary interfaces and commands: launch, edit session metadata, load, process |
+| `compatibility/` | Temporary: original public names forwarding to maintained `+ce` APIs |
 | `+ce/+data` | Data contracts, validation, identity and migrations |
 | `+ce/+io` | File loading, verified replacement, format adapters |
 | `+ce/+metrics` | Numerical metric calculations |

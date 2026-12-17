@@ -17,15 +17,6 @@ function [session,parameters,statusExit] = editSession(sessionIn,parameters,acti
 
 % gui_session is part of CellExplorer: https://cellexplorer.org/
 
-% % % % % % % % % % % % % % % % % % % % % %
-% Database initialization
-
-enableDatabase = db_is_active;
-
-if enableDatabase
-    db_settings = db_load_settings;
-end
-
 uiLoaded = false;
 sourceFile = '';
 if nargin < 2, parameters = []; end
@@ -51,11 +42,6 @@ UI.list.metrics = {'waveform_metrics','PCA_features','acg_metrics','deepSuperfic
 UI.list.params = {'getWaveformsFromDat','excludeManipulationIntervals','manualAdjustMonoSyn','includeInhibitoryConnections','showWaveforms','showFigures','summaryFigures','debugMode','forceReload','forceReloadSpikes','keepCellClassification','saveMat','saveBackup'};
 UI.list.params_tooltip = {'Spike waveforms are extracted from the raw data','exclude manipulation intervals when calculating metrics','Shows a GUI for manual curation of monosynaptic connections','Detect inhibitory connections (more prone to false positives)','Shows the waveform extraction figure','Shows intermediate figures generated in ProcessCellmetrics','Show a summary figure per cell','Shows figures for debugging the cell metrics extraction','force reload all metrics','force reload spikes data','Keep existing cell-type classification','Save cell metrics','Make backup of existing cell_metrics'};
 
-if enableDatabase
-    UI.list.params =  {UI.list.params{:},'submitToDatabase'};
-    UI.list.params_tooltip =  {UI.list.params_tooltip{:},'Submit cell metrics to the Buzsaki lab databank'};
-end
-
 layout = {};
 
 % % % % % % % % % % % % % % % % % % % %
@@ -78,7 +64,7 @@ if isdeployed && ~(exist('sessionIn','var') && isstruct(sessionIn))% Check for i
         return
     end
     if exist(fullfile(basepath,[basename,'.session.mat']),'file')
-         session = ce.ui.session.loadSession(basepath,basename);
+         session = ce.pipeline.loadSession(basepath,basename);
          sessionIn = session;
     end
 
@@ -101,9 +87,9 @@ elseif exist('sessionIn','var') && ischar(sessionIn) && exist(sessionIn,'dir') =
      basepath = sessionIn;
      [~,basename,~] = fileparts(sessionIn);
      if exist(fullfile(basepath,[basename,'.session.mat']),'file')
-         session = ce.ui.session.loadSession(basepath,basename);
+         session = ce.pipeline.loadSession(basepath,basename);
      else
-         session = ce.ui.session.prepareSession(basepath);
+         session = ce.pipeline.prepareSession(basepath);
      end
      sessionIn = session;
 else
@@ -111,7 +97,7 @@ else
     basename = ce.io.basenameFromBasepath(basepath);
     if exist(fullfile(basepath,[basename,'.session.mat']),'file')
         disp(['Loading ',basename,'.session.mat from current path']);
-        session = ce.ui.session.loadSession(basepath,basename);
+        session = ce.pipeline.loadSession(basepath,basename);
         sessionIn = session;
     elseif exist(fullfile(basepath,'session.mat'),'file')
         disp('Loading session.mat from current path');
@@ -123,7 +109,7 @@ else
         % Handle response
         switch answer
             case 'Create with template script'
-                session = ce.ui.session.prepareSession(basepath,'basename',basename);
+                session = ce.pipeline.prepareSession(basepath,'basename',basename);
                 sessionIn = session;
             case 'Locate file'
                 [file,basepath] = uigetfile('*.mat','Please select a session.mat file','*.session.mat');
@@ -135,14 +121,6 @@ else
                     session = sessionIn;
                 else
                     warning('Please provide a session struct')
-                    return
-                end
-            case 'Load from database'
-                [~,nameFolder,~] = fileparts(pwd);
-                session.general.name = nameFolder;
-                success = updateFromDB;
-                if success == 0
-                    warning('Failed to load session metadata from database');
                     return
                 end
             case 'Load session template file'
@@ -169,22 +147,13 @@ openedFile = sourceFile;
 
 % The session must have a field specifying the version as some changes to the structure has broken compatibility with earlier standard
 if ~isfield(session.general,'version') || session.general.version<4
-    if isfield(session.general,'entryID')
-        % Importing session metadata from DB if metadata is out of data
-        disp('Metadata not up to date. Downloading from server')
-        success = updateFromDB;
-        if success == 0
+    answer = questdlg('Metadata not up to date. Would you like to update it using the template?','Metadata not up to date','Update from template','Cancel','Update from template');
+    switch answer
+        case 'Update from template'
+            disp('Updating session using the template')
+            session = ce.pipeline.prepareSession(session);
+        otherwise
             return
-        end
-    else
-        answer = questdlg('Metadata not up to date. Would you like to update it using the template?','Metadata not up to date','Update from template','Cancel','Update from template');
-        switch answer
-            case 'Update from template'
-                disp('Updating session using the template')
-                session = ce.ui.session.prepareSession(session);
-            otherwise
-                return
-        end
     end
 end
 if isfield(session.animal,'species') && ~ismember(session.animal.species,UI.list.species)
@@ -257,16 +226,8 @@ uimenu(UI.menu.CellExplorer.topMenu,menuLabel,'Edit preferences',menuSelectedFcn
 %     uicontrol('Parent',UI.tabs.parameters,'Style','pushbutton','Position',[415, 210, 195, 30],'String','Validate metadata','Callback',@(src,evnt)performStructValidation,'Units','normalized','tooltip','Validate metadata for CellExplorer');
 %     uicontrol('Parent',UI.tabs.parameters,'Style', 'pushbutton', 'String', 'Edit preferences', 'Position', [415, 180, 195, 30],'HorizontalAlignment','right','Units','normalized','Callback',@edit_preferences_ProcessCellMetrics,'tooltip','Edit preferences for ProcessCellmetrics');
 
-% Database
-UI.menu.buzLabDB.topMenu = uimenu(UI.fig,menuLabel,'BuzLabDB');
-uimenu(UI.menu.buzLabDB.topMenu,menuLabel,'Update metadata model (equipment, suppliers, probes, optic fibers...)',menuSelectedFcn,@(~,~)db_load_metadata_model);
-if enableDatabase
-    uimenu(UI.menu.buzLabDB.topMenu,menuLabel,'Upload metadata to DB',menuSelectedFcn,@(~,~)buttonUploadToDB,'Accelerator','U','Separator','on');
-    uimenu(UI.menu.buzLabDB.topMenu,menuLabel,'Download metadata from DB',menuSelectedFcn,@(~,~)buttonUpdateFromDB,'Accelerator','D');
-    uimenu(UI.menu.buzLabDB.topMenu,menuLabel,'Edit credentials',menuSelectedFcn,@editDBcredentials,'Separator','on');
-    uimenu(UI.menu.buzLabDB.topMenu,menuLabel,'Edit repository paths',menuSelectedFcn,@editDBrepositories);
-    uimenu(UI.menu.buzLabDB.topMenu,menuLabel,'Get animal metadata',menuSelectedFcn,@(~,~)getAnimalMetadata,'Separator','on');
-end
+% BrainSTEM: reviewed two-way metadata synchronization (ce.integrations.brainstem)
+UI.menu.brainstem.topMenu = ce.ui.brainstem.addMenu(UI.fig,struct('session',@brainstemDraft,'adopt',@brainstemAdopt,'log',@MsgLog),menuLabel,menuSelectedFcn);
 
 % Help
 UI.menu.help.topMenu = uimenu(UI.fig,menuLabel,'Help');
@@ -408,20 +369,18 @@ uicontrol('Parent',UI.tabs.general,'Style', 'text', 'String', 'Experimenters', '
 UI.edit.experimenters = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [300, 275, 310, 25],'HorizontalAlignment','left','Units','normalized','tooltip',sprintf('Persons involved in doing the experiments'));
 
 uicontrol('Parent',UI.tabs.general,'Style', 'text', 'String', 'Investigator', 'Position', [10, 253, 280, 20],'HorizontalAlignment','left', 'fontweight', 'bold','Units','normalized');
-UI.edit.investigator = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [10, 230, 140, 25],'HorizontalAlignment','left','Units','normalized');
-UI.edit.investigatorDBbutton = uicontrol('Parent',UI.tabs.general,'Style','pushbutton','Position',[160, 230, 130, 25],'String','View db investigator','Callback',@openInWebDB,'Units','normalized','Interruptible','off');
+UI.edit.investigator = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [10, 230, 280, 25],'HorizontalAlignment','left','Units','normalized','tooltip',sprintf('Principal investigator'));
 
 uicontrol('Parent',UI.tabs.general,'Style', 'text', 'String', 'Projects', 'Position', [300, 253, 310, 20],'HorizontalAlignment','left', 'fontweight', 'bold','Units','normalized');
-UI.edit.projects = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [300, 230, 160, 25],'HorizontalAlignment','left','Units','normalized','tooltip',sprintf('Projects'));
-UI.edit.projectsDBbutton = uicontrol('Parent',UI.tabs.general,'Style','pushbutton','Position',[470, 230, 140, 25],'String','View db projects','Callback',@openInWebDB,'Units','normalized','Interruptible','off');
+UI.edit.projects = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [300, 230, 310, 25],'HorizontalAlignment','left','Units','normalized','tooltip',sprintf('Projects'));
 
 uicontrol('Parent',UI.tabs.general,'Style', 'text', 'String', 'Repositories', 'Position', [10, 203, 280, 20],'HorizontalAlignment','left', 'fontweight', 'bold','Units','normalized');
-UI.edit.repositories = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [10, 180, 140, 25],'HorizontalAlignment','left','Units','normalized');
-UI.edit.repositoryDBbutton = uicontrol('Parent',UI.tabs.general,'Style','pushbutton','Position',[160, 180, 130, 25],'String','View db repository','Callback',@openInWebDB,'Units','normalized','Interruptible','off');
+UI.edit.repositories = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [10, 180, 280, 25],'HorizontalAlignment','left','Units','normalized','tooltip',sprintf('Data repositories that hold the session'));
 
-uicontrol('Parent',UI.tabs.general,'Style', 'text', 'String', 'DB entry ID', 'Position', [300, 203, 310, 20],'HorizontalAlignment','left', 'fontweight', 'bold','Units','normalized');
-UI.edit.sessionID = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [300, 180, 160, 25],'HorizontalAlignment','left','Units','normalized','enable','off','tooltip',sprintf('BuzLabDB specific field'));
-UI.edit.sessionDBbutton = uicontrol('Parent',UI.tabs.general,'Style','pushbutton','Position',[470, 180, 140, 25],'String','View db session','Callback',@openInWebDB,'Units','normalized','Interruptible','off');
+% BrainSTEM link: status and a shortcut. Synchronizing is in the BrainSTEM menu.
+uicontrol('Parent',UI.tabs.general,'Style', 'text', 'String', 'BrainSTEM', 'Position', [300, 203, 310, 20],'HorizontalAlignment','left', 'fontweight', 'bold','Units','normalized');
+UI.edit.brainstemStatus = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [300, 180, 160, 25],'HorizontalAlignment','left','Units','normalized','enable','off','Tag','ceSessionBrainstemStatus');
+UI.edit.brainstemOpen = uicontrol('Parent',UI.tabs.general,'Style','pushbutton','Position',[470, 180, 140, 25],'String','Open in BrainSTEM','Callback',@(~,~)openBrainstemSession,'Units','normalized','Interruptible','off','Enable','off','Tag','ceSessionBrainstemOpen');
 
 uicontrol('Parent',UI.tabs.general,'Style', 'text', 'String', 'Notes', 'Position', [10, 148, 600, 20],'HorizontalAlignment','left', 'fontweight', 'bold','Units','normalized');
 UI.edit.notes = uicontrol('Parent',UI.tabs.general,'Style', 'Edit', 'String', '', 'Position', [10, 10, 600, 140],'HorizontalAlignment','left','Units','normalized', 'Min', 0, 'Max', 200);
@@ -1096,23 +1055,6 @@ uiwait(UI.fig)
         reviewMetadataImport(@(draft) ce.io.importEpochFileTimes(draft,strcmp(answer,'inside session folder')),'Epoch recording durations');
     end
 
-    function openInWebDB(src,~)
-        switch src.String
-            case 'View db session'
-                % Opens session in the Buzsaki lab web database
-                web(['https://buzsakilab.com/wp/sessions/?frm_search=', session.general.name],'-new','-browser')
-            case 'View db projects'
-                % Opens project in the Buzsaki lab web database
-                web(['https://buzsakilab.com/wp/projects/?frm_search=', session.general.projects],'-new','-browser')
-            case 'View db investigator'
-                % Opens session in the Buzsaki lab web database
-                web(['https://buzsakilab.com/wp/persons/?frm_search=', session.general.investigator],'-new','-browser')
-            case 'View db repository'
-                % Opens session in the Buzsaki lab web database
-                web(['https://buzsakilab.com/wp/repositories/?frm_search=', session.general.repositories{1}],'-new','-browser')
-        end
-    end
-
     function importMetaFromIntan(~,~)
         reviewMetadataImport(@(draft) ce.io.intan.importMetadata(draft),'Intan metadata');
     end
@@ -1151,39 +1093,13 @@ uiwait(UI.fig)
         end
 
         UIsetString(session.general,'investigator');
-        if isfield(session.general,'entryID')
-            UI.edit.sessionID.String = session.general.entryID;
-            UI.edit.sessionDBbutton.Enable = 'on';
-            UI.edit.projectsDBbutton.Enable = 'on';
-            UI.edit.investigatorDBbutton.Enable = 'on';
-            UI.edit.repositoryDBbutton.Enable = 'on';
-        else
-            UI.edit.sessionDBbutton.Enable = 'off';
-            UI.edit.projectsDBbutton.Enable = 'off';
-            UI.edit.investigatorDBbutton.Enable = 'off';
-            UI.edit.repositoryDBbutton.Enable = 'off';
-        end
+        updateBrainstemStatus;
 
         if isfield(session.general,'sessionType') && ~isempty(session.general.sessionType)
             UI.edit.sessionType.Value = find(strcmp(session.general.sessionType,UI.list.sessionTypes));
         end
-        if isfield(session.general,'repositories') && ~isempty(session.general.repositories)
-            if iscell(session.general.repositories)
-                UI.edit.repositories.String = strjoin(session.general.repositories,', ');
-            else
-                UI.edit.repositories.String = session.general.repositories;
-            end
-        else
-            UI.edit.repositories.String = '';
-        end
-        UI.edit.projects.String='';
-        if isfield(session.general,'projects') && ~isempty(session.general.projects)
-            if iscell(session.general.projects)
-                UI.edit.projects.String = strjoin(session.general.projects,', ');
-            else
-                UI.edit.projects.String = session.general.projects;
-            end
-        end
+        UI.edit.repositories.String = generalText('repositories');
+        UI.edit.projects.String = generalText('projects');
         updateEpochsList
         UIsetString(session.animal,'name');
         UIsetValue(UI.edit.sex,session.animal.sex)
@@ -1257,39 +1173,6 @@ uiwait(UI.fig)
        UI.edit.strain.String = UI.list.strain(strcmp(UI.list.strain_species,UI.edit.species.String{UI.edit.species.Value}));
        UIsetValue(UI.edit.strain,session.animal.strain);
     end
-
-    function getAnimalMetadata
-        db_animal_metadata = db_load_animal_metadata(session.animal.name);
-        db_animal_metadata_fields = fieldnames(db_animal_metadata);
-        for i = 1:numel(db_animal_metadata_fields)
-            session.animal.(db_animal_metadata_fields{i}) = db_animal_metadata.(db_animal_metadata_fields{i});
-            updateAnimalMeta(db_animal_metadata_fields{i})
-            MsgLog('Animal metadata updated from database',2)
-        end
-    end
-
-    function buttonUpdateFromDB
-        answer = questdlg('Are you sure you want to update the session struct from the database?', 'Update session from DB', 'Yes','Cancel','Cancel');
-        % Handle response
-        if strcmp(answer,'Yes')
-            MsgLog('Updating...',0)
-            success = updateFromDB;
-            if success
-                MsgLog('Updated from db',2)
-            else
-                MsgLog('Database tools not available',4)
-            end
-        end
-    end
-
-    function editDBcredentials(~,~)
-        edit db_credentials.m
-    end
-
-    function editDBrepositories(~,~)
-        edit db_local_repositories.m
-    end
-
 
     function openWebsite(src,~)
         % Opens the CellExplorer website in your browser
@@ -1396,45 +1279,54 @@ uiwait(UI.fig)
         edit preferences_ProcessCellMetrics
         MsgLog('Prerences are located in preferences_ProcessCellMetrics.m. Please rerun ProcessCellMetrics when making changes.',2)
     end
-    function buttonUploadToDB
-        listing = fieldnames(session);
-        [indx,~] = listdlg('PromptString','Select the data types to upload to the database','ListString',listing,'SelectionMode','multiple','ListSize',[300,220],'InitialValue',1,'Name','Upload session changes to DB');
-        if ~isempty(indx)
-            MsgLog('Uploading to db',0)
-            readBackFields;
-            try
-                success = db_upload_session(session,'fields',listing(indx));
-                if success
-                    MsgLog('Upload complete',2)
-                else
-                    MsgLog('Database tools not available',4)
-                end
-            catch
-                MsgLog('Database tools not working properly',0)
-            end
 
+    function draft = brainstemDraft
+        readBackFields;
+        draft = session;
+    end
+
+    function brainstemAdopt(candidate,message)
+        % The plan was reviewed field by field and pulled values were validated
+        % before anything was sent. Saving stays a separate, revision-guarded step.
+        session = candidate;
+        importSessionStruct;
+        if strcmp(tabsList{UI.activeTab},'preview'), refreshSessionPreview; end
+        % No message box here (see ce.ui.brainstem.addMenu): the result goes to the
+        % Command Window and to the tooltip of the BrainSTEM status on the General tab.
+        message = [message,' Use Save to write the session file.'];
+        set(UI.edit.brainstemStatus,'tooltip',sprintf('%s\n%s',get(UI.edit.brainstemStatus,'tooltip'),message));
+        MsgLog(message,1)
+    end
+
+    function text = generalText(name)
+        % general.investigator, projects and repositories as one row of text
+        text = '';
+        if ~isfield(session.general,name) || isempty(session.general.(name)), return; end
+        text = session.general.(name);
+        if iscell(text), text = strjoin(text,', '); end
+    end
+
+    function readBackGeneralText(name)
+        text = UI.edit.(name).String;
+        if ~isfield(session.general,name) || ~isequal(text,generalText(name))
+            session.general.(name) = text;
         end
     end
 
-    function success = updateFromDB
-        success=0;
-        if ~enableDatabase, warning('Database tools not available'); return; end
-        if uiLoaded
-            success=reviewMetadataImport(@databaseCandidate,'Database metadata');
-        else
-            try, session=databaseCandidate(session); success=1;
-            catch exception, warning('Database metadata not loaded: %s',exception.message); end
-        end
+    function updateBrainstemStatus
+        status = ce.integrations.brainstem.linkStatus(session);
+        UI.edit.brainstemStatus.String = status.text;
+        set(UI.edit.brainstemStatus,'tooltip',status.detail);
+        if status.linked, UI.edit.brainstemOpen.Enable = 'on'; else, UI.edit.brainstemOpen.Enable = 'off'; end
     end
 
-    function candidate=databaseCandidate(draft)
-        if isfield(draft.general,'entryID') && isnumeric(draft.general.entryID) && ~isempty(draft.general.entryID)
-            loaded=db_set_session('sessionId',draft.general.entryID,'changeDir',false,'saveMat',false);
+    function openBrainstemSession
+        status = ce.integrations.brainstem.linkStatus(session);
+        if status.linked && ~isempty(status.url)
+            web(status.url,'-browser');
         else
-            loaded=db_set_session('sessionName',draft.general.name,'changeDir',false,'saveMat',false);
+            MsgLog('This session is not linked to BrainSTEM yet. Use the BrainSTEM menu to synchronize.',2)
         end
-        assert(isstruct(loaded) && isscalar(loaded),'ce:data:DatabaseSession','Database returned no session.');
-        candidate=ce.data.mergeSessionTemplate(draft,loaded);
     end
 
     function UIsetValue(fieldNameIn,valueIn)
@@ -1562,11 +1454,10 @@ uiwait(UI.fig)
         session.general.experimenters = UI.edit.experimenters.String;
         session.general.notes = UI.edit.notes.String;
         session.general.sessionType = UI.list.sessionTypes{UI.edit.sessionType.Value};
-        if ~isfield(session.general,'entryID') || isempty(session.general.entryID)
-            session.general.investigator = UI.edit.investigator.String;
-            session.general.repositories = UI.edit.repositories.String;
-            session.general.projects = UI.edit.projects.String;
-        end
+        % Text or a cell array of names; an unedited value keeps its stored form.
+        readBackGeneralText('investigator');
+        readBackGeneralText('repositories');
+        readBackGeneralText('projects');
         session.animal.name = UI.edit.name.String;
         session.animal.sex = UI.edit.sex.String{UI.edit.sex.Value};
         session.animal.species = UI.edit.species.String{UI.edit.species.Value};
@@ -3359,7 +3250,7 @@ uiwait(UI.fig)
     end
 
     function importMetadataTemplate
-        reviewMetadataImport(@(draft) ce.ui.session.prepareSession(draft),'Metadata template script');
+        reviewMetadataImport(@(draft) ce.pipeline.prepareSession(draft),'Metadata template script');
     end
 
     function syncChannelGroups

@@ -757,15 +757,9 @@ next=UI.nextViewer;
         end
         UI.menu.analysis.summaryFigure = uimenu(UI.menu.analysis.topMenu,menuLabel,'Summary figure',menuSelectedFcn,@summaryFigure,'Separator','on');
 
-        % BuzLabDB
-        if db_is_active
-            UI.menu.BuzLabDB.topMenu = uimenu(UI.fig,menuLabel,'BuzLabDB');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Load session from BuzLabDB',menuSelectedFcn,@DatabaseSessionDialog,'Accelerator','D');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Edit credentials',menuSelectedFcn,@editDBcredentials,'Separator','on');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Edit repository paths',menuSelectedFcn,@editDBrepositories);
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current session on website',menuSelectedFcn,@openSessionInWebDB,'Separator','on');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current animal subject on website',menuSelectedFcn,@showAnimalInWebDB);
-        end
+
+        % BrainSTEM: reviewed two-way metadata synchronization (ce.integrations.brainstem)
+        UI.menu.brainstem.topMenu = ce.ui.brainstem.addMenu(UI.fig,struct('session',@() data.session,'adopt',@adoptBrainstemSession,'log',@MsgLog),menuLabel,menuSelectedFcn);
 
         % Help
         UI.menu.help.topMenu = uimenu(UI.fig,menuLabel,'Help');
@@ -2913,41 +2907,14 @@ next=UI.nextViewer;
     	close(UI.fig);
     end
 
-    function DatabaseSessionDialog(~,~)
-        % Load sessions from the database.
-        % Dialog is shown with sessions from the database with calculated cell metrics.
-        % Then selected session is loaded from the database
-
-        [basenames,basepaths] = gui_db_sessions(basename);
-        try
-            if ~isempty(basenames)
-                switchRecording(basepaths{1},basenames{1});
-            end
-        catch
-            MsgLog(['Failed to loaded session: ' basename],4)
-        end
-    end
-
-    function editDBcredentials(~,~)
-        edit db_credentials.m
-    end
-
-    function editDBrepositories(~,~)
-        edit db_local_repositories.m
-    end
-
-    function openSessionInWebDB(~,~)
-        % Opens the current session in the Buzsaki lab web database
-        web(['https://buzsakilab.com/wp/sessions/?frm_search=', basename],'-new','-browser')
-    end
-
-    function showAnimalInWebDB(~,~)
-        % Opens the current animal in the Buzsaki lab web database
-        if isfield(data.session.animal,'name')
-            web(['https://buzsakilab.com/wp/animals/?frm_search=', data.session.animal.name],'-new','-browser')
-        else
-            web('https://buzsakilab.com/wp/animals/','-new','-browser')
-        end
+    function adoptBrainstemSession(candidate,message)
+        % Same route as metadata applied from the session editor: the draft changes
+        % and Session > Save metadata writes it with the revision guard.
+        data.session = candidate;
+        initData(basepath,basename);
+        initTraces;
+        uiresume(UI.fig);
+        MsgLog([message,' Use Session > Save metadata to write the session file.'],1); % no message box; see ce.ui.brainstem.addMenu
     end
 
     function toggleDatasetRow(table,names,selected)
@@ -5485,11 +5452,12 @@ next=UI.nextViewer;
         if isfile(sessionFile), sessionRevision=ce.pipeline.fileFingerprint(sessionFile); end
         newSession=~isfield(data,'session') || ~isfield(UI,'sessionFile') || ~strcmp(UI.sessionFile,sessionFile);
         if ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.session.mat']),'file')
-            data.session = ce.ui.session.loadSession(UI.data.basepath,UI.data.basename);
+            data.session = ce.pipeline.loadSession(UI.data.basepath,UI.data.basename);
         elseif ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.xml']),'file')
-            data.session = ce.ui.session.prepareSession(UI.data.basepath,'showGUI',false,'basename',basename);
+            data.session = ce.pipeline.prepareSession(UI.data.basepath,'showGUI',false,'basename',basename);
         elseif ~isfield(data,'session')
-            data.session = ce.ui.session.prepareSession(UI.data.basepath,'showGUI',true,'basename',basename);
+            [data.session,showEditor] = ce.pipeline.prepareSession(UI.data.basepath,'showGUI',true,'basename',basename);
+            if showEditor, data.session = ce.ui.session.editSession(data.session); end
         end
 
         if newSession && isempty(sessionRevision) && isfile(sessionFile)

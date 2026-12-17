@@ -21,8 +21,7 @@ root=fileparts(fileparts(fileparts(mfilename('fullpath'))));
 oldPath=path; oldDirectory=pwd; folder=tempname; mkdir(folder);
 cleanup=onCleanup(@() finish(oldPath,oldDirectory,folder)); %#ok<NASGU>
 addpath(genpath(root));
-for name={'CellExplorer','NeuroScope2'}, copyfile(fullfile(root,[name{1},'.m']),fullfile(folder,[name{1},'.m'])); end
-copyfile(fullfile(root,'compatibility','ui','session','gui_session.m'),fullfile(folder,'gui_session.m'));
+for name={'CellExplorer','NeuroScope2','gui_session'}, copyfile(fullfile(root,[name{1},'.m']),fullfile(folder,[name{1},'.m'])); end
 writeStub('uiwait','function uiwait(varargin); drawnow; callback=getappdata(0,''ceUIRobustnessCallback''); callback([],[]); end');
 writeStub('db_is_active','function value=db_is_active; value=false; end');
 writeStub('trackGoogleAnalytics','function trackGoogleAnalytics(varargin); end');

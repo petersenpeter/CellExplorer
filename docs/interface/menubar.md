@@ -189,17 +189,17 @@ Here is a detailed description of each of the menu elements of CellExplorer.
 
 ![Metadata interface](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/gui_session_general.png)
 
-### BuzLabDB
+### BrainSTEM
 
-This menu is for lab members that has credentials to the Buzsaki lab databank at [https://buzsakilab.com/wp/database/](https://buzsakilab.com/wp/database/). Please see this [CellExplorer database page](https://cellexplorer.org/publicdata/preparation/) for further info. 
+Exchange session metadata with [BrainSTEM](https://www.brainstem.org). Please see the [BrainSTEM tutorial](https://cellexplorer.org/tutorials/brainstem-tutorial/).
 
 | Elements     | Description       | 
 |:-------------|:------------------|
-| Load session(s) from BuzLabDB | Shows the database dialog with list of sessions with calculated cell metrics. | 
-| Edit credentials | Open the database credentials file `db_credentials.m`, where you can define your [Buzsaki lab databank](https://buzsakilab.com/wp/database/) credentials | 
-| Edit repository paths | Open the database credentials file `db_local_repositories.m`, where you can define the local paths to data repositories used by CellExplorer and the database tools | 
-| View current session on website | Shows the current session in the Buzsaki lab databank in your browser | 
-| View current animal subject on website | Shows the current animal subject in the Buzsaki lab databank in your browser | 
+| Synchronize metadata with BrainSTEM... | Compares the session with BrainSTEM and proposes a direction per field, for review | 
+| Get metadata from BrainSTEM... | Proposes the BrainSTEM values for fields that differ | 
+| Send metadata to BrainSTEM... | Proposes the session values for fields that differ, and creates the session in BrainSTEM if it does not exist | 
+| Open session in BrainSTEM | Opens the linked session in your browser | 
+| Sign out of BrainSTEM | Removes the stored BrainSTEM login from this computer | 
 
 ### Help
 

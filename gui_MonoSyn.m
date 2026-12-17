@@ -15,7 +15,7 @@ function mono_res = gui_MonoSyn(mono_res_input,UID)
 % By Peter Petersen
 % petersen.peter@gmail.com
 % Last edited: 01-03-2022
-% Compatibility entry point. Implementation: ce.ui.monosynaptic.editConnections.
+% Public entry point. Implementation: ce.ui.monosynaptic.editConnections.
 % Public argument/output counts and omitted optional arguments are preserved.
 ceArgs = {};
 if nargin >= 1, ceArgs{end+1} = mono_res_input; end

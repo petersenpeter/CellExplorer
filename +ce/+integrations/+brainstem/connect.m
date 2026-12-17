@@ -1,0 +1,56 @@
+function api = connect(varargin)
+%CONNECT Handle to a BrainSTEM server through the official MATLAB client.
+%
+%   api = ce.integrations.brainstem.connect
+%   api = ce.integrations.brainstem.connect('url',URL,'token',TOKEN,'interactive',false)
+%
+% Requires brainstem_matlab_api_tools on the MATLAB path. The token comes from the
+% 'token' argument, then BRAINSTEM_API_TOKEN, then (interactive only) the client's
+% saved login or its browser login. Noninteractive calls never open a browser.
+%
+% The returned struct is the only network boundary of this package:
+%   api.url                      server address with a trailing slash
+%   api.load(model,Name,Value)   read records ('id', 'filter', 'load_all')
+%   api.save(model,data)         create (no id) or partially update (id) one record
+% Tests and offline tools supply a struct with the same three fields.
+%
+% Records are never deleted, and updates are sent as PATCH: a PUT would also
+% reassign the record's creator on the server.
+p = inputParser;
+addParameter(p,'url','',@(x) ischar(x) || (isstring(x) && isscalar(x)));
+addParameter(p,'token','',@(x) ischar(x) || (isstring(x) && isscalar(x)));
+addParameter(p,'interactive',true,@(x) islogical(x) && isscalar(x));
+parse(p,varargin{:});
+if isempty(which('brainstem.load')) || isempty(which('brainstem.save'))
+    error('ce:integrations:brainstem:ClientMissing', ...
+        ['The BrainSTEM MATLAB client is not on the path. Get it from ', ...
+        'https://github.com/brainstem-org/brainstem_matlab_api_tools and add its folder to the MATLAB path.']);
+end
+[url,token] = brainstem.env_defaults();
+if ~isempty(p.Results.url), url = char(p.Results.url); end
+if ~isempty(p.Results.token), token = char(p.Results.token); end
+if isempty(url) || url(end) ~= '/', url = [url,'/']; end
+if isempty(token)
+    if ~p.Results.interactive
+        error('ce:integrations:brainstem:NotAuthenticated', ...
+            'No BrainSTEM token. Set BRAINSTEM_API_TOKEN or pass ''token''; noninteractive calls do not open a login.');
+    end
+    client = BrainstemClient('url',url); % saved login, or browser login
+    token = client.token;
+    if isempty(token)
+        error('ce:integrations:brainstem:NotAuthenticated','BrainSTEM login was not completed.');
+    end
+end
+settings = struct('url',url,'token',token);
+api = struct('url',url, ...
+    'load',@(model,varargin) brainstem.load('model',model,'settings',settings,varargin{:}), ...
+    'save',@(model,data) saveRecord(model,data,settings));
+end
+
+function output = saveRecord(model,data,settings)
+if isfield(data,'id') && ~isempty(data.id)
+    output = brainstem.save('data',data,'model',model,'settings',settings,'method','patch');
+else
+    output = brainstem.save('data',data,'model',model,'settings',settings);
+end
+end

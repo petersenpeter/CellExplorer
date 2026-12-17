@@ -146,7 +146,7 @@ end
 % Loading spikes
 if parameters.forceReload
     if isempty(session)
-        session = ce.ui.session.loadSession(basepath,basename); % ,'showGUI',showGUI
+        session = ce.pipeline.loadSession(basepath,basename); % ,'showGUI',showGUI
         if isfield(session.extracellular,'leastSignificantBit') && session.extracellular.leastSignificantBit>0
             LSB = session.extracellular.leastSignificantBit;
         end
@@ -181,7 +181,7 @@ if parameters.forceReload
         elseif exist(fullfile(session.general.basePath,[session.general.name, '.xml']),'file')
             session = ce.io.neurosuite.importMetadata(session);
         else
-            session = ce.ui.session.prepareSession(session);
+            session = ce.pipeline.prepareSession(session);
         end
         % TODO: A gui will be shown allowing for manual edits of extracellular parameters
     end

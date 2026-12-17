@@ -1,0 +1,113 @@
+function plan = planSync(session,varargin)
+%PLANSYNC Compare a session with BrainSTEM and propose changes. Writes nothing.
+%
+%   plan = ce.integrations.brainstem.planSync(session,Name,Value)
+%
+%   'api'              handle from ce.integrations.brainstem.connect (default: connect)
+%   'direction'        'both' (default), 'pull' (BrainSTEM to session) or 'push'
+%   'resolve'          for 'both', fields changed on both sides: 'skip' (default),
+%                      'local' or 'remote'. One-way directions resolve toward their source.
+%   'sessionId'        BrainSTEM session id, when the name alone does not identify it
+%   'relink'           true to link a session that is linked to another BrainSTEM
+%                      server to this one. Without it such a session is refused.
+%   'project'          project name for records that must be created
+%   'createSubject'    true to create the animal when BrainSTEM has none of that name
+%   'createInterface'  interface type to create when the animal has no probe in BrainSTEM
+%   'interfacePersistence'  'chronic' | 'session' | 'transient' for a created interface
+%   'interfaces'       names or ids of the animal's probes used by this recording
+%   'timeZone'         time zone of session.general.date/time (default 'local')
+%
+% plan.items lists every compared field with its state, its owner and a proposed
+% action (push, pull, skip, none). The session file owns what the data files say
+% (recording details, epoch times): those are sent, never replaced from BrainSTEM.
+% BrainSTEM owns the animal and the session's projects: an existing animal and the
+% projects of an existing session are never changed from here. Sending data
+% storages links the ones named in general.repositories that BrainSTEM has under
+% that name; no link is removed and no data storage is created. Other actions
+% may be edited before applyPlan. plan.missing
+% lists what still has to be decided before anything can be sent, plan.creates the
+% records that would be created, plan.notes what was left out and why.
+%
+% See also ce.integrations.brainstem.applyPlan, ce.integrations.brainstem.sync.
+p = inputParser;
+addParameter(p,'api',[],@(x) isempty(x) || isstruct(x));
+addParameter(p,'direction','both',@(x) any(strcmp(x,{'both','pull','push'})));
+addParameter(p,'resolve','skip',@(x) any(strcmp(x,{'skip','local','remote'})));
+addParameter(p,'sessionId','',@ischar);
+addParameter(p,'relink',false,@(x) islogical(x) && isscalar(x));
+addParameter(p,'project','',@ischar);
+addParameter(p,'createSubject',false,@(x) islogical(x) && isscalar(x));
+addParameter(p,'createInterface','',@ischar);
+addParameter(p,'interfacePersistence','',@(x) any(strcmp(x,{'','chronic','session','transient'})));
+addParameter(p,'interfaces',{},@iscellstr);
+addParameter(p,'timeZone','local',@ischar);
+parse(p,varargin{:});
+options = rmfield(p.Results,'api'); api = p.Results.api;
+if isempty(api), api = ce.integrations.brainstem.connect; end
+
+local = ce.integrations.brainstem.localDocument(session);
+if isempty(local.session.name)
+    error('ce:integrations:brainstem:InvalidSession','session.general.name is required to find the session in BrainSTEM.');
+end
+link = currentLink(session,api.url);
+if ~isempty(link.otherServer) && ~options.relink
+    error('ce:integrations:brainstem:OtherServer', ...
+        ['Nothing was read or sent. This session is linked to another BrainSTEM server (%s) and you are ', ...
+        'connected to %s. Connect to that server, or pass ''relink'',true to link the session to this one.'], ...
+        link.otherServer,api.url);
+end
+remote = readRemote(api,local,link,options,projectNames(session,options));
+remoteDoc = remoteDocument(remote,options.timeZone,local);
+items = compareDocuments(local,remoteDoc,link.base,options.direction,options.resolve);
+
+notes = remote.notes;
+if ~isempty(link.otherServer)
+    notes{end+1} = sprintf('The link to another BrainSTEM server (%s) is replaced when this plan is applied.',link.otherServer);
+end
+% Sending data storages adds links and never removes one. With nothing to add,
+% sending is ruled out for this plan.
+storage = strcmp({items.key},'session.datastorage');
+if isempty(remote.storageIds)
+    items(storage).forbidden = 'push';
+    items(storage).rule = ['No data storage named in the session file is left to link in BrainSTEM. ', ...
+        'Links are added from here, never removed.'];
+    if strcmp(items(storage).action,'push'), items(storage).action = 'skip'; items(storage).note = items(storage).rule; end
+end
+if isempty(remote.acquisition) && remote.acquisitionCount > 1
+    items = items(~strncmp({items.key},'ephys.',6));
+end
+if isempty(remote.session) && strcmp(options.direction,'pull')
+    notes{end+1} = sprintf('BrainSTEM has no session with the name or storage name "%s" that you can read.',local.session.name);
+end
+unreadable = {'date','session.date_time',local.session.date_time; 'birthDate','subject.birth_date',local.subject.birth_date};
+sources = {textValue(part(session,'general'),'date'),textValue(part(session,'animal'),'birthDate')};
+for row = 1:2
+    if ~isempty(sources{row}) && isempty(unreadable{row,3})
+        notes{end+1} = sprintf('"%s" is not an ISO date (yyyy-mm-dd) and is not sent.',sources{row}); %#ok<AGROW>
+    end
+end
+
+plan = struct('url',api.url,'direction',options.direction,'options',options,'local',local, ...
+    'remote',remote,'remoteDoc',remoteDoc,'link',link,'items',items,'missing',[],'creates',{{}},'notes',{notes});
+plan.sessionType = textValue(part(session,'general'),'sessionType');
+[plan.missing,plan.creates] = planRequirements(plan);
+end
+
+function value = part(session,name)
+value = struct;
+if isfield(session,name) && isstruct(session.(name)) && isscalar(session.(name)), value = session.(name); end
+end
+
+function names = projectNames(session,options)
+% The explicit option, else the session's project text: whole, then split at , or ;
+names = {};
+if ~isempty(options.project), names = {options.project}; return; end
+if ~isfield(session,'general') || ~isfield(session.general,'projects'), return; end
+raw = session.general.projects;
+if isstring(raw), raw = cellstr(raw); end
+if iscellstr(raw), names = reshape(strtrim(raw),1,[]); %#ok<ISCLSTR>
+elseif ischar(raw) && ~isempty(strtrim(raw))
+    names = unique([{strtrim(raw)},strtrim(strsplit(raw,{',',';'}))],'stable');
+end
+names = names(~cellfun(@isempty,names));
+end

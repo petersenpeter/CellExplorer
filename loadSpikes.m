@@ -70,7 +70,7 @@ function spikes = loadSpikes(varargin)
 % 3.8 Waveforn extraction separated into its own function
 % 4.1 Adding filter options (e.g. UID, shankID, cluID, region)
 % 4.3 Support for SpyKING Circus
-% Compatibility entry point. Implementation: ce.pipeline.loadSpikes.
+% Public entry point. Implementation: ce.pipeline.loadSpikes.
 % Public argument/output counts and omitted optional arguments are preserved.
 ceArgs = {};
 ceArgs = [ceArgs, varargin];

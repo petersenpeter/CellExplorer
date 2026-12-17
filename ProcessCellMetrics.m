@@ -17,9 +17,7 @@ function cell_metrics = ProcessCellMetrics(varargin)
 %
 %   - Parameters defining the session to process - 
 %   basepath               - 1. Path to session (base directory)
-%   sessionName            - 3. Database sessionName
-%   sessionID              - 4. Database numeric id
-%   session                - 5. Session struct. Must contain a basepath
+%   session                - 2. Session struct. Must contain a basepath
 %
 %   - Parameters for the processing - parameters.*
 %   showGUI                - Show GUI dialog to adjust settings/parameters
@@ -46,7 +44,6 @@ function cell_metrics = ProcessCellMetrics(varargin)
 %   randomSeed             - Seed for migrated stages and waveform sampling (default 0); caller RNG is restored.
 %   forceReload            - logical. Recalculate existing metrics
 %   forceReloadSpikes      - logical. Reloads spikes and other cellinfo structs
-%   submitToDatabase       - logical. Submit cell metrics to database
 %   saveMat                - logical. Save metrics to cell_metrics.mat
 %   saveAs                 - name of .mat file
 %   saveBackup             - logical. Whether a backup of existing metrics should be created
@@ -66,9 +63,6 @@ function cell_metrics = ProcessCellMetrics(varargin)
 %   cell_metrics = ProcessCellMetrics('basepath',basepath,'includeInhibitoryConnections',true) % Load from basepath
 %   cell_metrics = ProcessCellMetrics('basepath',basepath,'metrics',{'waveform_metrics'}) % Load from basepath
 %
-%   cell_metrics = ProcessCellMetrics('sessionName','rec1')       % Load session from database session name
-%   cell_metrics = ProcessCellMetrics('sessionID',10985)          % Load session from database session id
-%  
 %   cell_metrics = ProcessCellMetrics('session', session,'fileFormat','nwb','showGUI',true); % saves cell_metrics to a nwb file
 %   
 %   % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
@@ -127,29 +121,21 @@ if ~isempty(missingToolboxes)
 end
 
 %% % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
-% Loading session metadata from DB or sessionStruct
+% Loading session metadata from the session struct
 % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
 
 if parameters.headless
-    % Local inputs were resolved by preflight without dialogs or database access.
-elseif ~isempty(sessionID)
-    [session, basename, basepath] = db_set_session('sessionId',sessionID);
-elseif ~isempty(sessionin)
-    [session, basename, basepath] = db_set_session('sessionName',sessionin);
+    % Local inputs were resolved by preflight without dialogs.
+elseif ~isempty(sessionID) || ~isempty(sessionin)
+    error('ce:pipeline:DatabaseRetired',['The Buzsaki lab database is no longer supported: ''sessionName'' and ', ...
+        '''sessionID'' cannot be used. Pass ''basepath'' or ''session''.']);
 elseif ~isempty(sessionStruct)
-    if isfield(sessionStruct.general,'basePath')
-        session = sessionStruct;
-        basename = session.general.name;
-        basepath = session.general.basePath;
-    else
-        [session, basename, basepath] = db_set_session('session',sessionStruct);
-        if isempty(session.general.entryID)
-            session.general.entryID = ''; % DB id
-        end
-        if isempty(session.spikeSorting{1}.entryID)
-            session.spikeSorting{1}.entryID = ''; % DB id
-        end
+    if ~isfield(sessionStruct.general,'basePath') || isempty(sessionStruct.general.basePath)
+        error('ce:pipeline:MissingBasePath','The session struct must contain general.basePath.');
     end
+    session = sessionStruct;
+    basename = session.general.name;
+    basepath = session.general.basePath;
 end
 
 % If no session struct is provided it will look for a basename.session.mat file in the basepath and otherwise load the sessionTemplate and show the GUI gui_session
@@ -165,7 +151,7 @@ if ~exist('session','var')
         session.general.basePath = basepath;
     else
         cd(basepath)
-        session = ce.ui.session.prepareSession(basepath);
+        session = ce.pipeline.prepareSession(basepath);
         parameters.showGUI = true;
     end
 end
@@ -717,39 +703,9 @@ end
 
 cell_metrics = ce.pipeline.cleanMetrics(cell_metrics,parameters);
 
-%% % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
-% Submitting to database
-% % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
-
-% Checks if db credentials have been set
-if ~parameters.headless && exist('db_load_settings','file')
-    db_settings = db_load_settings;
-    if ~strcmp(db_settings.credentials.username,'user')
-        enableDatabase = 1;
-    else
-        enableDatabase = 0;
-    end
-else
-    enableDatabase = 0;
-end
-
-if parameters.submitToDatabase && enableDatabase && isfield(cell_metrics,'spikeSortingID')
-    ce.pipeline.logMessage('Submitting cells to database',basename);
-    if parameters.debugMode
-        cell_metrics = db_submit_cells(cell_metrics,session);
-        session = db_update_session(session,'forceReload',true);
-    else
-        try
-            cell_metrics = db_submit_cells(cell_metrics,session);
-            session = db_update_session(session,'forceReload',true);
-        catch exception
-            waitbarHandles = findall(0,'type','figure','tag','TMWWaitbar');
-            delete(waitbarHandles);
-            disp(exception.identifier)
-            warning('Failed to submit to database');
-            
-        end
-    end
+% The Buzsaki lab database is no longer supported; the option is still accepted.
+if parameters.submitToDatabase
+    warning('ce:pipeline:DatabaseRetired','submitToDatabase is ignored: the Buzsaki lab database is no longer supported.');
 end
 
 

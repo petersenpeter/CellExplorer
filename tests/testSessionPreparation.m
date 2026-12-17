@@ -30,6 +30,34 @@ save(file,'other');
 verifyError(testCase,@() ce.io.readSession(file),'ce:io:InvalidSessionFile');
 end
 
+function testSessionLoadingAndPreparationOpenNoWindow(testCase)
+% ce.pipeline.loadSession and prepareSession are not interfaces: 'showGUI' comes
+% back as a request for the caller, and the public commands give the same session.
+folder = tempname; basepath = fullfile(folder,'animal','recording'); mkdir(basepath);
+before = pwd; cleanup = onCleanup(@() restore(before,folder)); %#ok<NASGU>
+figures = findall(0,'Type','figure');
+[prepared,showEditor] = ce.pipeline.prepareSession(basepath,'showGUI',true);
+verifyTrue(testCase,showEditor);
+verifyEqual(testCase,prepared.general.name,'recording');
+verifyEqual(testCase,prepared.animal.name,'animal');
+[again,showEditor] = ce.pipeline.prepareSession(basepath);
+verifyFalse(testCase,showEditor); verifyEqual(testCase,again,prepared);
+% No session file: the template is used, or it is an error when not allowed.
+[loaded,showEditor] = ce.pipeline.loadSession(basepath,'recording','showGUI',true);
+verifyTrue(testCase,showEditor); verifyEqual(testCase,loaded,prepared);
+verifyError(testCase,@() ce.pipeline.loadSession(basepath,'recording','sessionTemplate',false),?MException);
+% A session file is read as it is, with the folder it was found in.
+session = prepared; session.custom.sentinel = 17; session.general.basePath = '/elsewhere';
+save(fullfile(basepath,'recording.session.mat'),'session');
+[fromFile,showEditor] = ce.pipeline.loadSession(basepath);
+verifyFalse(testCase,showEditor);
+verifyEqual(testCase,fromFile.custom.sentinel,17); verifyEqual(testCase,fromFile.general.basePath,basepath);
+verifyEqual(testCase,loadSession(basepath),fromFile);
+verifyEqual(testCase,sessionTemplate(basepath),ce.pipeline.prepareSession(basepath));
+verifyEqual(testCase,findall(0,'Type','figure'),figures);
+verifyEmpty(testCase,which('ce.ui.session.loadSession')); verifyEmpty(testCase,which('ce.ui.session.prepareSession'));
+end
+
 function testTableBuilderUsesRowsWithoutAssumingUidIdentity(testCase)
 metrics = struct('UID',[19 4 8],'firingRate',[1 2 3],'labels',{{'a','b','c'}});
 metrics.general.cellCount = 3;

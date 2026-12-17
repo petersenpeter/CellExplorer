@@ -5,7 +5,7 @@ parent: Public data
 nav_order: 1
 ---
 # Download and use our public data in CellExplorer
-Any sessions located in the repository **NYUshare_Datasets** is publicly available and can be downloaded and loaded automatically in CellExplorer, without database credentials. Upon request the data will be downloaded from our [public web share](https://buzsakilab.nyumc.org/datasets/) and saved to the local CellExplorer directory `referenceData/` for future access. Be patient when downloading the data as some sessions are very large (up to hundreds of MB). Once downloaded you can project the reference data onto the current active session. This allows for direct comparison of your data with out public sessions spanning many brain regions, tasks and manipulations.
+Any sessions located in the repository **NYUshare_Datasets** is publicly available and can be downloaded and loaded automatically in CellExplorer, without database credentials. Upon request the data will be downloaded from the [Globus collection of the Buzsaki lab's public datasets](https://app.globus.org/file-manager?origin_id=188a6110-96db-11eb-b7a9-f57b2d55370d&origin_path=%2F), over HTTPS and without a Globus login, and saved to the local CellExplorer directory `referenceData/` for future access. Be patient when downloading the data as some sessions are very large (up to hundreds of MB). Once downloaded you can project the reference data onto the current active session. This allows for direct comparison of your data with out public sessions spanning many brain regions, tasks and manipulations.
 
 ![Reference data dialog](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/referenceDataDialog.png)
 

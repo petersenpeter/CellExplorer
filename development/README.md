@@ -6,6 +6,10 @@ The `docs/` directory contains the public documentation website.
 See the [modernization plan](cellexplorer-2.0-plan.md) and
 [migration inventory](migration-inventory.csv) for scope, ownership and progress.
 
+The [16 December review and continuation plan](2.0-review-and-next-steps.md) lists
+what to do next and in which order. [BrainSTEM integration](brainstem-integration.md)
+describes the metadata synchronization, its contracts and what is still unverified.
+
 The [waveform extraction refactor record](waveform-extraction-refactor-plan.md) describes
 the independent numerical reference, component boundaries and failure guarantees.
 

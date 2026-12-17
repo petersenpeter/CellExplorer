@@ -1,7 +1,7 @@
 
 basepath = 'Z:\Homes\peterp03\IntanData\MS22\Peter_MS22_180626_110916_concat';
 cd(basepath)
-session = ce.ui.session.loadSession(basepath); % Loading session info
+session = loadSession(basepath); % Loading session info
 
 %% Importing wheel data
 wheel = ce.pipeline.importIntanDigital('session',session,'dataName','WheelPosition','data_source_type','adc','container_type','behavior','processing','wheel_position','downsample_samples',200); % Loads wheel data

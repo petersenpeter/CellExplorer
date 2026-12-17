@@ -20,7 +20,7 @@ content.output
 
 %% Now we can use the dialog for detecting ripples:
 
-session = ce.ui.session.loadSession;
+session = loadSession;
 
 try
     ripple_channel = session.channelTags.Ripple.channels;

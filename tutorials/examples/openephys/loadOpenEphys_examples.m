@@ -2,7 +2,7 @@ basepath = '/Path/To/Your/Data/basename';
 
 basename = basenameFromBasepath(basepath);
 cd(basepath)
-session = ce.ui.session.loadSession(basepath,basename,'showGUI',true); % Loading session info
+session = loadSession(basepath,basename,'showGUI',true); % Loading session info
 
 %% Detect open ephys data
 

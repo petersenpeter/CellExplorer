@@ -57,7 +57,7 @@ dependency updates.
   +curation/                   review application and guarded persistence
   +plotting/                   reusable plotting with explicit axes/handles
   +ui/
-    +session/                  session editor and metadata preparation workflow
+    +session/                  session editor
     +monosynaptic/             connection-review interface
     +deepsuperficial/          channel-classification review interface
     +states/                   StateExplorer controller
