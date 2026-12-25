@@ -5,9 +5,6 @@ function session = importMetadata(session)
 % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
 
 if exist(fullfile(session.general.basePath,[session.general.name, '.xml']),'file')
-    if ~exist('ce.io.neurosuite.readXml','file')
-        error('''LoadXml.m'' and ''xmltools.m'' is not in your path and is required to load the xml file.')
-    end
     sessionInfo = ce.io.neurosuite.readXml(fullfile(session.general.basePath,[session.general.name, '.xml']));
     if isfield(sessionInfo,'AnatGrps')
         session.extracellular.nElectrodeGroups = size(sessionInfo.AnatGrps,2); % Number of electrode groups

@@ -88,6 +88,30 @@ components need only the repository root. Phy import also uses the bundled
 `toolboxes/npy-matlb` reader and MATLAB `tdfread` for optional cluster metadata;
 NWB export keeps its legacy MatNWB installation requirements.
 
+## NeuroScope2 viewer functions in their own files
+
+`ce.ui.neuroscope.createViewer` is being taken apart function by function. The
+variables its nested functions used to share (`UI`, `data`, `ephys` and 15 others)
+are properties of one handle object, `app`, a `ce.ui.neuroscope.ViewerState`.
+
+- A viewer function in its own file takes `app` as its first argument:
+  `ce.ui.neuroscope.diagnostics.benchmarkDuration(app,showStats)`. Callback
+  arguments follow it: `performTestSuite(app,~,~)`.
+- It calls a function that is still nested in `createViewer` as
+  `app.fn.plotData()`. `app.fn` is the generated table near the top of
+  `createViewer`; it lists only the nested functions that outside files call.
+- Group files by what they do, in a subpackage (`+diagnostics` is the first).
+- Move functions with `development/tools/viewer-decomposition/extract.py`, run
+  from the repository root. It adds the `app` argument, rewrites the calls in both
+  directions, regenerates `app.fn` and stops when a case needs a decision.
+- A move changes no behaviour. Check it with the component suite and, in separate
+  hidden processes, `runNeuroscopeSelfTest` and `runUIRobustnessSmoke(source,1:43)`
+  from `tests/integration`.
+
+Anonymous functions that read `app` see the current state when they are called,
+not a copy from when they were made. `context.getSession()` and `getTime()` of
+sidebar extensions, and the session given to the BrainSTEM menu, rely on this.
+
 ## Limits of this milestone
 
 Verified replacement is not a multi-file transaction, a concurrent-edit lock or a

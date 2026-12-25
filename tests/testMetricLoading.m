@@ -150,6 +150,24 @@ verifyEqual(testCase,names,{'9','7','9'});
 verifyEqual(testCase,pwd,testCase.TestData.cwd);
 end
 
+function testSessionIDsAcceptNumericAndCellInput(testCase)
+% The released validator accepted a cell array; both forms name the same sessions.
+setappdata(0,'ceTestMetricFolder',testCase.TestData.folder);
+cleanup = onCleanup(@() rmappdata(0,'ceTestMetricFolder')); %#ok<NASGU>
+body = ["function [session,name,folder] = db_set_session(varargin)", ...
+    "session=struct(); name='synthetic'; folder=getappdata(0,'ceTestMetricFolder'); end"];
+writeFunction(testCase,'db_set_session',strjoin(body,newline));
+options = {'headless',true,'showProgress',false};
+numeric = loadCellMetrics('sessionIDs',[5 6],options{:});
+verifyEqual(testCase,numeric.UID,[7 9 7 9]); verifyEqual(testCase,numeric.batchIDs,[1 1 2 2]);
+fromCell = loadCellMetrics('sessionIDs',{5,6},options{:});
+numeric.general = rmfield(numeric.general,'batch_benchmark'); % Load timings differ
+fromCell.general = rmfield(fromCell.general,'batch_benchmark');
+verifyEqual(testCase,fromCell,numeric);
+verifyError(testCase,@() loadCellMetrics('sessionIDs',{'5'},options{:}),'ce:io:InvalidSessionIDs');
+verifyEqual(testCase,pwd,testCase.TestData.cwd);
+end
+
 function metrics = fixture
 metrics = struct('UID',[7 9],'cellID',[1 2],'cluID',[21 42], ...
     'firingRate',[1 2],'brainRegion',{{'CA1','CA3'}},'labels',{{'first','second'}}, ...

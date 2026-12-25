@@ -215,7 +215,7 @@ if exist(fullfile(session.general.basePath,[session.general.name,'.sessionInfo.m
     session.extracellular.electrodeGroups.channels=cellfun(@(x) x+1,session.extracellular.electrodeGroups.channels,'un',0);
     session.extracellular.spikeGroups.channels=cellfun(@(x) x+1,session.extracellular.spikeGroups.channels,'un',0);
 
-elseif exist('ce.io.neurosuite.readXml','file') && exist(fullfile(session.general.basePath,[session.general.name, '.xml']),'file')
+elseif exist(fullfile(session.general.basePath,[session.general.name, '.xml']),'file')
     disp('Loading Neurosuite xml file metadata : ' )
     sessionInfo = ce.io.neurosuite.readXml(fullfile(session.general.basePath,[session.general.name, '.xml']));
     if isfield(sessionInfo,'SpkGrps')

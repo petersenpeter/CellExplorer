@@ -1890,8 +1890,16 @@ end
 error('test:MissingCallback','Missing %s',name);
 end
 function result=state(fun)
+% Snapshot of a viewer's state as a struct with fields UI, data, ...
 details=functions(fun);
 for item=details.workspace(:)'
+    % NeuroScope2 keeps its state in a handle object: copy it, so that a snapshot
+    % taken before an action is not changed by that action.
+    if isfield(item{1},'app') && isa(item{1}.app,'ce.ui.neuroscope.ViewerState')
+        result=struct;
+        for name=properties(item{1}.app)', result.(name{1})=item{1}.app.(name{1}); end
+        return
+    end
     if isfield(item{1},'UI'), result=item{1}; return; end
 end
 error('test:MissingState','Missing UI workspace');

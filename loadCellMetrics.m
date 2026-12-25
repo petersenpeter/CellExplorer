@@ -42,7 +42,7 @@ addParameter(p,'sessionId',[],@isnumeric);
 addParameter(p,'sessionName',[],@isstr);
 
 % Batch input (MAT files)
-addParameter(p,'sessionIDs',[],@isnumeric);
+addParameter(p,'sessionIDs',[],@(x) isnumeric(x) || iscell(x)); % Numeric session IDs; a cell array of IDs is also accepted
 addParameter(p,'sessionNames',{},@iscell);
 addParameter(p,'basepaths',{},@iscell);
 addParameter(p,'basenames',{},@iscellstr);
@@ -67,6 +67,12 @@ addParameter(p,'groundTruthClassification',[],@iscell);
 parse(p,varargin{:})
 
 params = p.Results;
+if iscell(params.sessionIDs)
+    if ~all(cellfun(@(x) isnumeric(x) && isscalar(x),params.sessionIDs))
+        error('ce:io:InvalidSessionIDs','sessionIDs must be numeric session IDs.');
+    end
+    params.sessionIDs = [params.sessionIDs{:}];
+end
 cell_metrics = params.cell_metrics;
 cell_metrics_idxs = [];
 if ~isempty(cell_metrics)

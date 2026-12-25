@@ -38,7 +38,9 @@ function dataIn = editStates(dataIn,varargin)
     % Handling inputs
     p = inputParser;
     addParameter(p,'basepath',pwd,@isstr);
-    addParameter(p,'callerVariableName',inputname(1),@ischar);
+    callerVariableName = ''; % inputname(1) is an error when called without inputs
+    if nargin > 0, callerVariableName = inputname(1); end
+    addParameter(p,'callerVariableName',callerVariableName,@ischar);
     addParameter(p,'basename',[],@isstr);
     addParameter(p,'session',[],@isstruct);
     addParameter(p,'spikes',[],@isstr);

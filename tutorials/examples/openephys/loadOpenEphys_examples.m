@@ -92,7 +92,7 @@ saveStruct(circular_track,'behavior','session',session);
 % circular_track = loadStruct('circular_track','behavior','session',session);
 
 %% Plot spikes
-spikes = ce.ui.session.loadSpikes('session',session);
+spikes = loadSpikes('session',session);
 
 % A figure for each unit showing the X,Y position of the spikes
 for unit1 = 1:spikes.numcells

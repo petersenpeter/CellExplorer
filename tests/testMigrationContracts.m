@@ -69,6 +69,53 @@ verifyEqual(testCase,ratio,l/2);
 verifyEqual(testCase,[l ratio df],[oldL oldRatio oldDf]);
 end
 
+function testPackageFunctionsAreNotGuardedWithExist(testCase)
+% exist('package.name','file') is 0 for a package function, so such a guard always
+% takes the "missing" branch. Use ~isempty(which(...)), or no guard for code that
+% ships with the package.
+[files,root] = repositoryCode;
+packages = dir(fullfile(root,'+*')); packages = regexprep({packages.name},'^\+','');
+pattern = ['exist\(\s*''(',strjoin(packages,'|'),')\.[\w.]+''\s*,\s*''file''\s*\)'];
+found = {};
+for index = 1:numel(files)
+    if ~isempty(regexp(fileread(files{index}),pattern,'once')), found{end+1} = erase(files{index},root); end %#ok<AGROW>
+end
+verifyEmpty(testCase,found);
+end
+
+function testPackageReferencesResolveToFiles(testCase)
+% Every ce.* name in code lines must exist: a renamed or removed package function
+% otherwise fails only when that line runs, e.g. in a tutorial.
+[files,root] = repositoryCode;
+missing = {};
+for index = 1:numel(files)
+    lines = regexp(fileread(files{index}),'\r?\n','split');
+    lines = lines(cellfun(@isempty,regexp(lines,'^\s*%','once')));
+    names = regexp(strjoin(lines,newline),'(?<![\w.''])ce((?:\.[A-Za-z_]\w*)+)','tokens');
+    names = unique(cellfun(@(token) token{1},names,'UniformOutput',false));
+    for nameIndex = 1:numel(names)
+        name = names(nameIndex);
+        parts = strsplit(name{1}(2:end),'.'); folder = fullfile(root,'+ce'); resolved = true;
+        for part = parts
+            if isfolder(fullfile(folder,['+',part{1}])), folder = fullfile(folder,['+',part{1}]); continue, end
+            resolved = ~isempty(dir(fullfile(folder,[part{1},'.*']))) || isfolder(fullfile(folder,['@',part{1}]));
+            break
+        end
+        if ~resolved, missing{end+1} = [erase(files{index},root),': ce',name{1}]; end %#ok<AGROW>
+    end
+end
+verifyEmpty(testCase,missing);
+end
+
+function [files,root] = repositoryCode
+% MATLAB files maintained in this repository: not vendor toolboxes, not tests.
+root = fileparts(fileparts(mfilename('fullpath')));
+listing = dir(fullfile(root,'**','*.m'));
+files = fullfile({listing.folder},{listing.name});
+excluded = startsWith(files,fullfile(root,'toolboxes')) | startsWith(files,fullfile(root,'tests'));
+files = files(~excluded);
+end
+
 function testStageFingerprintsNameCanonicalImplementations(testCase)
 definition = ce.pipeline.stageDefinition('other_metrics');
 verifyTrue(testCase,ismember('ce.metrics.computeGini',definition.dependencies));

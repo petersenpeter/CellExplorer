@@ -1792,9 +1792,7 @@ end
                 end
             end
 
-            if exist('ce.plotting.plotBrainGrid','file')
-                ce.plotting.plotBrainGrid
-            end
+            ce.plotting.plotBrainGrid
             xlabel(['x ( Anterior-Posterior; ',char(181),'m)']), zlabel(['y (Superior-Inferior; ',char(181),'m)']), ylabel(['z (Left-Right; ',char(181),'m)']), axis equal, set(plotAxes, 'ZDir','reverse','Clipping','off','ButtonDownFcn',[]);
             view(ccf_ratio(1),ccf_ratio(2)); 
             if UI_fig
