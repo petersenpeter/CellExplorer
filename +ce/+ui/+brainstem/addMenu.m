@@ -20,7 +20,7 @@ menu = uimenu(fig,menuLabel,'BrainSTEM','Tag','ceBrainstemMenu');
 uimenu(menu,menuLabel,'Synchronize with BrainSTEM...',menuSelectedFcn,@(~,~) run('both'));
 uimenu(menu,menuLabel,'Open session in BrainSTEM',menuSelectedFcn,@(~,~) openSession,'Separator','on');
 checked = {'off','on'};
-uimenu(menu,menuLabel,'Update BrainSTEM during processing',menuSelectedFcn,@(source,~) toggleAutomatic(source), ...
+uimenu(menu,menuLabel,'Update BrainSTEM automatically',menuSelectedFcn,@(source,~) toggleAutomatic(source), ...
     'Separator','on','Checked',checked{1+ce.brainstem.autoSyncSetting},'Tag','ceBrainstemAutoSync');
 uimenu(menu,menuLabel,'Sign out of BrainSTEM',menuSelectedFcn,@(~,~) signOut,'Separator','on');
 
@@ -57,9 +57,10 @@ uimenu(menu,menuLabel,'Sign out of BrainSTEM',menuSelectedFcn,@(~,~) signOut,'Se
     end
 
     function toggleAutomatic(source)
-        % loadSpikes and ProcessCellMetrics send the unit count and the recording
-        % details of linked sessions on their own (ce.brainstem.autoSync).
-        % The setting is kept for this user on this computer.
+        % Linked sessions are kept the same as BrainSTEM without a review when
+        % ProcessCellMetrics processes them and when the session editor or NeuroScope2
+        % saves them (ce.brainstem.autoSyncSetting). The setting is kept for this user
+        % on this computer.
         try
             enabled = ce.brainstem.autoSyncSetting(~ce.brainstem.autoSyncSetting);
             set(source,'Checked',checked{1+enabled});

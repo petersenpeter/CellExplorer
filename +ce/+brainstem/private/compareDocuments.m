@@ -9,8 +9,10 @@ function items = compareDocuments(local,remote,base,direction,resolve)
 %   action   push | pull | merge | skip | none
 %   owner    both | local | remote
 %   merged   for a list both sides hold and may edit (data storages, channel tags),
-%            where the lists differ: the list with everything from both sides. Such
-%            an item can be merged; nothing is removed by a merge. Empty otherwise.
+%            where the lists differ: the list with everything from both sides. For
+%            the session notes, where both sides hold different text: the text with
+%            every line of both (ce.brainstem.textDifference). Such an item can be
+%            merged; nothing is removed by a merge. Empty otherwise.
 %   effects  for those items, what each action would add, replace or remove, in words
 % Ownership limits the actions. The session file owns what the data files say
 % (owner 'local': recording details, the times of a paired epoch): such a value is
@@ -40,7 +42,7 @@ for row = 1:size(fields,1)
     path = strsplit(fields{row,1},'.');
     items(end+1) = item(fields{row,1},fields{row,2},local.(path{1}).(path{2}),remote.(path{1}).(path{2}),0,''); %#ok<AGROW>
     items(end).owner = fields{row,3};
-    if any(strcmp(fields{row,1},{'session.datastorage','ephys.channelTags'}))
+    if any(strcmp(fields{row,1},{'session.datastorage','ephys.channelTags','session.description'}))
         [items(end).merged,items(end).effects] = combine(fields{row,1},items(end).local,items(end).remote);
     end
 end
@@ -138,6 +140,14 @@ switch key
         effects.pull = ['Getting replaces the session file''s list with BrainSTEM''s.',removed(onlyLocal,'the session file')];
         effects.merge = ['Merging keeps every data storage of both sides.',gained(onlyRemote,'The session file gains'), ...
             gained(onlyLocal,'BrainSTEM gains links, where it has a data storage of that name, for'),' Nothing is removed.'];
+    case 'session.description'
+        difference = ce.brainstem.textDifference(localValue,remoteValue);
+        if difference.same, return; end
+        merged = difference.merged;
+        effects.push = 'Sending replaces the notes in BrainSTEM with the session file''s.';
+        effects.pull = 'Getting replaces the notes in the session file with BrainSTEM''s.';
+        effects.merge = ['Merging keeps every line of both: lines only one side has are added to the other, and where a line ', ...
+            'differs both versions are kept. Nothing is removed. The merged text can be edited before it is applied.'];
     case 'ephys.channelTags'
         localNames = {localValue.tag}; remoteNames = {remoteValue.tag};
         names = union(localNames,remoteNames); differing = {};
@@ -205,7 +215,9 @@ switch state
         if isempty(previous) && ~isempty(first{1}), wanted = first{1}; note = first{2}; end
         % Two lists that each hold entries the other lacks: merging loses nothing. It
         % is proposed at the first comparison, and for later conflicts when asked for.
-        if strcmp(direction,'both') && ~isempty(entry.merged) && ((isempty(previous) && isempty(first{1})) || strcmp(resolve,'merge'))
+        % Notes are merged only on request: merged text is worth reading first.
+        lists = ~strcmp(entry.key,'session.description');
+        if strcmp(direction,'both') && ~isempty(entry.merged) && ((isempty(previous) && isempty(first{1}) && lists) || strcmp(resolve,'merge'))
             wanted = 'merge'; note = 'Each side holds entries the other lacks, so merging is proposed.';
         end
         if strcmp(direction,'pull') || (strcmp(direction,'both') && strcmp(resolve,'remote')), wanted = 'pull'; end

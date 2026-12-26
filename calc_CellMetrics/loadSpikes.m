@@ -932,6 +932,7 @@ if parameters.forceReload
     spikes.processinginfo.params.forceReload = parameters.forceReload;
     spikes.processinginfo.params.electrodeGroups = electrodeGroups;
     spikes.processinginfo.params.raw_clusters = raw_clusters;
+    spikes.processinginfo.params.labelsToRead = labelsToRead;
     spikes.processinginfo.params.getWaveformsFromDat = parameters.getWaveformsFromDat;
     spikes.processinginfo.params.basename = basename;
     spikes.processinginfo.params.format = format;
@@ -958,15 +959,6 @@ if parameters.forceReload
         catch
             warning('Spikes could not be saved')
         end
-    end
-    
-    % BrainSTEM: when the complete set of good units was built from the spike sorting
-    % output, their number is sent for a session that is linked to BrainSTEM. This
-    % never asks anything and never stops the loading; a session that is not linked
-    % is not touched. See ce.brainstem.autoSync
-    if all(isnan(parameters.electrodeGroups)) && ~parameters.raw_clusters && isequal(parameters.labelsToRead,{'good'}) ...
-            && isempty(parameters.spikes_times) && isempty(parameters.spikes)
-        ce.brainstem.autoSync(session,'nUnits',spikes.numcells,'scope','units');
     end
 end
 

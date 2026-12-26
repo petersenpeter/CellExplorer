@@ -181,6 +181,13 @@ if ~exist('session','var')
     end
 end
 
+% BrainSTEM: before processing, a session that is linked to BrainSTEM takes what was
+% changed only in BrainSTEM since the last synchronization, and a session that has
+% no file yet takes what BrainSTEM holds for a session of its name. This never asks
+% anything and never stops the pipeline. Without the BrainSTEM client or a saved
+% BrainSTEM login nothing happens. See ce.brainstem.loadSession
+session = ce.brainstem.loadSession(session);
+
 % If no arguments are given, the GUI is shown
 if nargin==0
     parameters.showGUI = true;
@@ -1584,15 +1591,16 @@ if parameters.saveMat
     dispLog(['Saving cells to: ',saveAsFullfile],basename);
     saveCellMetrics(cell_metrics,saveAsFullfile)
     
-    % BrainSTEM: for a session that is linked to BrainSTEM, the recording details,
-    % the times of the epochs BrainSTEM has and the number of units are sent. This
-    % never asks anything and never stops the pipeline; a session that is not linked
-    % is not touched. See ce.brainstem.autoSync
+    % BrainSTEM: after processing, a session that is linked to BrainSTEM sends the
+    % recording details, the times of the epochs BrainSTEM has, the number of units
+    % and whatever else was changed only in the session. This never asks anything and
+    % never stops the pipeline; a session that is not linked is not touched.
+    % See ce.brainstem.update
     unitCount = [];
     if isequal(preferences.loadSpikes.labelsToRead,{'good'})
         unitCount = cell_metrics.general.cellCount;
     end
-    session = ce.brainstem.autoSync(session,'nUnits',unitCount);
+    session = ce.brainstem.update(session,'nUnits',unitCount);
     
     try
         save(fullfile(basepath,[basename,'.session.mat']),'session')

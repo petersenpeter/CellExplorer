@@ -36,6 +36,22 @@ UI.list.species = {'Unknown','Rat', 'Mouse','Red-eared Turtles','Human'}; % anim
 UI.list.strain = {'Unknown','C57B1/6','B6/FVB Hybrid','BALB/cJ','Red-eared slider','DBA2/J','Brown Norway','Fischer 344','Long Evans','Sprague Dawleys','Wistar','Tumor','Epilepsy'}; % animal strains
 UI.list.strain_species = {'Unknown','Mouse','Mouse','Mouse','Red-eared Turtles','Mouse','Rat','Rat','Rat','Rat','Rat','Human','Human'}; % animal strain parent in species, must be added with a new strain
 
+% Species and strains come from the BrainSTEM catalog (ce.brainstem.catalog), as do
+% the probe and optic fiber designs of the implant dialogs. The copy saved on this
+% computer is used; BrainSTEM is read, without a login, when there is no copy or it
+% is more than a week old. Without BrainSTEM the entries above are used. They also
+% stay in the lists unless the catalog has the same name.
+UI.catalog = [];
+try
+    catalogWindow = ce.ui.brainstem.statusWindow('BrainSTEM catalog');
+    closeCatalogWindow = onCleanup(@() catalogWindow.hide()); %#ok<NASGU>
+    UI.catalog = ce.brainstem.catalog('verbose',false,'status',catalogWindow.show);
+    catalogWindow.hide();
+    [UI.list.species,UI.list.strain,UI.list.strain_species] = animalListsFromCatalog( ...
+        UI.catalog,UI.list.species,UI.list.strain,UI.list.strain_species);
+catch
+end
+
 % data precision types (Matlab data types)
 UI.list.precision = {'double','single','int8','int16','int32','int64','uint8','uint16','uint32','uint64'};
 
@@ -272,11 +288,13 @@ for iTabs = 1:numel(tabsList)
     UI.tabs.(tabsList{iTabs}) = uipanel('Parent',UI.panel.main,'Visible','off','Units','normalized','Position',[0 0 600 600],'BorderType','none');
 end
 uipanel('position',[0 0 1 1],'BorderType','none','Parent',UI.panel.left);
-UI.button.ok = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[10, 5, 100, 30],'String','OK','Callback',@(src,evnt)CloseMetricsWindow,'Units','normalized','Interruptible','off','tooltip',sprintf('Exit GUI whlie keeping changes. \nDoes not save changes to basename.session.mat file'));
-UI.button.save = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[120, 5, 100, 30],'String','Save','Callback',@(src,evnt)saveSessionFile,'Units','normalized','Interruptible','off','tooltip',sprintf('Save changes to basename.session.mat file'));
+% One button saves and closes: the session file is written and, for a session linked
+% to BrainSTEM with automatic updates on, BrainSTEM is updated. Saving without
+% closing is in the File menu.
+UI.button.ok = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[10, 5, 210, 30],'String','Save and close','Callback',@(src,evnt)CloseMetricsWindow,'Units','normalized','Interruptible','off','tooltip',sprintf('Save the changes to the basename.session.mat file and exit. \nA session linked to BrainSTEM is updated too, when automatic updates are on (BrainSTEM menu)'));
 UI.button.cancel = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[230, 5, 100, 30],'String','Cancel','Callback',@(src,evnt)cancelMetricsWindow,'Units','normalized','Interruptible','off','tooltip',sprintf('Exit GUI without keeping any changes'));
 
-set(UI.panel.left, 'Heights', [20,32*ones(size(tabsList)),-1,30,30,30],'MinimumHeights',[20,32*ones(size(tabsList)),5,30,30,30],'Spacing', 3);
+set(UI.panel.left, 'Heights', [20,32*ones(size(tabsList)),-1,30,30],'MinimumHeights',[20,32*ones(size(tabsList)),5,30,30],'Spacing', 3);
 
 % Buttons
 % UI.popupmenu.log = uicontrol('Parent',UI.panel.bottom,'Style','popupmenu','String',{'Message log'},'HorizontalAlignment','left','FontSize',10,'Position',[340, 10, 270, 20],'Units','normalized');
@@ -679,6 +697,14 @@ UI.buttons.(tabsList{UI.activeTab}).FontWeight = 'bold';
 UI.buttons.(tabsList{UI.activeTab}).ForegroundColor = [0. 0.3 0.7];
 UI.panel.title.String = tabsList2{UI.activeTab};
 UI.fig.Name = ['Session metadata: ',session.general.name];
+% The session as this window writes it back when nothing was edited, to tell on
+% closing whether anything was changed here (see updateBrainstemOnClose).
+sessionAtOpen = []; unchanged = session;
+try
+    readBackFields; sessionAtOpen = session;
+catch
+end
+session = unchanged;
 uiLoaded = true;
 uiwait(UI.fig)
 
@@ -826,6 +852,11 @@ uiwait(UI.fig)
                         return
                     end
                 end
+                % The probe and optic fiber designs offered come from the BrainSTEM
+                % catalog. It is read before the dialog opens, at most once per window.
+                pickLists = struct;
+                kinds = setdiff(animalMetaType.field_relationship(cellfun(@ischar,animalMetaType.field_relationship)),{'text','brainRegions'});
+                for k = 1:numel(kinds), catalogEntries(kinds{k}); end
                 % Opens dialog
                 UI.dialog.animal = dialog('Position', [300, 330, 330, numel(animalMetaType.field_names)*50+50],'Name',animalMetaType.title,'WindowStyle','modal'); movegui(UI.dialog.animal,'center')
 
@@ -865,26 +896,40 @@ uiwait(UI.fig)
                         fields1.(animalMetaType.field_names{i}) = uicontrol('Parent',UI.dialog.animal,'Style', 'popupmenu','Tag',animalMetaType.field_names{i}, 'String', brainRegions_list, 'Position', [10, numel(animalMetaType.field_names)*50+50-i*50, 300, 25],'HorizontalAlignment','left','value',value1);
                         
                     elseif ~strcmp(animalMetaType.field_relationship{i},'text')
-                        if ~exist('db_metadata_model','var')
-                            load(ce.buzlabdb.dataFile('db_metadata_model.mat'),'db_metadata_model');
-                        end
                         display = animalMetaType.(animalMetaType.field_relationship{i}).display;
-                        list1 = cellfun(@(X) X.(display{1}), db_metadata_model.(animalMetaType.field_relationship{i}),'UniformOutput', false);
-                        for j = 2:numel(display)
-                            list1 = strcat(list1," - ",cellfun(@(X) X.(display{j}), db_metadata_model.(animalMetaType.field_relationship{i}),'UniformOutput', false));
+                        fieldName = animalMetaType.field_names{i};
+                        entries = catalogEntries(animalMetaType.field_relationship{i});
+                        % The entry being edited stays in the list when the catalog does not
+                        % have it (for example an older probe name), so that opening and
+                        % saving this dialog never replaces it with another one.
+                        chosen = [];
+                        if strcmp(src.String,'Edit') && isfield(session.animal.(src.Tag){entry},fieldName)
+                            current = session.animal.(src.Tag){entry};
+                            names = cellfun(@(X) char(string(X.(fieldName))),entries,'UniformOutput',false);
+                            chosen = find(strcmp(names,char(string(current.(fieldName)))),1);
+                            if isfield(current,'brainstemDesignID') && ~isempty(current.brainstemDesignID)
+                                ids = cellfun(@(X) fieldText(X,'brainstemDesignID'),entries,'UniformOutput',false);
+                                match = find(strcmp(ids,current.brainstemDesignID),1);
+                                if ~isempty(match), chosen = match; end
+                            end
+                            if isempty(chosen)
+                                kept = struct;
+                                for j = 1:numel(display), kept.(display{j}) = fieldText(current,display{j}); end
+                                kept.(fieldName) = current.(fieldName);
+                                entries{end+1} = kept; chosen = numel(entries);
+                            end
+                        end
+                        pickLists.(fieldName) = entries;
+                        list1 = cell(size(entries));
+                        for j = 1:numel(entries)
+                            shown = cellfun(@(name) fieldText(entries{j},name),display,'UniformOutput',false);
+                            list1{j} = strjoin(shown(~cellfun(@isempty,shown)),' - ');
                         end
                         
                         [list1,list_sorting] = sort(list1);
-                        list_sorting1.(animalMetaType.field_names{i}) = list_sorting;
-                        if strcmp(src.String,'Edit')
-                            list2 = cellfun(@(X) X.(animalMetaType.field_names{i}), db_metadata_model.(animalMetaType.field_relationship{i}),'UniformOutput', false);
-                            value1 = find(strcmp(list2(list_sorting),session.animal.(src.Tag){entry}.(animalMetaType.field_names{i})));
-                            if isempty(value1)
-                                value1 = 1;
-                            end
-                        else
-                            value1 = 1;
-                        end
+                        list_sorting1.(fieldName) = list_sorting;
+                        value1 = 1;
+                        if ~isempty(chosen), value1 = find(list_sorting == chosen,1); end
                         fields1.(animalMetaType.field_names{i}) = uicontrol('Parent',UI.dialog.animal,'Style', 'popupmenu','Tag',animalMetaType.field_names{i}, 'String', list1, 'Position', [10, numel(animalMetaType.field_names)*50+50-i*50, 300, 25],'HorizontalAlignment','left','value',value1);
                         
                         
@@ -946,10 +991,7 @@ uiwait(UI.fig)
                     if strcmp(fields1.(animalMetaType.field_names{i}).Tag,'brainRegion')
                         session.animal.(src.Tag){entry}.(animalMetaType.field_names{i}) = brainRegions{fields1.(animalMetaType.field_names{i}).Value,2};
                     elseif ~strcmp(animalMetaType.field_relationship{i},'text')
-                        if ~exist('db_metadata_model','var')
-                            load(ce.buzlabdb.dataFile('db_metadata_model.mat'),'db_metadata_model');
-                        end
-                        fields2copy = db_metadata_model.(animalMetaType.field_relationship{i}){list_sorting1.(animalMetaType.field_names{i})(fields1.(animalMetaType.field_names{i}).Value)};
+                        fields2copy = pickLists.(animalMetaType.field_names{i}){list_sorting1.(animalMetaType.field_names{i})(fields1.(animalMetaType.field_names{i}).Value)};
                         fields = fieldnames(fields2copy);
                         fields(strcmp(fields,'id')) = [];
                         for j = 1:numel(fields)
@@ -1107,7 +1149,8 @@ uiwait(UI.fig)
         end
         if isfield(session.general,'notes') && ~isempty(session.general.notes)
 %             session.general.notes = regexprep(session.general.notes, '<.*?>', '');
-            UI.edit.notes.String = session.general.notes;
+            % The lines of the notes, without the padding a multi-line edit box adds
+            UI.edit.notes.String = strsplit(multilineText(session.general.notes),newline,'CollapseDelimiters',false);
         end
         
         UIsetString(session.general,'investigator');
@@ -1223,10 +1266,72 @@ uiwait(UI.fig)
     end
 
     function updateStrain
-       UI.edit.strain.String = UI.list.strain(strcmp(UI.list.strain_species,UI.edit.species.String{UI.edit.species.Value})); 
+       % 'Unknown' is offered for every species, so an unknown or empty strain is never
+       % shown, and written back, as the first strain of the list.
+       strains = UI.list.strain(strcmp(UI.list.strain_species,UI.edit.species.String{UI.edit.species.Value}));
+       UI.edit.strain.String = unique([{'Unknown'},reshape(strains,1,[])],'stable');
        UIsetValue(UI.edit.strain,session.animal.strain);
     end
     
+    function saveAndUpdateOnClose
+        % "Save and close": what was changed in this window is saved to the session
+        % file, after BrainSTEM was updated, so that the file holds what BrainSTEM
+        % was sent. Without changes nothing is written and no request is made; a
+        % session that has no file yet is saved as it is.
+        folder = '';
+        if isfield(session.general,'basePath') && ischar(session.general.basePath), folder = session.general.basePath; end
+        file = fullfile(folder,[session.general.name,'.session.mat']);
+        changed = ~isequaln(session,sessionAtOpen);
+        if ~changed && (isempty(folder) || isfile(file)), return; end
+        if changed, updateBrainstemOnClose; end
+        if isempty(folder) || ~isfolder(folder)
+            warning('gui_session:NotSaved','The session was not saved: its basepath is not a folder on this computer (%s). The edited session is returned.',folder);
+            return
+        end
+        try
+            save(file,'session','-v7.3','-nocompression');
+            disp(['Session saved: ',file])
+        catch exception
+            warning('gui_session:NotSaved','The session could not be saved to %s: %s',file,exception.message);
+        end
+    end
+
+    function updateBrainstemOnClose
+        % With automatic updates on (BrainSTEM menu), what was changed in this window
+        % is sent when it closes, for a session that is linked to BrainSTEM: values
+        % changed only here, and the recording details. Nothing is asked, nothing
+        % that both sides changed is touched, and no record is created; see
+        % ce.brainstem.autoSync.
+        try
+            if ~ce.brainstem.autoSyncSetting, return; end
+            status = ce.brainstem.linkStatus(session);
+            if ~status.linked, return; end
+            window = ce.ui.brainstem.statusWindow('BrainSTEM');
+            closeWindow = onCleanup(@() window.hide()); %#ok<NASGU>
+            window.show('Updating BrainSTEM with the changes made here ...');
+            session = ce.brainstem.autoSync(session,'scope','edits');
+        catch
+            % Closing the window never fails because of BrainSTEM
+        end
+    end
+
+    function entries = catalogEntries(kind)
+        % Probe or optic fiber designs of the BrainSTEM catalog (ce.brainstem.catalog).
+        % The saved copy is used; BrainSTEM is read when there is none or it is old.
+        if isempty(UI.catalog)
+            try
+                window = ce.ui.brainstem.statusWindow('BrainSTEM catalog');
+                closeWindow = onCleanup(@() window.hide()); %#ok<NASGU>
+                UI.catalog = ce.brainstem.catalog('status',window.show);
+                window.hide();
+            catch
+                stored = load(ce.buzlabdb.dataFile('db_metadata_model.mat'),'db_metadata_model');
+                UI.catalog = stored.db_metadata_model;
+            end
+        end
+        entries = reshape(UI.catalog.(kind),1,[]);
+    end
+
     function draft = brainstemDraft
         % The session as the window shows it now, for the BrainSTEM menu
         readBackFields;
@@ -1241,7 +1346,7 @@ uiwait(UI.fig)
         importSessionStruct;
         % No message box here (see ce.ui.brainstem.addMenu): the result goes to the
         % Command Window and to the tooltip of the BrainSTEM status on the General tab.
-        message = [message,' Save the session (File menu) to keep the changes and the link.'];
+        message = [message,' They are saved, with the link, when you close with Save and close.'];
         set(UI.edit.brainstemStatus,'tooltip',sprintf('%s\n%s',get(UI.edit.brainstemStatus,'tooltip'),message));
         MsgLog(message,1)
     end
@@ -1374,6 +1479,7 @@ uiwait(UI.fig)
         readBackFields;
         delete(UI.fig);
         statusExit = 1;
+        saveAndUpdateOnClose
         trackGoogleAnalytics('gui_session',1,'session',session); % Anonymous tracking of usage
     end
     
@@ -1404,7 +1510,7 @@ uiwait(UI.fig)
         session.general.duration = UI.edit.duration.String;
         session.general.location = UI.edit.location.String;
         session.general.experimenters = UI.edit.experimenters.String;
-        session.general.notes = UI.edit.notes.String;
+        session.general.notes = multilineText(UI.edit.notes.String);
         session.general.sessionType = UI.list.sessionTypes{UI.edit.sessionType.Value};
         readBackGeneralText('investigator');
         readBackGeneralText('repositories');
@@ -3571,4 +3677,42 @@ uiwait(UI.fig)
             end
         end
     end
+end
+
+function text = fieldText(entry,name)
+% A field of a pick-list entry as text; '' when it is absent or not text or a number.
+text = '';
+if ~isstruct(entry) || ~isfield(entry,name), return; end
+value = entry.(name);
+if ischar(value), text = reshape(value,1,[]);
+elseif isstring(value) && isscalar(value), text = char(value);
+elseif isnumeric(value) && isscalar(value), text = num2str(value);
+end
+end
+
+function [species,strains,strainSpecies] = animalListsFromCatalog(catalog,species,strains,strainSpecies)
+% Species and strain lists of the session editor from the BrainSTEM catalog. The
+% catalog's entries come first; an entry of the editor's own lists is kept only
+% when the catalog has no entry of that name (compared without case, spaces or
+% punctuation, so 'Long Evans' is not listed beside 'Long-Evans').
+if isempty(catalog.species), return; end
+key = @(text) lower(text(isstrprop(text,'alphanum')));
+catalogSpecies = sort(cellfun(@(entry) entry.species,reshape(catalog.species,1,[]),'UniformOutput',false));
+speciesKeys = [cellfun(key,catalogSpecies,'UniformOutput',false),{'unknown'}];
+ownSpecies = reshape(species,1,[]);
+extraSpecies = ownSpecies(~ismember(cellfun(key,ownSpecies,'UniformOutput',false),speciesKeys));
+
+names = cellfun(@(entry) entry.strain,reshape(catalog.strains,1,[]),'UniformOutput',false);
+of = cellfun(@(entry) entry.species,reshape(catalog.strains,1,[]),'UniformOutput',false);
+keep = ~cellfun(@isempty,names) & ~cellfun(@isempty,of);
+names = names(keep); of = of(keep);
+pair = @(strain,animal) [key(strain),'|',key(animal)];
+catalogPairs = cellfun(pair,names,of,'UniformOutput',false);
+ownStrains = reshape(strains,1,[]); ownOf = reshape(strainSpecies,1,[]);
+extra = ~ismember(cellfun(pair,ownStrains,ownOf,'UniformOutput',false),catalogPairs) & ~strcmpi(ownStrains,'Unknown');
+names = [names,ownStrains(extra)]; of = [of,ownOf(extra)];
+[~,order] = sort(lower(names));
+
+species = [{'Unknown'},catalogSpecies,extraSpecies];
+strains = names(order); strainSpecies = of(order);
 end

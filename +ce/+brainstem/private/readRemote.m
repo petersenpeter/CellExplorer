@@ -77,7 +77,9 @@ end
 speciesId = '';
 if ~isempty(remote.subject)
     speciesId = textValue(remote.subject,'species');
-    if ~isempty(speciesId), remote.species = taxonNames(getRecord(api,'species',speciesId)); end
+    % The popular name first ("Rat"): it is the one CellExplorer and the catalog's
+    % species list use, so it is the spelling a session without a species receives.
+    if ~isempty(speciesId), remote.species = flip(taxonNames(getRecord(api,'species',speciesId))); end
     strainId = textValue(remote.subject,'strain');
     if ~isempty(strainId), remote.strain = taxonNames(getRecord(api,'strain',strainId)); end
 end

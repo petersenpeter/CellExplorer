@@ -75,6 +75,9 @@ localDoc = plan.local;
 for index = find(strcmp(actions,'merge') & strcmp({items.key},'ephys.channelTags'))
     localDoc.ephys.channelTags = items(index).merged;
 end
+for index = find(strcmp(actions,'merge') & strcmp({items.key},'session.description'))
+    localDoc.session.description = items(index).merged;
+end
 try
     % Animal: created when BrainSTEM has none; an existing one is never changed.
     subjectData = struct;
@@ -100,7 +103,7 @@ try
 
     % Session
     sessionData = struct;
-    if any(strcmp(pushedKeys,'session.description')), sessionData.description = richText(plan.local.session.description); end
+    if any(strcmp(pushedKeys,'session.description')), sessionData.description = richText(localDoc.session.description); end
     if any(strcmp(pushedKeys,'session.date_time'))
         sessionData.date_time = isoFromWallClock(plan.local.session.date_time,plan.options.timeZone);
     end
@@ -236,6 +239,13 @@ if linked
     if isfield(remoteNow.session,'projects'), stored.project_ids = idList(remoteNow.session.projects); end
     stored.data_acquisition_id = link.dataAcquisition;
     stored.url = [plan.url,'private/stem/session/',link.session,'/'];
+    % When BrainSTEM last changed the session, its animal, its recording or an
+    % epoch: what ce.brainstem.remoteStatus compares with later.
+    stored.updated_at = latestUpdate([{remoteNow.session,remoteNow.subject,remoteNow.acquisition},reshape(remoteNow.epochs,1,[])]);
+    % The time zone the session's date and time were read in. Later comparisons use
+    % it, on whatever computer, so the same instant gives the same date and time.
+    stored.time_zone = plan.options.timeZone;
+    if strcmp(stored.time_zone,'local'), stored.time_zone = char(datetime('now','TimeZone','local').TimeZone); end
     stored.fetched = ''; stored.base = base;
     previous.fetched = '';
     if ~isequaln(previous,stored) || ~isequaln(withoutLink(candidate),withoutLink(session))

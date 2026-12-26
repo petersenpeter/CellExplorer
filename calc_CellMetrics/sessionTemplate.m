@@ -407,9 +407,11 @@ if (importSkippedChannels || importSyncedChannels) && exist(fullfile(session.gen
         session.channelTags.Bad.channels = unique([badChannels_skipped,badChannels_synced]);
     end
     
-    % Importing notes
+    % Importing notes. An xml file without notes and without a description adds nothing
     try
-    	if isfield(session.general,'notes')
+        if isempty(strtrim(rxml.child(1).child(3).value)) && isempty(strtrim(rxml.child(1).child(4).value))
+            % nothing to import
+        elseif isfield(session.general,'notes')
             session.general.notes = [session.general.notes,'   Notes from xml: ',rxml.child(1).child(3).value,'   Description: ' rxml.child(1).child(4).value];
         else
             session.general.notes = ['Notes: ',rxml.child(1).child(3).value,'   Description from xml: ' rxml.child(1).child(4).value];

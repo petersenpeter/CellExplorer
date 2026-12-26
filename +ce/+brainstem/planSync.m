@@ -6,8 +6,8 @@ function plan = planSync(session,varargin)
 %   'api'              handle from ce.brainstem.connect (default: connect)
 %   'direction'        'both' (default), 'pull' (BrainSTEM to session) or 'push'
 %   'resolve'          for 'both', fields changed on both sides: 'skip' (default),
-%                      'local', 'remote' or 'merge'. 'merge' merges the lists that can
-%                      be merged (data storages, channel tags) and skips the rest.
+%                      'local', 'remote' or 'merge'. 'merge' merges what can be merged
+%                      (data storages, channel tags, session notes) and skips the rest.
 %                      One-way directions resolve toward their source.
 %   'sessionId'        BrainSTEM session id, when the name alone does not identify it
 %   'relink'           true to link a session that is linked to another BrainSTEM
@@ -17,7 +17,10 @@ function plan = planSync(session,varargin)
 %   'createInterface'  interface type to create when the animal has no probe in BrainSTEM
 %   'interfacePersistence'  'chronic' | 'session' | 'transient' for a created interface
 %   'interfaces'       names or ids of the animal's probes used by this recording
-%   'timeZone'         time zone of session.general.date/time (default 'local')
+%   'timeZone'         time zone of session.general.date/time. Default: the zone the
+%                      session was last synchronized in, which its link remembers,
+%                      so that another computer reads the same date and time;
+%                      'local' for a session that is not linked yet
 %   'nUnits'           number of single units kept after spike sorting and curation.
 %                      The session struct does not hold it; given here it is compared
 %                      with the BrainSTEM standard field nUnits of the recording.
@@ -48,7 +51,7 @@ addParameter(p,'createSubject',false,@(x) islogical(x) && isscalar(x));
 addParameter(p,'createInterface','',@ischar);
 addParameter(p,'interfacePersistence','',@(x) any(strcmp(x,{'','chronic','session','transient'})));
 addParameter(p,'interfaces',{},@iscellstr);
-addParameter(p,'timeZone','local',@ischar);
+addParameter(p,'timeZone','',@ischar);
 addParameter(p,'nUnits',[],@(x) isempty(x) || (isnumeric(x) && isscalar(x) && isfinite(x) && x >= 0 && x == fix(x)));
 parse(p,varargin{:});
 options = rmfield(p.Results,'api'); api = p.Results.api;
@@ -60,6 +63,8 @@ if isempty(local.session.name)
     error('ce:brainstem:InvalidSession','session.general.name is required to find the session in BrainSTEM.');
 end
 link = currentLink(session,api.url);
+if isempty(options.timeZone), options.timeZone = link.timeZone; end
+if isempty(options.timeZone), options.timeZone = 'local'; end
 if ~isempty(link.otherServer) && ~options.relink
     error('ce:brainstem:OtherServer', ...
         ['Nothing was read or sent. This session is linked to another BrainSTEM server (%s) and you are ', ...

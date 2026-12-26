@@ -3,6 +3,11 @@ function api = connect(varargin)
 %
 %   api = ce.brainstem.connect
 %   api = ce.brainstem.connect('url',URL,'token',TOKEN,'interactive',false)
+%   api = ce.brainstem.connect('anonymous',true)
+%
+% An anonymous connection reads BrainSTEM's public portal (the shared catalog of
+% probe and optic fiber designs, species and strains, and public projects). It
+% needs no login, never asks for one, and cannot write.
 %
 % Requires brainstem_matlab_api_tools on the MATLAB path. The token comes from the
 % 'token' argument, then BRAINSTEM_API_TOKEN, then the login the client saved on
@@ -21,6 +26,7 @@ p = inputParser;
 addParameter(p,'url','',@(x) ischar(x) || (isstring(x) && isscalar(x)));
 addParameter(p,'token','',@(x) ischar(x) || (isstring(x) && isscalar(x)));
 addParameter(p,'interactive',true,@(x) islogical(x) && isscalar(x));
+addParameter(p,'anonymous',false,@(x) islogical(x) && isscalar(x));
 parse(p,varargin{:});
 if isempty(which('brainstem.load')) || isempty(which('brainstem.save'))
     error('ce:brainstem:ClientMissing', ...
@@ -31,6 +37,14 @@ end
 if ~isempty(p.Results.url), url = char(p.Results.url); end
 if ~isempty(p.Results.token), token = char(p.Results.token); end
 if isempty(url) || url(end) ~= '/', url = [url,'/']; end
+if p.Results.anonymous
+    % No token is sent, so no login can be started; the public portal only.
+    open = struct('url',url,'token','');
+    api = struct('url',url, ...
+        'load',@(model,varargin) brainstem.load('model',model,'portal','public','settings',open,varargin{:}), ...
+        'save',@readOnly);
+    return
+end
 if isempty(token) && ~p.Results.interactive
     token = savedToken(url);
     if isempty(token)
@@ -50,6 +64,10 @@ settings = struct('url',url,'token',token);
 api = struct('url',url, ...
     'load',@(model,varargin) brainstem.load('model',model,'settings',settings,varargin{:}), ...
     'save',@(model,data) saveRecord(model,data,settings));
+end
+
+function output = readOnly(varargin) %#ok<STOUT>
+error('ce:brainstem:ReadOnly','An anonymous BrainSTEM connection reads the public portal and cannot write.');
 end
 
 function output = saveRecord(model,data,settings)

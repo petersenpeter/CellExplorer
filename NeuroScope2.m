@@ -188,6 +188,7 @@ trackGoogleAnalytics('NeuroScope2',1);
 
 % Saving session metadata
 if UI.settings.saveMetadata
+    updateBrainstemFromSession
     session = data.session;
     session.neuroScope2.t0 = UI.t0;
     session.neuroScope2.colors = UI.colors;
@@ -2599,6 +2600,28 @@ end
     	close(UI.fig);
     end
         
+    function updateBrainstemFromSession
+        % With automatic updates on (BrainSTEM menu), what was changed here in a
+        % session that is linked to BrainSTEM is sent whenever the session metadata
+        % is saved (Session > Save metadata, and on closing): the notes and channel
+        % tags when they changed only here, and the recording details. Nothing is
+        % asked, what both sides changed is left for a review, and no record is
+        % created; see ce.brainstem.autoSync. Without changes no request is made.
+        try
+            if ~isfield(UI,'brainstemSnapshot') || isequaln(metadataOnly(data.session),metadataOnly(UI.brainstemSnapshot)), return; end
+            if ~ce.brainstem.autoSyncSetting, return; end
+            status = ce.brainstem.linkStatus(data.session);
+            if ~status.linked, return; end
+            window = ce.ui.brainstem.statusWindow('BrainSTEM');
+            closeWindow = onCleanup(@() window.hide()); %#ok<NASGU>
+            window.show('Updating BrainSTEM with the changes made here ...');
+            data.session = ce.brainstem.autoSync(data.session,'scope','edits');
+            UI.brainstemSnapshot = data.session;
+        catch
+            % Saving never fails because of BrainSTEM
+        end
+    end
+
     function session = brainstemSession
         % The session as it is open now, for the BrainSTEM menu. A nested function,
         % because an anonymous one would keep the session of the moment the menu was made.
@@ -4302,7 +4325,7 @@ end
     end
     
     function getNotes(~,~)
-        data.session.general.notes = UI.panel.notes.text.String;
+        data.session.general.notes = multilineText(UI.panel.notes.text.String);
     end
     
     function buttonsChannelTags(src,~)
@@ -4345,6 +4368,7 @@ end
     end
 
     function saveSessionMetadata(~,~)
+        updateBrainstemFromSession
         session = data.session;
         session.neuroScope2.t0 = UI.t0;
         saveStruct(session);
@@ -5123,6 +5147,10 @@ end
             data.session = sessionTemplate(UI.data.basepath,'showGUI',true,'basename',basename);
         end
         
+        % The session as it was loaded, to tell later whether its metadata was changed
+        % here (see updateBrainstemFromSession)
+        UI.brainstemSnapshot = data.session;
+        
         % Loading preferences from session struct
         try
             UI.t0 = data.session.neuroScope2.t0;
@@ -5180,7 +5208,7 @@ end
         
         % Getting notes
         if isfield(data.session.general,'notes')
-            UI.panel.notes.text.String = data.session.general.notes;
+            UI.panel.notes.text.String = strsplit(multilineText(data.session.general.notes),newline,'CollapseDelimiters',false);
         end
         
         updateElectrodeGroupsList
@@ -7604,4 +7632,9 @@ end
             end
         end
     end
+end
+
+function session = metadataOnly(session)
+% The session without the viewer's own settings, which change with every view
+if isstruct(session) && isfield(session,'neuroScope2'), session = rmfield(session,'neuroScope2'); end
 end

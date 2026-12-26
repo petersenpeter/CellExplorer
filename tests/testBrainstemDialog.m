@@ -103,7 +103,7 @@ linked = getfield(ce.brainstem.applyPlan(session,plan,'api',api),'session'); %#o
 record = api.records(['dataacquisition/',linked.general.brainstem.data_acquisition_id]);
 record.details.channelTags{end+1} = struct('tag','Cortical','channels',{{0,1}},'groups',{{}});
 api.records(['dataacquisition/',record.id]) = record;
-linked.channelTags.Theta = struct('channels',1); linked.general.notes = 'Edited in MATLAB';
+linked.channelTags.Theta = struct('channels',1); linked.general.time = '11:11:11';
 linked.general.brainstem.base = linked.general.brainstem.base([]);
 plan = ce.brainstem.planSync(linked,'api',api,'timeZone','UTC');
 seen = struct;
@@ -119,13 +119,13 @@ verifyEqual(t,seen.notes,'Skip'); verifySubstring(t,seen.notesDetail,'cannot be 
 verifyLessThanOrEqual(t,seen.columns,seen.width);          % every column is visible without scrolling
 verifyTrue(t,any(contains(seen.summary,'merging keeps both')));
 verifyEqual(t,reviewed.items(strcmp({reviewed.items.key},'ephys.channelTags')).action,'merge');
-verifyEqual(t,reviewed.items(strcmp({reviewed.items.key},'session.description')).action,'skip');
+verifyEqual(t,reviewed.items(strcmp({reviewed.items.key},'session.date_time')).action,'skip');
     function tryActionsThenApply(fig)
         table = findobj(fig,'Tag','ceBrainstemTable'); detail = findobj(fig,'Tag','ceBrainstemDetail');
         summary = findobj(fig,'Tag','ceBrainstemSummary'); seen.summary = summary.String;
         seen.choices = table.ColumnFormat{5}; seen.columns = sum(cell2mat(table.ColumnWidth));
         position = getpixelposition(table); seen.width = position(3);
-        tags = find(strcmp(table.Data(:,1),'Channel tags')); notes = find(strcmp(table.Data(:,1),'Session notes'));
+        tags = find(strcmp(table.Data(:,1),'Channel tags')); notes = find(strcmp(table.Data(:,1),'Session date and time'));
         seen.proposed = table.Data(tags,4:5);
         table.CellSelectionCallback(table,struct('Indices',[tags 1])); seen.selected = strjoin(cellstr(detail.String),' ');
         table.CellEditCallback(table,struct('Indices',[tags 5],'NewData','Send to BrainSTEM')); seen.send = strjoin(cellstr(detail.String),' ');
@@ -145,17 +145,17 @@ host = struct('session',@() session,'adopt',@adopt,'log',@record,'api',api);
 menu = ce.ui.brainstem.addMenu(fig,host,'Text','MenuSelectedFcn');
 labels = arrayfun(@(item) item.Text,flipud(menu.Children),'UniformOutput',false)';
 % One way in: the review window offers send, get, merge and skip for every row.
-verifyEqual(t,labels,{'Synchronize with BrainSTEM...','Open session in BrainSTEM','Update BrainSTEM during processing','Sign out of BrainSTEM'});
+verifyEqual(t,labels,{'Synchronize with BrainSTEM...','Open session in BrainSTEM','Update BrainSTEM automatically','Sign out of BrainSTEM'});
 
 % The check mark shows this computer's setting for automatic updates and changes it.
 setting = ce.brainstem.autoSyncSetting; restore = onCleanup(@() ce.brainstem.autoSyncSetting(setting));
 automatic = findobj(menu,'Tag','ceBrainstemAutoSync');
 states = {'off','on'};
 verifyEqual(t,char(automatic.Checked),states{1+setting});
-choose(menu,'Update BrainSTEM during processing');
+choose(menu,'Update BrainSTEM automatically');
 verifyEqual(t,ce.brainstem.autoSyncSetting,~setting);
 verifyEqual(t,char(automatic.Checked),states{1+~setting});
-choose(menu,'Update BrainSTEM during processing');
+choose(menu,'Update BrainSTEM automatically');
 verifyEqual(t,ce.brainstem.autoSyncSetting,setting);
 
 % Not linked yet: opening explains instead of launching a browser.
@@ -202,6 +202,59 @@ verifyEqual(t,getfield(ce.brainstem.readSessionFile(file),'custom'),struct('keep
     function changeFileThenApply(dialog)
         session = edited; session.custom.keep = 7; save(file,'session');
         press(dialog,'ceBrainstemApply');
+    end
+end
+
+function testNotesAreComparedSideBySideAndTheirMergeCanBeEdited(t)
+api = brainstemTestServer('animal');
+session = brainstemTestSession(t.TestData.folder);
+session.general.notes = ['Linear track in the dark',newline,'Good session',newline,'Two probes'];
+plan = ce.brainstem.planSync(session,'api',api,'direction','push','timeZone','UTC');
+linked = getfield(ce.brainstem.applyPlan(session,plan,'api',api),'session'); %#ok<GFLD>
+id = linked.general.brainstem.session_id;
+record = api.records(['session/',id]);
+record.description = '<p>Linear track in the dark<br>Good session, a &lt; b<br>Two probes<br>Entered in BrainSTEM</p>';
+api.records(['session/',id]) = record;
+linked.general.notes = ['Linear track in the dark',newline,'Good session',newline,'A new line here',newline,'Two probes'];
+plan = ce.brainstem.planSync(linked,'api',api,'timeZone','UTC');
+seen = struct;
+user(@compareMergeEditApply);
+[reviewed,accepted] = ce.ui.brainstem.reviewPlan(plan);
+verifyTrue(t,accepted);
+% Not shown before a text row is selected; then both texts line by line.
+verifyEqual(t,seen.before,'off'); verifyEqual(t,seen.visible,'on');
+verifyEqual(t,seen.columns,{'','Session file','BrainSTEM'});
+verifyEqual(t,seen.marks,{'';char(8800);char(8800);'';char(8800)});
+verifyEqual(t,seen.left,{'Linear track in the dark';'Good session';'A new line here';'Two probes';''});
+verifyEqual(t,seen.right,{'Linear track in the dark';'Good session, a < b';'';'Two probes';'Entered in BrainSTEM'});
+% The merged text appears with Merge only, holds every line of both, and can be edited.
+verifyEqual(t,seen.mergedBefore,'off'); verifyEqual(t,seen.mergedShown,'on');
+verifyEqual(t,seen.merged,{'Linear track in the dark';'Good session';'A new line here';'Good session, a < b';'Two probes';'Entered in BrainSTEM'});
+notes = reviewed.items(strcmp({reviewed.items.key},'session.description'));
+verifyEqual(t,notes.action,'merge');
+verifyEqual(t,notes.merged,['Linear track in the dark',newline,'Good session, a < b',newline,'A new line here',newline,'Two probes']);
+% Both sides receive the edited text.
+result = ce.brainstem.applyPlan(linked,reviewed,'api',api);
+verifyEqual(t,result.session.general.notes,notes.merged);
+stored = api.records(['session/',id]);
+verifyEqual(t,stored.description,'<p>Linear track in the dark<br>Good session, a &lt; b<br>A new line here<br>Two probes</p>');
+verifyTrue(t,all(strcmp({getfield(ce.brainstem.planSync(result.session,'api',api,'timeZone','UTC'),'items').state},'same'))); %#ok<GFLD>
+    function compareMergeEditApply(fig)
+        table = findobj(fig,'Tag','ceBrainstemTable'); compare = findobj(fig,'Tag','ceBrainstemCompare');
+        box = findobj(fig,'Tag','ceBrainstemMerged');
+        seen.before = char(compare.Visible);
+        row = find(strcmp(table.Data(:,1),'Session notes'));
+        table.CellSelectionCallback(table,struct('Indices',[row 1]));
+        seen.visible = char(compare.Visible); seen.columns = reshape(compare.ColumnName,1,[]);
+        plain = regexprep(regexprep(compare.Data,'<[^>]*>',''),'&nbsp;','');
+        plain = strrep(strrep(strrep(plain,'&lt;','<'),'&gt;','>'),'&amp;','&');
+        seen.marks = plain(:,1); seen.left = plain(:,2); seen.right = plain(:,3);
+        seen.mergedBefore = char(box.Visible);
+        table.CellEditCallback(table,struct('Indices',[row 5],'NewData','Merge'));
+        seen.mergedShown = char(box.Visible); seen.merged = cellstr(box.String);
+        box.String = {'Linear track in the dark';'Good session, a < b';'A new line here';'Two probes'};
+        box.Callback(box,[]);
+        press(fig,'ceBrainstemApply');
     end
 end
 

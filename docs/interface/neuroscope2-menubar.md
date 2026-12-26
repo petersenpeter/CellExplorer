@@ -61,7 +61,7 @@ Synchronizes session metadata with [BrainSTEM](https://www.brainstem.org). Every
 |:-------------|:------------------|
 | Synchronize with BrainSTEM... | Compares the session with BrainSTEM and proposes, for each field that differs, to send it, get it, merge it or skip it. Creates the session in BrainSTEM if it does not exist | 
 | Open session in BrainSTEM | Opens the linked session in your browser | 
-| Update BrainSTEM during processing | When checked, `loadSpikes` and `ProcessCellMetrics` send the unit count and the recording details of sessions that are linked to BrainSTEM. The setting is kept for you on this computer | 
+| Update BrainSTEM automatically | When checked, sessions that are linked to BrainSTEM are kept the same as BrainSTEM without a review: the session editor sends what was changed in it when it closes with Save and close, NeuroScope2 when it saves the session metadata, and `ProcessCellMetrics` takes what was changed only in BrainSTEM before it starts and sends the unit count, the recording details and what was changed only in the session when it is done. The setting is kept for you on this computer | 
 | Sign out of BrainSTEM | Removes the BrainSTEM login stored on this computer | 
 
 ### View

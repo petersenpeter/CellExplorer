@@ -10,12 +10,14 @@ function [api,ids] = brainstemTestServer(seed)
 % Records are kept as sent (lists as cells) and pass through JSON on the way out,
 % like the real client. Only the behaviour the integration relies on is modelled:
 % exact and .in/.iexact filters, partial updates, required fields on create, UTC
-% date-times, and optional lossy durations and failures.
+% date-times, and optional lossy durations and failures. Every record carries
+% updated_at, set when it is created or saved: one second later for each write,
+% counted from settings('clock').
 if nargin < 1, seed = 'empty'; end
 records = containers.Map('KeyType','char','ValueType','any');
 settings = containers.Map('KeyType','char','ValueType','any');
 settings('writes') = cell(0,2); settings('count') = 0; settings('failOn') = ''; settings('echoOn') = '';
-settings('wholeSeconds') = false; settings('extraFields') = {'nUnits'};
+settings('wholeSeconds') = false; settings('extraFields') = {'nUnits'}; settings('clock') = 0;
 api = struct('url','https://brainstem.test/','records',records,'settings',settings);
 api.load = @(model,varargin) fakeLoad(records,model,varargin{:});
 api.save = @(model,data) fakeSave(records,settings,model,data);
@@ -40,7 +42,13 @@ end
 function id = addRecord(records,settings,model,record)
 count = settings('count') + 1; settings('count') = count;
 id = sprintf('00000000-0000-4000-8000-%012d',count);
-record.id = id; records([model,'/',id]) = record;
+record.id = id; record.updated_at = tick(settings); records([model,'/',id]) = record;
+end
+
+function stamp = tick(settings)
+% BrainSTEM's clock: UTC, with a fraction of a second.
+clock = settings('clock') + 1; settings('clock') = clock;
+stamp = [char(datetime(2026,1,1,0,0,clock,'Format','yyyy-MM-dd''T''HH:mm:ss')),'.250000Z'];
 end
 
 
@@ -148,6 +156,7 @@ if strcmp(model,'sessiondatastorage') && ~isfield(data,'id')
     if any(strcmp(linked,data.datastorage)), error('BrainSTEM:save','API error saving %s: 400 Bad Request already linked',model); end
     session.datastorage = [reshape(linked,1,[]),{data.datastorage}]; records(owner) = session;
 end
+record.updated_at = tick(settings);
 records(name) = record;
 output = jsondecode(jsonencode(struct(keys{1},record)));
 end

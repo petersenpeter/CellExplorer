@@ -97,7 +97,7 @@ verifyEqual(t,size(writes(api),1),before);
 pulled = result.session;
 verifyEqual(t,pulled.general.date,'2026-03-02'); verifyEqual(t,pulled.general.time,'10:15:00');
 verifyEqual(t,pulled.general.notes,['First line',newline,'a < b']);
-verifyEqual(t,pulled.animal.sex,'Male'); verifyEqual(t,pulled.animal.species,'Rattus norvegicus');
+verifyEqual(t,pulled.animal.sex,'Male'); verifyEqual(t,pulled.animal.species,'Rat');   % the popular name, as in the catalog
 verifyEqual(t,pulled.animal.strain,'Long Evans'); verifyEqual(t,pulled.animal.geneticLine,'Wild type');
 verifyEqual(t,pulled.extracellular.sr,20000);
 verifyEqual(t,pulled.channelTags.Bad.channels,4); verifyEqual(t,pulled.channelTags.Bad.electrodeGroups,2);
@@ -400,12 +400,12 @@ keys = {'ephys.channelTags','session.datastorage','session.description'};
 
 % Changed on both sides since the last synchronization: skipped unless merging is asked for.
 verifyEqual(t,actions(ce.brainstem.planSync(session,'api',api,'timeZone','UTC'),keys),{'skip','skip','skip'});
-verifyEqual(t,actions(ce.brainstem.planSync(session,'api',api,'timeZone','UTC','resolve','merge'),keys),{'merge','merge','skip'});
+verifyEqual(t,actions(ce.brainstem.planSync(session,'api',api,'timeZone','UTC','resolve','merge'),keys),{'merge','merge','merge'});
 % One-way directions never merge.
 verifyEqual(t,actions(ce.brainstem.planSync(session,'api',api,'timeZone','UTC','direction','push'),keys(1)),{'push'});
 
 % At a first comparison nothing says which side is newer: merging is proposed for
-% the lists, because it loses nothing. A single value still needs a choice.
+% the lists, because it loses nothing. Notes can be merged too, on request only.
 fresh = session; fresh.general.brainstem.base = fresh.general.brainstem.base([]);
 plan = ce.brainstem.planSync(fresh,'api',api,'timeZone','UTC');
 verifyEqual(t,actions(plan,keys),{'merge','merge','skip'});
@@ -419,10 +419,10 @@ verifySubstring(t,storage.effects.pull,'Removed from the session file: NYUshare_
 verifySubstring(t,storage.effects.merge,'Nothing is removed');
 rows = ce.brainstem.summarize(plan);
 verifyEqual(t,rows(strcmp(rows(:,1),'Channel tags'),4:5),{'Different values','Merge'});
-verifyEmpty(t,plan.items(strcmp({plan.items.key},'session.description')).merged);
+verifyEqual(t,plan.items(strcmp({plan.items.key},'session.description')).merged,['Edited in MATLAB',newline,'Edited in BrainSTEM']);
 
 % A single value cannot be merged.
-edited = plan; edited.items(strcmp({plan.items.key},'session.description')).action = 'merge';
+edited = plan; edited.items(strcmp({plan.items.key},'session.date_time')).action = 'merge';
 verifyError(t,@() ce.brainstem.applyPlan(fresh,edited,'api',api),'ce:brainstem:InvalidPlan');
 
 before = size(writes(api),1);

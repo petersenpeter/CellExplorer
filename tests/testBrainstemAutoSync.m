@@ -136,6 +136,58 @@ pending = plan.items(~strcmp({plan.items.state},'same'));
 verifyEqual(t,sort({pending.key}),sort({'session.description','ephys.channelTags','epoch:local:3'}));
 end
 
+function testEditsScopeSendsWhatChangedOnlyInTheSession(t)
+% What the session editor sends when it closes: changes made only in the session,
+% and the measured values. Never what both sides changed, never a new record.
+[api,session] = linked(t);
+api.add('datastorage',struct('name','NYUshare_Peter'));
+link = session.general.brainstem;
+session.general.notes = 'Edited in the editor';                 % changed here only
+session.channelTags.Bad.channels = [1 4];                       % changed here only
+session.epochs{1}.name = 'home cage';                           % changed here only
+session.general.date = '2026-03-03';                            % changed on both sides (below)
+session.extracellular.nSamples = 610000;                        % measured; BrainSTEM changed it too
+session.animal.sex = 'Female';                                  % BrainSTEM owns the animal
+session.general.repositories = {'NYUshare_Peter'};              % a link would be a record
+session.epochs{3} = struct('name','sleep2','startTime',1800,'stopTime',2400);   % would be a record
+remote = api.records(['session/',link.session_id]); remote.date_time = '2026-03-04T10:15:00Z';
+api.records(['session/',remote.id]) = remote;
+record = api.records(['dataacquisition/',link.data_acquisition_id]); record.details.nSamples = 5;
+api.records(['dataacquisition/',record.id]) = record;
+before = size(writes(api),1);
+
+[updated,report] = ce.brainstem.autoSync(session,'api',api,'scope','edits','verbose',false);
+sent = writes(api);
+verifyEqual(t,report.status,'sent');
+% What was left for a review is named.
+verifySubstring(t,report.message,'Not sent, because they need a review');
+verifySubstring(t,report.message,'Session date and time');
+verifyEqual(t,sent(before+1:end,1)',{'session','dataacquisition','epoch'});
+verifyEqual(t,fieldnames(jsondecode(sent{before+1,2}))',{'description','id'});      % the notes, not the date
+verifySubstring(t,sent{before+2,2},'"nSamples":610000'); verifySubstring(t,sent{before+2,2},'"channels":[0,3]');
+verifySubstring(t,sent{before+3,2},'"name":"home cage"');
+% Left for a review: the date both sides changed, the animal, the storage link, the new epoch.
+after = api.records(['session/',link.session_id]);
+verifyEqual(t,after.date_time,'2026-03-04T10:15:00Z');
+verifyFalse(t,isfield(after,'datastorage') && ~isempty(after.datastorage));
+verifyEqual(t,getfield(api.records(['subject/',link.subject_id]),'sex'),'M'); %#ok<GFLD>
+verifyFalse(t,isfield(updated.epochs{3},'brainstemID'));
+% Nothing was taken from BrainSTEM, and the session is otherwise as it was.
+verifyEqual(t,rmfield(updated.general,'brainstem'),rmfield(session.general,'brainstem'));
+verifyEqual(t,updated.animal,session.animal);
+plan = ce.brainstem.planSync(updated,'api',api,'timeZone','UTC');
+open = plan.items(~strcmp({plan.items.state},'same'));
+verifyEqual(t,sort({open.key}),sort({'session.date_time','session.datastorage','subject.sex','epoch:local:3'}));
+% Nothing changed since: nothing is sent, and what still waits is named again.
+[~,report] = ce.brainstem.autoSync(updated,'api',api,'scope','edits','verbose',false);
+verifyEqual(t,report.status,'needsReview'); verifyEqual(t,size(writes(api),1),size(sent,1));
+verifySubstring(t,report.message,'BrainSTEM was not updated. Not sent, because they need a review');
+% A session in step with BrainSTEM says nothing.
+[other,settled] = linked(t);
+[~,report] = ce.brainstem.autoSync(settled,'api',other,'scope','edits','verbose',false);
+verifyEqual(t,report.status,'inSync'); verifyEmpty(t,report.message);
+end
+
 function testAutoSyncNeverAsksCreatesOrFails(t)
 api = brainstemTestServer('animal');
 session = brainstemTestSession(t.TestData.folder);

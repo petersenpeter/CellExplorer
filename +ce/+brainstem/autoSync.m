@@ -3,9 +3,11 @@ function [session,report] = autoSync(session,varargin)
 %
 %   [session,report] = ce.brainstem.autoSync(session,Name,Value)
 %
-% For the processing pipeline (loadSpikes, ProcessCellMetrics). It acts only on a
-% session that is already linked to BrainSTEM (session.general.brainstem, written
-% by a synchronization from a BrainSTEM menu or ce.brainstem.sync)
+% For the processing pipeline (loadSpikes, ProcessCellMetrics, preprocessOpenEphysData)
+% and for the session editor when it closes. It acts only on a session that is
+% already linked to BrainSTEM (session.general.brainstem, written by a
+% synchronization from a BrainSTEM menu, by ce.brainstem.sync, or when
+% sessionTemplate filled the new session from BrainSTEM)
 % and only with a login saved on this computer. It never opens a browser or a
 % dialog, never creates or deletes a BrainSTEM record, never copies a value from
 % BrainSTEM to the session, and never raises an error: a problem is one warning
@@ -16,18 +18,26 @@ function [session,report] = autoSync(session,varargin)
 %   'scope'    'recording' (default): the unit count, the recording details and the
 %              times of epochs BrainSTEM already has, which the session file owns.
 %              'units': the unit count only.
+%              'edits': as 'recording', and also every value that was changed only in
+%              the session since the last synchronization (notes, date and time,
+%              channel tags, epoch names). A value that BrainSTEM changed as well is
+%              left alone, and so are data storages, whose links are records.
 %   'api'      handle from ce.brainstem.connect (default: the saved login
 %              for the server the session is linked to)
 %   'verbose'  true (default) to print one line when something was sent
 %
-% Values edited on both sides (notes, date, channel tags, epoch names, data
-% storages) are left to a reviewed synchronization.
+% Whatever both sides changed, and whatever would create a record (a new epoch, a
+% data storage link), is left to a reviewed synchronization. So is a value that
+% differs from BrainSTEM's and has never been synchronized: it is sent from here
+% only after a review has settled it once.
 %
 % session is returned with the updated link block when something was sent. It is
 % not saved here: the caller saves it where it saves the session anyway.
 %
 %   report.status   'off' | 'notLinked' | 'noClient' | 'notSignedIn' | 'inSync' |
-%                   'sent' | 'needsReview' | 'failed'
+%                   'sent' | 'needsReview' | 'failed' | 'paused'
+%                   'paused': BrainSTEM could not be reached less than ten minutes
+%                   ago and was not tried again
 %   report.written  descriptions of the BrainSTEM writes
 %   report.message  one sentence for the user
 %
@@ -35,10 +45,11 @@ function [session,report] = autoSync(session,varargin)
 %   ce.brainstem.autoSyncSetting(false)
 % See also ce.brainstem.sync, ce.brainstem.autoSyncSetting.
 report = struct('status','off','written',{{}},'message','');
+contacted = '';
 try
     p = inputParser;
     addParameter(p,'nUnits',[],@(x) isempty(x) || (isnumeric(x) && isscalar(x)));
-    addParameter(p,'scope','recording',@(x) any(strcmp(x,{'recording','units'})));
+    addParameter(p,'scope','recording',@(x) any(strcmp(x,{'recording','units','edits'})));
     addParameter(p,'api',[],@(x) isempty(x) || isstruct(x));
     addParameter(p,'verbose',true,@(x) islogical(x) && isscalar(x));
     parse(p,varargin{:});
@@ -61,36 +72,78 @@ try
             return
         end
     end
+    % A server that could not be reached is not tried again for ten minutes: a
+    % processing run does not wait for it at every step.
+    contacted = api.url;
+    if serverPause(api.url) > 0
+        report.status = 'paused';
+        report.message = sprintf(['BrainSTEM was not updated: %s could not be reached a moment ago. Nothing is lost: ', ...
+            'the next update sends what differs then.'],api.url);
+        if p.Results.verbose, fprintf('%s\n',report.message); end
+        return
+    end
     options = {};
     if ~isempty(p.Results.nUnits), options = {'nUnits',double(p.Results.nUnits)}; end
-    plan = ce.brainstem.planSync(session,'api',api,'direction','push',options{:});
+    % 'edits' compares both ways, to tell what changed only in the session; the other
+    % scopes send what the session file owns whatever BrainSTEM holds.
+    direction = 'push'; if strcmp(p.Results.scope,'edits'), direction = 'both'; end
+    plan = ce.brainstem.planSync(session,'api',api,'direction',direction,options{:});
+    serverPause(api.url,[]);
 
     % Only what the session file owns, and only on records BrainSTEM already has.
-    left = {};
+    left = {}; waiting = {};
     units = plan.items(strcmp({plan.items.key},'ephys.nUnits'));
     if ~isempty(units) && strcmp(units.action,'skip') && strcmp(units.forbidden,'push') && ~strcmp(units.state,'same')
         left{end+1} = units.rule;
     end
     for index = 1:numel(plan.items)
         entry = plan.items(index);
-        if ~strcmp(entry.action,'push')
-            % Nothing but measured values is ever sent or taken here.
-            if ~any(strcmp(entry.action,{'none','skip'})), plan.items(index).action = 'skip'; end
-            continue
+        measured = strcmp(entry.owner,'local') && ~strcmp(entry.forbidden,'push');
+        send = strcmp(entry.action,'push');
+        switch p.Results.scope
+            case 'units', send = send && strcmp(entry.key,'ephys.nUnits');
+            case 'recording', send = send && measured;
+            case 'edits'
+                % What the session file measures is sent also where BrainSTEM holds
+                % another value; anything else only when it changed here alone.
+                send = (send || (measured && ~isempty(entry.local) && ~any(strcmp(entry.state,{'same','remoteDeleted'})))) ...
+                    && ~strcmp(entry.key,'session.datastorage');
         end
-        measured = strcmp(entry.owner,'local') && ~strncmp(entry.key,'epoch:local:',12);
-        if strcmp(p.Results.scope,'units'), measured = strcmp(entry.key,'ephys.nUnits'); end
-        if strncmp(entry.key,'ephys.',6) && isempty(plan.remote.acquisition)
-            measured = false;
+        send = send && ~strncmp(entry.key,'epoch:local:',12);
+        % A value that differs from BrainSTEM's and was never synchronized is not
+        % overwritten unseen: the session may hold a default where BrainSTEM holds
+        % the real value (a session that sessionTemplate linked, built without the
+        % recording's metadata files). Once reviewed, it is kept current from here.
+        if send && strcmp(entry.state,'conflict') && ~any(strcmp({plan.link.base.key},entry.key))
+            send = false; waiting{end+1} = entry.label; %#ok<AGROW>
+        end
+        if send && strncmp(entry.key,'ephys.',6) && isempty(plan.remote.acquisition)
+            send = false;
             left{end+1} = 'BrainSTEM has no extracellular recording for this session yet. Synchronize once from a BrainSTEM menu.'; %#ok<AGROW>
         end
-        if ~measured, plan.items(index).action = 'skip'; end
+        % Nothing is ever taken from BrainSTEM here, and nothing merged.
+        if send, plan.items(index).action = 'push';
+        elseif ~strcmp(entry.action,'none'), plan.items(index).action = 'skip';
+        end
+        % What differs in the session and is not sent here is named, so that an
+        % edit is never silently left behind.
+        if strcmp(p.Results.scope,'edits') && ~send && any(strcmp(entry.state,{'conflict','localChanged','localOnly'})) ...
+                && ~any(strcmp(waiting,entry.label))
+            waiting{end+1} = entry.label; %#ok<AGROW>
+        end
+    end
+    review = '';
+    if ~isempty(waiting)
+        shown = waiting(1:min(3,end)); more = '';
+        if numel(waiting) > 3, more = sprintf(' and %d more',numel(waiting)-3); end
+        review = sprintf('Not sent, because they need a review (BrainSTEM menu, Synchronize with BrainSTEM): %s%s.',strjoin(shown,', '),more);
     end
     if ~any(strcmp({plan.items.action},'push'))
         report.status = 'inSync';
-        if ~isempty(left)
+        if ~isempty(left) || ~isempty(review)
             report.status = 'needsReview';
-            report.message = ['BrainSTEM was not updated. ',left{1}];
+            parts = [{'BrainSTEM was not updated.'},left(1:min(1,end)),{review}];
+            report.message = strjoin(parts(~cellfun(@isempty,parts)),' ');
             if p.Results.verbose, fprintf('%s\n',report.message); end
         end
         return
@@ -102,9 +155,18 @@ try
         if p.Results.verbose, fprintf('%s\n',report.message); end
         return
     end
+    % What BrainSTEM changed before this update has not been reviewed by anyone.
+    % The time kept at the last synchronization then stays, so that loading the
+    % session still says that BrainSTEM has changes (ce.brainstem.remoteStatus).
+    since = textValue(storedLink(session),'updated_at');
+    [~,latest] = latestUpdate([{plan.remote.session,plan.remote.subject,plan.remote.acquisition},reshape(plan.remote.epochs,1,[])]);
+    unseen = latest > instantOf(since);
     result = ce.brainstem.applyPlan(session,plan,'api',api);
     report.written = result.written;
-    if result.changed, session = result.session; end
+    if result.changed
+        session = result.session;
+        if unseen, session.general.brainstem.updated_at = since; end
+    end
     unsent = [left(contains(left,'nUnits')),result.notes(contains(result.notes,'number of units was not sent'))];
     if isempty(result.written)
         report.status = 'needsReview';
@@ -114,8 +176,10 @@ try
         report.message = sprintf('BrainSTEM updated for session "%s": %s.',plan.local.session.name,lower(strjoin(result.written,'; ')));
     end
     if ~isempty(unsent), report.message = [report.message,' ',unsent{1}]; end
+    if ~isempty(review), report.message = [report.message,' ',review]; end
     if p.Results.verbose, fprintf('%s\n',report.message); end
 catch exception
+    serverPause(contacted,exception);
     report.status = 'failed';
     report.message = sprintf('BrainSTEM was not updated: %s',exception.message);
     warning('ce:brainstem:AutoSync','%s',report.message);

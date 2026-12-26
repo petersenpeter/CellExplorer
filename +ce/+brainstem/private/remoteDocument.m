@@ -2,7 +2,8 @@ function doc = remoteDocument(remote,timeZone,local)
 %REMOTEDOCUMENT BrainSTEM records in the same comparable form as localDocument.
 % Pure. Species and strain take the session file's spelling when it is one of the
 % names BrainSTEM lists for that entry (scientific or popular name), whatever its
-% case, spaces or punctuation. Projects and
+% case, spaces or punctuation; otherwise the first name listed, which for a species
+% is its popular name. Projects and
 % data storages take the session file's list when it names the same records.
 doc.session = struct('name','','description','','date_time','','projects',{cell(1,0)},'datastorage',{cell(1,0)});
 if ~isempty(remote.session)

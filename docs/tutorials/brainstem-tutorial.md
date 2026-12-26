@@ -13,7 +13,9 @@ nav_order: 9
 - **Merge** lists that both sides hold, such as channel tags and data storages.
 
 In the graphical interfaces all of this is one menu entry, **BrainSTEM** → **Synchronize with BrainSTEM...**: it compares both sides and proposes, field by field, to send, get, merge or skip.
-- **Update BrainSTEM during processing**: once a session is linked, `loadSpikes` and `ProcessCellMetrics` send the number of units and the recording details on their own.
+- **Update BrainSTEM automatically**: once a session is linked, saving it from the session editor or NeuroScope2 sends what you changed, and `ProcessCellMetrics` takes what changed in BrainSTEM before it starts and sends what it measured when it is done.
+
+CellExplorer works the same with or without BrainSTEM. Only the BrainSTEM menus and the functions whose name starts with `ce.brainstem` contact BrainSTEM; `loadSession`, `sessionTemplate`, `loadSpikes` and the other loading and preprocessing functions never do.
 
 Every change you start from a menu or a script is shown for review before it is applied, and nothing is deleted on either side. You can work from the graphical interfaces or from a script.
 
@@ -67,7 +69,7 @@ session = gui_session(basepath);
 
 5. Review the plan. The window lists every field that differs, with the value in the session file, the value in BrainSTEM, a status and a proposed action. The top of the window says which records will be created. You can change the action of a row to *Send to BrainSTEM*, *Get from BrainSTEM*, *Merge* or *Skip*, within the [rules for each field](#what-is-synchronized). Select a row to read what its action adds, replaces or removes. Press **Apply** to carry out the plan, or **Cancel** to leave everything as it is. While BrainSTEM is being read, and again while your changes are sent, a small status window says what is happening.
 
-6. Choose **File** → **Save session file** in the session editor. Apply changes the open session; saving the session file is a separate step, as with any other edit.
+6. Press **Save and close** in the session editor. Apply changes the open session; closing with Save and close writes the session file, with the link to BrainSTEM.
 
 The **General** tab now shows the session as linked, with the date of the synchronization, and **Open in BrainSTEM** opens it in your browser.
 
@@ -84,7 +86,7 @@ session = gui_session(basepath);
 
 3. Review the plan and press **Apply**. The fields are filled in the editor: date and time, notes, projects, data storages, the animal's sex, species, strain, genetic line and birth date, channel tags and epochs.
 
-4. Choose **File** → **Save session file**.
+4. Press **Save and close**.
 
 Recording details such as the number of channels and the sampling rate are not taken from BrainSTEM. They come from your data files; see [what is synchronized](#what-is-synchronized).
 
@@ -105,31 +107,77 @@ The menu is also in NeuroScope2 and CellExplorer:
 - In the session editor and NeuroScope2, Apply changes the open session. Save it as usual to write the file (**Session** → **Save metadata** in NeuroScope2).
 - In CellExplorer, the session file of the selected cell is synchronized and saved, with a backup of the previous file in `revisions_session`. The number of cells of that session is compared with the number of units in BrainSTEM.
 
-## Update BrainSTEM during processing
+## Probes, optic fibers, species and strains from the BrainSTEM catalog
 
-Once a session is linked to BrainSTEM (it has been synchronized once and the session file was saved), the processing pipeline keeps BrainSTEM up to date with what it measures:
+The lists the session editor offers come from BrainSTEM's public catalog, so what you choose in CellExplorer is something BrainSTEM knows:
 
-| Step | What is sent |
+- When you add or edit a **probe implant** or an **optic fiber implant**, the designs offered are BrainSTEM's probe and optic fiber designs. A chosen probe brings its number of shanks and channels, shank spacing, vertical spacing and layout, which CellExplorer uses to generate channel coordinates, and the implant keeps the id of the design (`brainstemDesignID`).
+- The **species** and **strain** lists on the Animal subject tab are BrainSTEM's.
+
+You need no BrainSTEM account for this. The catalog is read from BrainSTEM when the session editor opens, saved on your computer, and read again when the copy is more than a week old. Without a connection the saved copy is used, and before there is one the lists that come with CellExplorer. An entry of your session that the catalog does not have, such as an older probe name, stays in the list and is never replaced.
+
+To read the catalog now, for example after a probe design was added in BrainSTEM:
+```m
+catalog = ce.brainstem.catalog('refresh',true);
+```
+A design, species or strain that is missing is requested in BrainSTEM, not added from CellExplorer.
+
+## Update BrainSTEM automatically
+
+Once a session is linked to BrainSTEM (it has been synchronized once and saved), the two are kept the same without a separate step:
+
+| When | What happens |
 |:-----|:-------------|
-| `loadSpikes`, when it builds the spikes from the spike sorting output | The number of units |
-| `ProcessCellMetrics`, when it saves the cell metrics | The number of units, the recording details (file name and format, number of channels and samples, sampling rate, least significant bit, electrode groups) and the start and end of the epochs BrainSTEM already has |
+| The session editor closes with **Save and close** | Sent: what you changed in the editor and BrainSTEM did not change meanwhile (notes, date and time, channel tags, epoch names), and the recording details. The session file is saved at the same moment |
+| NeuroScope2 saves the session metadata (**Session** → **Save metadata**, and on closing) | The same, for what you changed in NeuroScope2, such as the session notes and channel tags |
+| `ProcessCellMetrics` starts | Taken from BrainSTEM: what was changed only in BrainSTEM since the last synchronization |
+| `ProcessCellMetrics` has saved the cell metrics | Sent: the number of units, the recording details (file name and format, number of channels and samples, sampling rate, least significant bit, electrode groups), the start and end of the epochs BrainSTEM already has, and what was changed only in the session |
 
 This happens without questions and can not stop your processing:
 
 - Only sessions that are linked are touched. Link a session once from a BrainSTEM menu or with `ce.brainstem.sync`.
 - Only the login stored on your computer is used. If you are not signed in, one line says so and the processing goes on.
-- No record is created or deleted in BrainSTEM, and nothing is copied from BrainSTEM to your session. Notes, date, channel tags, epoch names and data storages are left to a synchronization you review.
-- A problem is reported as one warning.
+- A value is taken or sent only where one side alone changed it. What both sides changed, a value that differs and was never synchronized, a new epoch and a data storage link are named and left to a synchronization you review.
+- No record is created or deleted in BrainSTEM, and what the data files say (recording details, epoch times) is never taken from BrainSTEM.
+- A problem is reported as one warning. If BrainSTEM cannot be reached, it is not tried again for ten minutes, so a run does not wait for it at every step. Nothing is lost: the next update compares again and sends what differs then.
 
 The number of units is the number of units `loadSpikes` loads with its default setting, the units labelled *good* after spike sorting and curation. With other labels (`labelsToRead`) or a subset of electrode groups no count is sent.
 
 {: .note}
 > The number of units is stored in the BrainSTEM standard field **Number of units** (`nUnits`) of the extracellular electrophysiology data acquisition. A project uses a standard field once it has been added to it: in BrainSTEM, open the project's extra fields and choose **Add standard field**. Until then the count is skipped and you are told why, before anything is sent; everything else is sent.
 
-To switch the automatic updates off or on for your computer, use **BrainSTEM** → **Update BrainSTEM during processing**, or:
+To switch the automatic updates off or on for your computer, use **BrainSTEM** → **Update BrainSTEM automatically**, or:
 ```m
 ce.brainstem.autoSyncSetting(false)
 ```
+
+### Keep a session and BrainSTEM the same while processing
+
+`ProcessCellMetrics` does this itself. Around other processing steps, put two calls in your script, one where the session is loaded and one where the work is done:
+
+```m
+session = ce.brainstem.loadSession(basepath);   % before: load the session and bring it up to date with BrainSTEM
+spikes = loadSpikes('session',session);
+% ... your processing ...
+ce.brainstem.update(basepath);                  % after: send what was measured and changed
+```
+
+`ce.brainstem.loadSession` loads the session as `loadSession` does, and then:
+
+- For a session that is linked, it takes what was changed only in BrainSTEM since the last synchronization, and saves the session file with a backup of the previous file in `revisions_session`.
+- For a folder that has no session file yet, it builds the session with `sessionTemplate` and fills it from the BrainSTEM session of that name: the animal, the projects, the date and time, the notes, the data storages, the channel tags and the epochs. Only what the new session lacks is filled; what was read from the data files stays. The session is then linked to that BrainSTEM session.
+
+`ce.brainstem.update` sends what the data files say and what was changed only in the session, and saves the session file when the link changed. It reads the number of units from the cell metrics file, or else from the spikes file; pass `'nUnits',[]` to send none.
+
+Both print one line when something was taken, sent or left for a review, and both return a report as their second output:
+
+```m
+[session,report] = ce.brainstem.loadSession(basepath);
+report.status    % 'unchanged', 'updated', 'filled', 'differs', 'notLinked', ...
+report.differs   % what differs in BrainSTEM and waits for a review
+```
+
+Without the BrainSTEM client, without a stored login, or with the automatic updates switched off, both calls do nothing more than load the session, so a script that contains them runs on any computer.
 
 ## From a script
 
@@ -212,7 +260,7 @@ Each side keeps what it knows best. Recording details come from the data files a
 | `extracellular.fileName`, `fileFormat`, `precision`, `nChannels`, `nSamples`, `sr`, `leastSignificantBit` | Extracellular electrophysiology data acquisition | To BrainSTEM |
 | `extracellular.electrodeGroups` | Electrode groups of that data acquisition | To BrainSTEM |
 | `channelTags` | Channel tags of that data acquisition | Both |
-| Number of units (from `loadSpikes`, `ProcessCellMetrics`, CellExplorer or the `'nUnits'` option) | Standard field `nUnits` of that data acquisition | To BrainSTEM |
+| Number of units (from `ProcessCellMetrics`, `ce.brainstem.update`, CellExplorer or the `'nUnits'` option) | Standard field `nUnits` of that data acquisition | To BrainSTEM |
 | `epochs{}.name` | Epoch name | Both |
 | `epochs{}.startTime`, `stopTime` | Epoch start and end | To BrainSTEM. An epoch that exists only in BrainSTEM can be copied to the session |
 
@@ -229,6 +277,7 @@ Other fields on the General tab (session type, duration, location, experimenters
 - **Names identify records.** Until a session is linked, it is found by `general.name`: first as the session's *name in data storage* in BrainSTEM, then as its name. The animal is found by `animal.name`. If several sessions match, nothing is guessed; pass `'sessionId'`.
 - **A link belongs to one server.** A session linked on one BrainSTEM server is refused on another, so a session from a test server is not sent to the production server by mistake. You are asked before the link is replaced (`'relink',true` in a script).
 - **No record is deleted, and nothing is erased.** An epoch removed on one side stays on the other, and an empty value never replaces a known one.
+- **Notes are compared line by line.** Select the *Session notes* row to see the session file's notes and BrainSTEM's side by side, with the lines that differ highlighted. Choose *Merge* to keep every line of both; the merged text is shown and you can edit it before you apply. Merging notes is never proposed on its own.
 - **Lists can be merged.** Data storages and channel tags are lists that both sides may hold. *Merge* gives each side everything the other has: tags and data storages are added, and a tag that both sides have gets the channels of both. A merge never removes anything. *Send to BrainSTEM* replaces BrainSTEM's channel tags with the session's, and *Get from BrainSTEM* replaces the session's data storages with BrainSTEM's; the review window says what would be removed before you apply.
 - **Species and strains must exist in BrainSTEM.** They are matched by scientific or popular name (`Rat` matches *Rattus norvegicus*), whatever the case, spaces and punctuation (`Long Evans` matches *Long-Evans*). New taxonomy entries are requested in BrainSTEM, not created from CellExplorer.
 - **Projects and data storages must exist in BrainSTEM.** They are matched by exact name and never created from CellExplorer. A data storage named in the session file is linked to the session when BrainSTEM has one of that name; a name that is not found is reported and left out. To remove a data storage from a session, or to change the projects of an existing session, do it in BrainSTEM.
@@ -246,8 +295,10 @@ Other fields on the General tab (session type, duration, location, experimenters
 | ... BrainSTEM sessions have the name or storage name ... | Several sessions match the folder name. Pass `'sessionId'` with the id of the right one |
 | This session is linked to another BrainSTEM server | You are connected to a different server than the one the session was linked on. Connect to that server, or relink the session |
 | The session file cannot be synchronized (...) | A value in the session file has a form that cannot be sent or stored, for example a channel number outside the recording. The message names the field; correct it in the session editor |
-| The BrainSTEM project does not use the standard field "Number of units" | The count is skipped until the field is added to the project in BrainSTEM; see [Update BrainSTEM during processing](#update-brainstem-during-processing). In the review window the row is shown as skipped with this reason |
+| The BrainSTEM project does not use the standard field "Number of units" | The count is skipped until the field is added to the project in BrainSTEM; see [Update BrainSTEM automatically](#update-brainstem-automatically). In the review window the row is shown as skipped with this reason |
 | BrainSTEM was not updated: ... you are not signed in | The processing pipeline found a linked session and no stored login. Sign in once from a BrainSTEM menu |
+| BrainSTEM was not updated: ... could not be reached a moment ago | BrainSTEM did not answer, and is left alone for ten minutes so that processing does not wait for it. Nothing is lost: the next update sends what differs then |
+| Not sent, because they need a review: ... | The values differ from BrainSTEM's and either both sides changed them or they were never synchronized. Choose **BrainSTEM** → **Synchronize with BrainSTEM...** once; after that they are kept up to date automatically |
 | The session file changed while it was being synchronized | Another program saved the session file after it was read. Nothing was overwritten; synchronize again |
 | A BrainSTEM write failed ... Already written, and not undone | Part of the plan was sent before the error. The message lists what was written. Correct the cause and synchronize again; the records are found by name and not created twice |
 
