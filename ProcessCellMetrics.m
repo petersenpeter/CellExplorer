@@ -144,16 +144,16 @@ end
 % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
 
 if ~isempty(sessionID)
-    [session, basename, basepath] = db_set_session('sessionId',sessionID);
+    [session, basename, basepath] = ce.buzlabdb.setSession('sessionId',sessionID);
 elseif ~isempty(sessionin)
-    [session, basename, basepath] = db_set_session('sessionName',sessionin);
+    [session, basename, basepath] = ce.buzlabdb.setSession('sessionName',sessionin);
 elseif ~isempty(sessionStruct)
     if isfield(sessionStruct.general,'basePath')
         session = sessionStruct;
         basename = session.general.name;
         basepath = session.general.basePath;
     else
-        [session, basename, basepath] = db_set_session('session',sessionStruct);
+        [session, basename, basepath] = ce.buzlabdb.setSession('session',sessionStruct);
         if isempty(session.general.entryID)
             session.general.entryID = ''; % DB id
         end
@@ -1512,8 +1512,8 @@ cell_metrics.general.animal = rmfield(cell_metrics.general.animal,field2remove(t
 % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
 
 % Checks if db credentials have been set
-if exist('db_load_settings','file')
-    db_settings = db_load_settings;
+if ~isempty(which('ce.buzlabdb.loadSettings'))
+    db_settings = ce.buzlabdb.loadSettings;
     if ~strcmp(db_settings.credentials.username,'user')
         enableDatabase = 1;
     else
@@ -1526,11 +1526,11 @@ end
 if parameters.submitToDatabase && enableDatabase && isfield(cell_metrics,'spikeSortingID')
     dispLog('Submitting cells to database',basename);
     if parameters.debugMode
-        cell_metrics = db_submit_cells(cell_metrics,session);
+        cell_metrics = ce.buzlabdb.submitCells(cell_metrics,session);
         session = db_update_session(session,'forceReload',true);
     else
         try
-            cell_metrics = db_submit_cells(cell_metrics,session);
+            cell_metrics = ce.buzlabdb.submitCells(cell_metrics,session);
             session = db_update_session(session,'forceReload',true);
         catch exception
             waitbarHandles = findall(0,'type','figure','tag','TMWWaitbar');
@@ -1583,6 +1583,17 @@ validateCellMetricsStruct(cell_metrics);
 if parameters.saveMat
     dispLog(['Saving cells to: ',saveAsFullfile],basename);
     saveCellMetrics(cell_metrics,saveAsFullfile)
+    
+    % BrainSTEM: for a session that is linked to BrainSTEM, the recording details,
+    % the times of the epochs BrainSTEM has and the number of units are sent. This
+    % never asks anything and never stops the pipeline; a session that is not linked
+    % is not touched. See ce.brainstem.autoSync
+    unitCount = [];
+    if isequal(preferences.loadSpikes.labelsToRead,{'good'})
+        unitCount = cell_metrics.general.cellCount;
+    end
+    session = ce.brainstem.autoSync(session,'nUnits',unitCount);
+    
     try
         save(fullfile(basepath,[basename,'.session.mat']),'session')
     catch

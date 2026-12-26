@@ -391,15 +391,8 @@ end
         end
         UI.menu.analysis.summaryFigure = uimenu(UI.menu.analysis.topMenu,menuLabel,'Summary figure',menuSelectedFcn,@summaryFigure,'Separator','on');
         
-        % BuzLabDB
-        if db_is_active
-            UI.menu.BuzLabDB.topMenu = uimenu(UI.fig,menuLabel,'BuzLabDB');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Load session from BuzLabDB',menuSelectedFcn,@DatabaseSessionDialog,'Accelerator','D');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Edit credentials',menuSelectedFcn,@editDBcredentials,'Separator','on');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Edit repository paths',menuSelectedFcn,@editDBrepositories);
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current session on website',menuSelectedFcn,@openSessionInWebDB,'Separator','on');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current animal subject on website',menuSelectedFcn,@showAnimalInWebDB);
-        end
+        % BrainSTEM: reviewed one-way and two-way metadata synchronization (ce.brainstem)
+        UI.menu.brainstem.topMenu = ce.ui.brainstem.addMenu(UI.fig,struct('session',@brainstemSession,'adopt',@adoptBrainstemSession,'log',@MsgLog),menuLabel,menuSelectedFcn);
         
         % Help
         UI.menu.help.topMenu = uimenu(UI.fig,menuLabel,'Help');
@@ -2606,46 +2599,25 @@ end
     	close(UI.fig);
     end
         
-    function DatabaseSessionDialog(~,~)
-        % Load sessions from the database.
-        % Dialog is shown with sessions from the database with calculated cell metrics.
-        % Then selected session is loaded from the database
-        
-        [basenames,basepaths] = gui_db_sessions(basename);
-        try
-            if ~isempty(basenames)
-                data = [];
-                basepath = basepaths{1};
-                basename = basenames{1};
-                initData(basepath,basename);
-                initTraces;
-                uiresume(UI.fig);
-            end
-        catch
-            MsgLog(['Failed to loaded session: ' basename],4)
-        end
-    end
-    
-    function editDBcredentials(~,~)
-        edit db_credentials.m
-    end
-    
-    function editDBrepositories(~,~)
-        edit db_local_repositories.m
-    end
-    
-    function openSessionInWebDB(~,~)
-        % Opens the current session in the Buzsaki lab web database
-        web(['https://buzsakilab.com/wp/sessions/?frm_search=', basename],'-new','-browser')
+    function session = brainstemSession
+        % The session as it is open now, for the BrainSTEM menu. A nested function,
+        % because an anonymous one would keep the session of the moment the menu was made.
+        session = data.session;
     end
 
-    function showAnimalInWebDB(~,~)
-        % Opens the current animal in the Buzsaki lab web database
-        if isfield(data.session.animal,'name')
-            web(['https://buzsakilab.com/wp/animals/?frm_search=', data.session.animal.name],'-new','-browser')
-        else
-            web('https://buzsakilab.com/wp/animals/','-new','-browser')
+    function adoptBrainstemSession(candidate,message)
+        % Takes the session a reviewed BrainSTEM synchronization returned, the way
+        % metadata edited in the session editor is taken. The traces are loaded
+        % again only when more than the general metadata changed. Saving the
+        % session file stays a separate step.
+        reload = ~isequaln(rmfield(candidate,'general'),rmfield(data.session,'general'));
+        data.session = candidate;
+        if reload
+            initData(basepath,basename);
+            initTraces;
+            uiresume(UI.fig);
         end
+        MsgLog([message,' Use Session > Save metadata to keep the changes and the link.'],1); % no message box; see ce.ui.brainstem.addMenu
     end
 
     function keyPress(~, event)

@@ -69,6 +69,9 @@ cell_metrics = CellExplorer('metrics',cell_metrics);
 ```
 As you perform classifications in CellExplorer, you may save back to the original cell metrics stored with the sessions defined above. You can perform the batch mode from a list of paths as well.
 
+## Keeping BrainSTEM up to date
+If a session is linked to [BrainSTEM](https://www.brainstem.org), `loadSpikes` and `ProcessCellMetrics` send the number of units and the recording details to BrainSTEM when they have processed them. Nothing is asked, sessions that are not linked are not touched, and a problem is reported as a warning without stopping the pipeline. The [BrainSTEM tutorial](https://cellexplorer.org/tutorials/brainstem-tutorial/#update-brainstem-during-processing) describes how to link a session and how to switch this off.
+
 ## Running pipeline using the Buzsaki lab database (for Buzsaki lab members)
 CellExplorer processing module `ProcessCellMetrics` uses a single Matlab struct for handling metadata. The struct is automatically loaded from the -buzsaki lab database if you are running the pipeline with the database, and is located in the base path once a session has been processed. To run the pipeline on a session named 'PetersSession' using the database type:
 ```m

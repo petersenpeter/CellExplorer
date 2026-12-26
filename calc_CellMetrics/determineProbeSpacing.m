@@ -13,12 +13,12 @@ if ~isempty(session.animal.probeImplants)
 else
     % if no probe information is given in the session struct, it tries
     % to get the probe type from probe implants in the database
-    probeimplants = struct2cell(db_load_table('probeimplants',session.animal.name));
+    probeimplants = struct2cell(ce.buzlabdb.loadTable('probeimplants',session.animal.name));
     SiliconProbes = cellstr(string(probeimplants{1}.DynamicProbeLayout));
 end
 
 % Loads the list of silicon probes from the database
-db_settings = db_load_settings;
+db_settings = ce.buzlabdb.loadSettings;
 options = weboptions('Username',db_settings.credentials.username,'Password',db_settings.credentials.password);
 db_siliconprobes = webread([db_settings.address,'views/16742/'],options,'page_size','5000','descriptiveName',SiliconProbes{1});
 if ~strcmp(db_siliconprobes.renderedHtml,'<div class="frm_no_entries">No Entries Found</div>')

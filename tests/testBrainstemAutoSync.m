@@ -1,0 +1,210 @@
+function tests = testBrainstemAutoSync
+%TESTBRAINSTEMAUTOSYNC Unit count and unattended synchronization, against brainstemTestServer.
+% No network. The computer's own setting for automatic synchronization is put back
+% after every test.
+tests = functiontests(localfunctions);
+end
+
+function setup(t)
+t.TestData.folder = tempname; mkdir(t.TestData.folder);
+t.TestData.setting = ce.brainstem.autoSyncSetting;
+ce.brainstem.autoSyncSetting(true);
+end
+
+function teardown(t)
+ce.brainstem.autoSyncSetting(t.TestData.setting);
+if isfolder(t.TestData.folder), rmdir(t.TestData.folder,'s'); end
+end
+
+function testUnitCountGoesToTheStandardFieldOfTheRecording(t)
+[api,session] = linked(t);
+before = size(writes(api),1);
+
+% Without a count the field is not compared at all.
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC');
+verifyFalse(t,any(strcmp({plan.items.key},'ephys.nUnits')));
+
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC','nUnits',37);
+item = plan.items(strcmp({plan.items.key},'ephys.nUnits'));
+verifyEqual(t,{item.state,item.action,item.owner,item.forbidden},{'localChanged','push','local','pull'});
+verifyEmpty(t,plan.creates); verifyEmpty(t,plan.missing);
+result = ce.brainstem.applyPlan(session,plan,'api',api);
+sent = writes(api);
+verifyEqual(t,size(sent,1),before+1);
+verifyEqual(t,sent(end,:),{'dataacquisition',jsonencode(struct('id',session.general.brainstem.data_acquisition_id, ...
+    'extra_fields',struct('nUnits',37)))});
+verifyEqual(t,result.written,{'Set the number of units of the recording (37)'});
+record = api.records(['dataacquisition/',session.general.brainstem.data_acquisition_id]);
+verifyEqual(t,record.extra_fields.nUnits,37);
+verifyEqual(t,record.details.nChannels,4);                 % 'details' was not touched
+session = result.session;
+
+% The same count again changes nothing; another count is a change in the session.
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC','nUnits',37);
+verifyTrue(t,all(strcmp({plan.items.state},'same')));
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC','nUnits',40);
+item = plan.items(strcmp({plan.items.key},'ephys.nUnits'));
+verifyEqual(t,{item.state,item.action},{'localChanged','push'});
+
+% A later synchronization without a count leaves the stored one alone.
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC');
+verifyTrue(t,all(strcmp({plan.items.state},'same')));
+result = ce.brainstem.applyPlan(session,plan,'api',api);
+verifyFalse(t,result.changed);
+
+% The count in BrainSTEM is never copied to the session.
+record.extra_fields.nUnits = 12; api.records(['dataacquisition/',record.id]) = record;
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC','direction','pull','nUnits',37);
+item = plan.items(strcmp({plan.items.key},'ephys.nUnits'));
+verifyEqual(t,item.action,'skip');
+verifyError(t,@() ce.brainstem.planSync(session,'api',api,'nUnits',1.5),'MATLAB:InputParser:ArgumentFailedValidation');
+end
+
+function testUnitCountIsLeftOutWhereTheProjectDoesNotUseTheField(t)
+[api,session,ids] = linked(t);
+api.records.remove(['extrafield/',ids.unitsField]); api.settings('extraFields') = {};
+session.extracellular.nSamples = 610000;
+% Known when the plan is made: the row is skipped with the reason, before anything is sent.
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC','nUnits',37);
+item = plan.items(strcmp({plan.items.key},'ephys.nUnits'));
+verifyEqual(t,{item.action,item.forbidden},{'skip','push'});
+verifySubstring(t,item.note,'does not use the standard field');
+before = size(writes(api),1);
+result = ce.brainstem.applyPlan(session,plan,'api',api);
+verifyEqual(t,result.written,{'Updated extracellular electrophysiology recording (nSamples)'});
+verifyEqual(t,size(writes(api),1),before+1);              % no request was made for the count
+% A plan edited to send it anyway, or to copy the count from BrainSTEM, is refused.
+plan.items(strcmp({plan.items.key},'ephys.nUnits')).action = 'push';
+verifyError(t,@() ce.brainstem.applyPlan(session,plan,'api',api),'ce:brainstem:InvalidPlan');
+% The unattended route says why, once, and sends the rest.
+[~,report] = ce.brainstem.autoSync(result.session,'api',api,'nUnits',37,'scope','units','verbose',false);
+verifyEqual(t,report.status,'needsReview'); verifySubstring(t,report.message,'does not use the standard field');
+session.extracellular.nSamples = 620000;
+[~,report] = ce.brainstem.autoSync(session,'api',api,'nUnits',37,'verbose',false);
+verifyEqual(t,report.status,'sent'); verifySubstring(t,report.message,'does not use the standard field');
+% Once the project uses the field, the count is proposed again.
+api.add('extrafield',struct('key','nUnits','record_kind','data_acquisition','record_types',{{'ExtracellularEphys'}}, ...
+    'projects',{{ids.project}})); api.settings('extraFields') = {'nUnits'};
+plan = ce.brainstem.planSync(result.session,'api',api,'timeZone','UTC','nUnits',37);
+verifyEqual(t,plan.items(strcmp({plan.items.key},'ephys.nUnits')).action,'push');
+% A server without the resource: the same, with its own reason.
+old = api; old.load = @(model,varargin) withoutExtraFields(api,model,varargin{:});
+plan = ce.brainstem.planSync(result.session,'api',old,'timeZone','UTC','nUnits',37);
+item = plan.items(strcmp({plan.items.key},'ephys.nUnits'));
+verifyEqual(t,item.action,'skip'); verifySubstring(t,item.note,'does not offer the standard field');
+    function output = withoutExtraFields(api,model,varargin)
+        if strcmp(model,'extrafield'), error('BrainSTEM:load','API error fetching extrafield: 404 Not Found'); end
+        output = api.load(model,varargin{:});
+    end
+end
+
+function testAutoSyncSendsOnlyWhatTheSessionFileOwns(t)
+[api,session] = linked(t);
+session.general.notes = 'Edited in MATLAB';                 % edited on both sides: reviewed only
+session.channelTags.Bad.channels = [1 4];                   % edited on both sides: reviewed only
+session.extracellular.nSamples = 610000;                    % measured
+session.epochs{2}.stopTime = 1700;                          % measured, epoch exists in BrainSTEM
+session.epochs{3} = struct('name','sleep2','startTime',1800,'stopTime',2400);   % would be created
+before = size(writes(api),1);
+
+[units,report] = ce.brainstem.autoSync(session,'api',api,'nUnits',37,'scope','units','verbose',false);
+sent = writes(api);
+verifyEqual(t,report.status,'sent');
+verifyEqual(t,size(sent,1),before+1);
+verifySubstring(t,sent{end,2},'"extra_fields":{"nUnits":37}');
+verifyEqual(t,report.written,{'Set the number of units of the recording (37)'});
+verifyEqual(t,rmfield(units.general,'brainstem'),rmfield(session.general,'brainstem'));
+
+[updated,report] = ce.brainstem.autoSync(units,'api',api,'nUnits',37,'verbose',false);
+sent = writes(api);
+verifyEqual(t,report.status,'sent');
+verifyEqual(t,sent(before+2:end,1)',{'dataacquisition','epoch'});
+verifySubstring(t,sent{before+2,2},'"nSamples":610000');
+verifyEmpty(t,strfind(sent{before+2,2},'"channels":[0,3]'));   % the edited tag was not sent along
+verifySubstring(t,sent{end,2},'"end":"00:28:20"');
+verifyEqual(t,numel(updated.epochs),3);
+verifyFalse(t,isfield(updated.epochs{3},'brainstemID'));
+stored = api.records(['session/',session.general.brainstem.session_id]);
+verifySubstring(t,stored.description,'First line');          % notes untouched in BrainSTEM
+verifyEqual(t,updated.general.notes,'Edited in MATLAB');     % and in the session
+
+% Nothing left to send: no write, and the reviewed synchronization still sees the rest.
+[~,report] = ce.brainstem.autoSync(updated,'api',api,'nUnits',37,'verbose',false);
+verifyEqual(t,report.status,'inSync'); verifyEqual(t,size(writes(api),1),size(sent,1));
+plan = ce.brainstem.planSync(updated,'api',api,'timeZone','UTC');
+pending = plan.items(~strcmp({plan.items.state},'same'));
+verifyEqual(t,sort({pending.key}),sort({'session.description','ephys.channelTags','epoch:local:3'}));
+end
+
+function testAutoSyncNeverAsksCreatesOrFails(t)
+api = brainstemTestServer('animal');
+session = brainstemTestSession(t.TestData.folder);
+
+% Not linked: nothing is read or sent, whatever BrainSTEM holds.
+dead = struct('url',api.url,'load',@(varargin) error('test:Network','read'),'save',@(varargin) error('test:Network','write'));
+[same,report] = ce.brainstem.autoSync(session,'api',dead,'nUnits',5,'verbose',false);
+verifyEqual(t,report.status,'notLinked'); verifyEqual(t,same,session);
+
+% Linked, but BrainSTEM has no recording yet: it is not created here.
+plan = ce.brainstem.planSync(session,'api',api,'direction','push','timeZone','UTC');
+plan.items = arrayfun(@skipRecording,plan.items);
+result = ce.brainstem.applyPlan(session,plan,'api',api);
+verifyEmpty(t,result.session.general.brainstem.data_acquisition_id);
+before = size(writes(api),1);
+[~,report] = ce.brainstem.autoSync(result.session,'api',api,'nUnits',5,'verbose',false);
+verifyEqual(t,report.status,'needsReview'); verifyEqual(t,size(writes(api),1),before);
+verifySubstring(t,report.message,'no extracellular recording');
+
+% A failure is a warning, never an error, and the session comes back as it was.
+[api,session] = linked(t);
+api.settings('failOn') = 'dataacquisition';
+[same,report] = verifyWarning(t,@() ce.brainstem.autoSync(session,'api',api,'nUnits',5,'verbose',false), ...
+    'ce:brainstem:AutoSync');
+verifyEqual(t,report.status,'failed'); verifyEqual(t,same,session);
+[same,report] = verifyWarning(t,@() ce.brainstem.autoSync(session,'api',dead,'nUnits',5,'verbose',false), ...
+    'ce:brainstem:AutoSync');
+verifyEqual(t,report.status,'failed'); verifyEqual(t,same,session);
+
+% Switched off on this computer.
+ce.brainstem.autoSyncSetting(false);
+verifyFalse(t,ce.brainstem.autoSyncSetting);
+[~,report] = ce.brainstem.autoSync(session,'api',dead,'nUnits',5,'verbose',false);
+verifyEqual(t,report.status,'off');
+    function item = skipRecording(item)
+        if strncmp(item.key,'ephys.',6), item.action = 'skip'; end
+    end
+end
+
+function testSavedLoginIsUsedWithoutOpeningALogin(t)
+% connect('interactive',false) takes the login a client saved, through the client
+% when it offers that, and stops without one. The stub client records its calls.
+stub = fullfile(t.TestData.folder,'client'); package = fullfile(stub,'+brainstem'); mkdir(package);
+writeFunction(fullfile(package,'env_defaults.m'),'function [url,token] = env_defaults(), url = ''https://env.test''; token = ''''; end');
+writeFunction(fullfile(package,'load.m'),'function out = load(varargin), out = struct(''sessions'',[]); end');
+writeFunction(fullfile(package,'save.m'),'function out = save(varargin), out = struct; end');
+writeFunction(fullfile(package,'saved_token.m'),['function token = saved_token(url), token = ''''; ', ...
+    'if strcmp(url,''https://saved.test/''), token = ''kept''; end, end']);
+before = path; restore = onCleanup(@() path(before));
+addpath(stub,'-begin');
+verifyEqual(t,fileparts(which('brainstem.saved_token')),package);
+verifyError(t,@() ce.brainstem.connect('interactive',false),'ce:brainstem:NotAuthenticated');
+api = ce.brainstem.connect('url','https://saved.test','interactive',false);
+verifyEqual(t,api.url,'https://saved.test/');
+end
+
+% ---------------------------------------------------------------------------
+
+function [api,session,ids] = linked(t)
+% A session pushed once: linked, with a recording and two epochs in BrainSTEM.
+[api,ids] = brainstemTestServer('animal');
+session = brainstemTestSession(t.TestData.folder);
+plan = ce.brainstem.planSync(session,'api',api,'direction','push','timeZone','UTC');
+result = ce.brainstem.applyPlan(session,plan,'api',api);
+session = result.session;
+end
+
+function list = writes(api), list = api.settings('writes'); end
+
+function writeFunction(file,text)
+fid = fopen(file,'w'); cleanup = onCleanup(@() fclose(fid)); fprintf(fid,'%s\n',text);
+end

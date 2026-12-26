@@ -53,17 +53,16 @@ Here is a detailed description of each of the menu elements of NeuroScope2.
 | Open group data dialog | Opens the group data dialog | 
 | Save cell_metrics | Save cell metrics | 
 
-### BuzLabDB
+### BrainSTEM
 
-This menu is for lab members that has credentials to the Buzsaki lab databank at [https://buzsakilab.com/wp/database/](https://buzsakilab.com/wp/database/). Please see this [CellExplorer database page](https://cellexplorer.org/publicdata/preparation/) for further info. 
+Synchronizes session metadata with [BrainSTEM](https://www.brainstem.org). Every change is shown for review before it is applied. See the [BrainSTEM tutorial](https://cellexplorer.org/tutorials/brainstem-tutorial/). In NeuroScope2 the menu changes the open session; use `Session` → `Save metadata` to write the session file.
 
 | Elements     | Description       | 
 |:-------------|:------------------|
-| Load session(s) from BuzLabDB | Shows the database dialog with list of sessions with calculated cell metrics. | 
-| Edit credentials | Open the database credentials file `db_credentials.m`, where you can define your [Buzsaki lab databank](https://buzsakilab.com/wp/database/) credentials | 
-| Edit repository paths | Open the database credentials file `db_local_repositories.m`, where you can define the local paths to data repositories used by CellExplorer and the database tools | 
-| View current session on website | Shows the current session in the Buzsaki lab databank in your browser | 
-| View current animal subject on website | Shows the current animal subject in the Buzsaki lab databank in your browser | 
+| Synchronize with BrainSTEM... | Compares the session with BrainSTEM and proposes, for each field that differs, to send it, get it, merge it or skip it. Creates the session in BrainSTEM if it does not exist | 
+| Open session in BrainSTEM | Opens the linked session in your browser | 
+| Update BrainSTEM during processing | When checked, `loadSpikes` and `ProcessCellMetrics` send the unit count and the recording details of sessions that are linked to BrainSTEM. The setting is kept for you on this computer | 
+| Sign out of BrainSTEM | Removes the BrainSTEM login stored on this computer | 
 
 ### View
 

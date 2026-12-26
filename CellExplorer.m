@@ -46,7 +46,7 @@ function cell_metrics = CellExplorer(varargin)
 
 % Shortcuts to built-in functions:
 % Initialization: initializeSession, initializeUI, 
-% Data handling: saveDialog, restoreBackup, importGroundTruth, DatabaseSessionDialog, defineReferenceData, initializeReferenceData, defineGroupData
+% Data handling: saveDialog, restoreBackup, importGroundTruth, defineReferenceData, initializeReferenceData, defineGroupData
 % UI: hoverCallback, updateUI, GroupAction, defineSpikesPlots, keyPress, FromPlot, GroupSelectFromPlot, ScrolltoZoomInPlot, brainRegionDlg, tSNE_redefineMetrics, customPlotStyle
 % Plotting: customPlot, plotGroupData, plotSummaryFigures, runBenchMark
 
@@ -199,14 +199,14 @@ warning('off','MATLAB:deblank:NonStringInput')
 warning('off','MATLAB:HandleGraphics:ObsoletedProperty:JavaFrame')
 warning('off','MATLAB:Axes:NegativeDataInLogAxis')
 % % % % % % % % % % % % % % % % % % % % % %
-% Database initialization
+% Buzsaki lab database (ce.buzlabdb)
 % % % % % % % % % % % % % % % % % % % % % %
+% The database has no menu in CellExplorer any longer. It still serves the
+% reference data and the script inputs 'sessionID', 'sessionName', 'sessions' and
+% 'sessionIDs'. Metadata is synchronized with BrainSTEM from the BrainSTEM menu.
 
-enableDatabase = db_is_active;
-
-if enableDatabase
-    db_settings = db_load_settings;
-end
+enableDatabase = ce.buzlabdb.isActive;
+db_settings = ce.buzlabdb.loadSettings; % local settings only; no request is made
 
 % % % % % % % % % % % % % % % % % % % % % %
 % Initialization of inputs and session
@@ -220,21 +220,21 @@ elseif ~isempty(id) || ~isempty(sessionName) || ~isempty(session)
         disp('Loading session from database')
         if ~isempty(id)
             try
-                [session, basename, basepath] = db_set_session('sessionId',id,'saveMat',false);
+                [session, basename, basepath] = ce.buzlabdb.setSession('sessionId',id,'saveMat',false);
             catch
                 warning('Failed to load dataset');
                 return
             end
         elseif ~isempty(sessionName)
             try
-                [session, basename, basepath] = db_set_session('sessionName',sessionName,'saveMat',false);
+                [session, basename, basepath] = ce.buzlabdb.setSession('sessionName',sessionName,'saveMat',false);
             catch
                 warning('Failed to load dataset');
                 return
             end
         else
             try
-                [session, basename, basepath] = db_set_session('session',session,'saveMat',false);
+                [session, basename, basepath] = ce.buzlabdb.setSession('session',session,'saveMat',false);
             catch
                 warning('Failed to load session');
                 return
@@ -302,11 +302,7 @@ else
         cell_metrics.general.basepath = basepath;
         initializeSession
     else
-        if enableDatabase
-            DatabaseSessionDialog;
-        else
-            loadFromFile
-        end
+        loadFromFile
         if ~exist('cell_metrics','var') || isempty(cell_metrics)
             disp('No dataset selected - closing CellExplorer')
             if ishandle(UI.fig)
@@ -4566,17 +4562,21 @@ end
         end
     end
 
-    function openSessionInWebDB(~,~)
-        % Opens the current session in the Buzsaki lab web database
-        web(['https://buzsakilab.com/wp/sessions/?frm_search=', general.basename],'-new','-browser')
+    function file = currentSessionFile
+        % Session file of the selected cell's recording, for the BrainSTEM menu
+        if UI.BatchMode
+            file = fullfile(cell_metrics.general.basepaths{cell_metrics.batchIDs(ii)},[cell_metrics.general.basenames{cell_metrics.batchIDs(ii)},'.session.mat']);
+        else
+            file = fullfile(cell_metrics.general.basepath,[cell_metrics.general.basename,'.session.mat']);
+        end
     end
 
-    function showAnimalInWebDB(~,~)
-        % Opens the current animal in the Buzsaki lab web database
-        if isfield(cell_metrics,'animal')
-            web(['https://buzsakilab.com/wp/animals/?frm_search=', cell_metrics.animal{ii}],'-new','-browser')
+    function count = currentUnitCount
+        % Number of cells of the selected cell's recording, for the BrainSTEM menu
+        if UI.BatchMode
+            count = sum(cell_metrics.batchIDs == cell_metrics.batchIDs(ii));
         else
-            web(['https://buzsakilab.com/wp/animals/'],'-new','-browser')
+            count = cell_metrics.general.cellCount;
         end
     end
 
@@ -5443,14 +5443,14 @@ end
             ref_sessionNames = unique(reference_cell_metrics.sessionName);
         end
         
-        [basenames,basepaths,exitMode] = gui_db_sessions(ref_sessionNames,[],false);
+        [basenames,basepaths,exitMode] = ce.buzlabdb.sessionsDialog(ref_sessionNames,[],false);
         
         if ~isempty(basenames)
             % Loading multiple sessions
-            if isempty(db) && exist('db_cell_metrics_session_list.mat','file')
-                load('db_cell_metrics_session_list.mat','db')
+            if isempty(db) && exist(ce.buzlabdb.dataFile('db_cell_metrics_session_list.mat'),'file')
+                load(ce.buzlabdb.dataFile('db_cell_metrics_session_list.mat'),'db')
             elseif isempty(db)
-                db = db_load_sessionlist;
+                db = ce.buzlabdb.loadSessionList;
             end
             i_db_subset_all = find(ismember(db.sessionName,basenames));
             basenames = db.sessionName(i_db_subset_all);
@@ -5472,8 +5472,8 @@ end
             for i_db = 1:length(i_db_subset_all)
                 i_db2 = find(strcmp(basenames{i_db},cellfun(@(X) X.name,db.sessions,'UniformOutput',0)));
                 if ~any(strcmp(db.sessions{i_db2}.repositories{1},fieldnames(db_settings.repositories))) && ~strcmp(db.sessions{i_db2}.repositories{1},'NYUshare_Datasets')
-                    MsgLog(['The respository ', db.sessions{i_db2}.repositories{1} ,' has not been defined on this computer. Please edit db_local_repositories.m and provide the path'],4)
-%                     edit db_local_repositories.m
+                    MsgLog(['The respository ', db.sessions{i_db2}.repositories{1} ,' has not been defined on this computer. Please edit ce.buzlabdb.localRepositories and provide the path'],4)
+%                     edit(which('ce.buzlabdb.localRepositories'))
                     return
                 end
                 
@@ -10512,15 +10512,8 @@ end
         uimenu(UI.menu.session.topMenu,menuLabel,'View metadata for current session',menuSelectedFcn,@viewSessionMetaData);
         uimenu(UI.menu.session.topMenu,menuLabel,'Open directory of current session',menuSelectedFcn,@openSessionDirectory,'Accelerator','C','Separator','on');
         
-        % BuzLabDB
-        if enableDatabase
-            UI.menu.BuzLabDB.topMenu = uimenu(UI.fig,menuLabel,'BuzLabDB');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Load session(s) from BuzLabDB',menuSelectedFcn,@DatabaseSessionDialog,'Accelerator','D');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Edit credentials',menuSelectedFcn,@editDBcredentials,'Separator','on');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Edit repository paths',menuSelectedFcn,@editDBrepositories);
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current session on website',menuSelectedFcn,@openSessionInWebDB,'Separator','on');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current animal subject on website',menuSelectedFcn,@showAnimalInWebDB);
-        end
+        % BrainSTEM: reviewed synchronization of the selected cell's session file (ce.brainstem)
+        UI.menu.brainstem.topMenu = ce.ui.brainstem.addMenu(UI.fig,struct('file',@currentSessionFile,'nUnits',@currentUnitCount,'log',@MsgLog),menuLabel,menuSelectedFcn);
         
         % Help
         UI.menu.help.topMenu = uimenu(UI.fig,menuLabel,'Help');
@@ -11536,76 +11529,6 @@ end
             UI.menu.display.firingRateMapShowHeatmapColorbar.Checked = 'off';
         end
         uiresume(UI.fig);
-    end
-
-    function DatabaseSessionDialog(~,~)
-        % Load sessions from the database.
-        % Dialog is shown with sessions from the database with calculated cell metrics.
-        % Then selected sessions are loaded from the database
-        if exist('cell_metrics','var') && isfield(cell_metrics,'sessionName')
-            sessionNames = cell_metrics.sessionName;
-        else
-            sessionNames = '';
-        end
-        [basenames,basepaths,exitMode] = gui_db_sessions(sessionNames);
-        
-        if ~isempty(basenames)
-            % Setting paths from db struct
-            ce_waitbar = waitbar(0,' ','name','Cell-metrics: loading batch');
-            cell_metrics1 = loadCellMetricsBatch('basenames',basenames,'basepaths',basepaths,'waitbar_handle',ce_waitbar);
-            if ~isempty(cell_metrics1)
-                cell_metrics = cell_metrics1;
-            else
-                if ishandle(ce_waitbar)
-                    close(ce_waitbar)
-                end
-                if isfield(UI,'panel')
-                    MsgLog('Failed to load datasets from database. Check the Command Window for further details',4);
-                else
-                    warning('Failed to load datasets from database.');
-                end
-                return
-            end
-            
-            statusUpdate('Initializing session(s)')
-            initializeSession
-            if ishandle(ce_waitbar)
-                close(ce_waitbar)
-            end
-            try
-                if isfield(UI,'panel')
-                    MsgLog([num2str(numel(basenames)),' session(s) loaded succesfully'],2);
-                else
-                    disp([num2str(numel(basenames)),' session(s) loaded succesfully']);
-                end
-                
-            catch
-                if isfield(UI,'panel')
-                    MsgLog(['Failed to load dataset from database: ',strjoin(basenames)],4);
-                else
-                    disp(['Failed to load dataset from database: ',strjoin(basenames)]);
-                end
-            end
-        elseif exitMode == 1
-            if isfield(UI,'panel')
-                MsgLog('No datasets selected.',2);
-            else
-                disp('No datasets selected');
-            end
-        end
-        
-        if ishandle(UI.fig)
-            uiresume(UI.fig);
-        end
-        
-    end    
-
-    function editDBcredentials(~,~)
-        edit db_credentials.m
-    end
-
-    function editDBrepositories(~,~)
-        edit db_local_repositories.m
     end
 
     function successMessage = LoadSession
@@ -13305,7 +13228,7 @@ end
             [scs,'F'],'Display ACG fit'; 'K','Calculate and display significance matrix for all metrics (KS-test)'; [scs,'T'],'Calculate tSNE space from a selection of metrics';
             'W','Display waveform metrics'; [scs,'Y'],'Perform ground truth cell type classification'; [scs,'U'],'Load ground truth cell types'; 'Space','Show action dialog'; 'R','Reset zoom'; '  ','';
             '','<html><b>Other shortcuts</b></html>';
-            [scs,'P'],'Polygon selection of cells'; [scs,'C'],'Open the file directory of the selected cell'; [scs,'D'],'Opens sessions from BuzLabDB';
+            [scs,'P'],'Polygon selection of cells'; [scs,'C'],'Open the file directory of the selected cell';
             [scs,'A'],'Open spike data menu'; [scs,'J'],'Modify parameters for a spike plot'; [scs,'V'],'Visit the CellExplorer website in your browser';
             '',''; '','<html><b>Visit the CellExplorer website for further help and documentation</html></b>'; };
         if ismac
