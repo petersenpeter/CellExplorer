@@ -137,12 +137,12 @@ end
 function testTheViewKeepsItsWidthAtTheEndsOfTheRecording(t)
 fig = t.TestData.fig;
 FO = guidata(fig);
-verifyEqual(t,FO.lims,[0 598]); verifyEqual(t,view(fig),[0 598]);
-type(fig,FO.xlimbox,'100'); verifyEqual(t,view(fig),[249 349]);
-type(fig,FO.gotosecondbox,'590'); verifyEqual(t,view(fig),[498 598]);
+verifyEqual(t,FO.lims,[0 599]); verifyEqual(t,view(fig),[0 599]); %to the end of the last second of the spectrograms
+type(fig,FO.xlimbox,'100'); verifyEqual(t,view(fig),[249.5 349.5]);
+type(fig,FO.gotosecondbox,'590'); verifyEqual(t,view(fig),[499 599]);
 for repeat = 1:4, key(fig,'rightarrow'); end
-verifyEqual(t,view(fig),[498 598]);
-press(fig,FO.rightScreenOver); verifyEqual(t,view(fig),[498 598]);
+verifyEqual(t,view(fig),[499 599]);
+press(fig,FO.rightScreenOver); verifyEqual(t,view(fig),[499 599]);
 type(fig,FO.gotosecondbox,'5'); verifyEqual(t,view(fig),[0 100]);
 for repeat = 1:4, key(fig,'leftarrow'); end
 verifyEqual(t,view(fig),[0 100]);
@@ -150,23 +150,25 @@ press(fig,FO.leftScreenOver); verifyEqual(t,view(fig),[0 100]);
 key(fig,'rightarrow'); verifyEqual(t,view(fig),[15 115]);
 % The scrollbar under the plots shows where the view is, and moves it
 FO = guidata(fig);
-verifyEqual(t,{char(get(FO.viewSlider,'Enable')),get(FO.viewSlider,'Min'),get(FO.viewSlider,'Max'),get(FO.viewSlider,'Value')},{'on',0,498,15});
+verifyEqual(t,{char(get(FO.viewSlider,'Enable')),get(FO.viewSlider,'Min'),get(FO.viewSlider,'Max'),get(FO.viewSlider,'Value')},{'on',0,499,15});
 set(FO.viewSlider,'Value',200); press(fig,FO.viewSlider); verifyEqual(t,view(fig),[200 300]);
 set(FO.viewSlider,'Value',15); press(fig,FO.viewSlider); verifyEqual(t,view(fig),[15 115]);
 % What is not a number changes nothing
 type(fig,FO.gotosecondbox,'soon'); verifyEqual(t,view(fig),[15 115]);
 type(fig,FO.xlimbox,'wide'); verifyEqual(t,view(fig),[15 115]);
 FO = guidata(fig); verifyEqual(t,get(FO.xlimbox,'String'),'100');
-% A click centers; zooming and the wheel act around the pointer
+% A click centers; the wheel zooms around the pointer
 click(fig,90,'main'); verifyEqual(t,view(fig),[40 140],'AbsTol',1e-6);
-key(fig,'z'); click(fig,90,'main'); verifyEqual(t,view(fig),[52.5 127.5],'AbsTol',1e-6);
-key(fig,'z'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Browse');
+scroll(fig,90,-1); verifyEqual(t,view(fig),[52.5 127.5],'AbsTol',1e-6);
 scroll(fig,90,1); verifyEqual(t,diff(view(fig)),93.75,'AbsTol',1e-6);
-key(fig,'r'); verifyEqual(t,view(fig),[0 598]);
+key(fig,'z'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Browse'); %no zoom mode: the wheel does it
+key(fig,'r'); verifyEqual(t,view(fig),[0 599]);
 FO = guidata(fig); verifyEqual(t,char(get(FO.viewSlider,'Enable')),'off'); %the whole recording: nothing to scroll
 % Every panel shows the same time
 FO = guidata(fig);
-verifyEqual(t,get(FO.sax{2},'XLim'),[0 598]); verifyEqual(t,get(FO.max,'XLim'),[0 598]); verifyEqual(t,get(FO.lax,'XLim'),[0 598]);
+verifyEqual(t,get(FO.sax{2},'XLim'),[0 599]); verifyEqual(t,get(FO.max,'XLim'),[0 599]); verifyEqual(t,get(FO.lax,'XLim'),[0 599]);
+% A row of a spectrogram is drawn over the second that it is of
+verifyEqual(t,reshape(get(FO.iSpec{1},'XData'),[],1),(0.5:1:598.5)'); verifyEqual(t,FO.to(:),(0:598)');
 end
 
 function testColourLimitsAndFrequenciesChangeOnEverySpectrogram(t)
@@ -245,7 +247,7 @@ fig = t.TestData.fig;
 FO = guidata(fig);
 % The LFP is shown from the start, around the middle of the view
 verifyNotEmpty(t,get(FO.Eplot{1},'XData')); verifyEqual(t,get(FO.updateEegOnClickCheckbox,'Value'),1);
-verifyEqual(t,get(FO.eax{2},'XLim'),[298 300]); verifyEqual(t,get(FO.eegDisplayWidthBox,'String'),'2');
+verifyEqual(t,get(FO.eax{2},'XLim'),[298.5 300.5]); verifyEqual(t,get(FO.eegDisplayWidthBox,'String'),'2');
 % Without its box the LFP panels are gone, and the other plots take their room
 places = @(FO) cell2mat(cellfun(@(ax) get(ax,'Position'),[FO.sax(:);{FO.max};FO.eax(:)],'UniformOutput',false));
 with = places(FO);
@@ -290,64 +292,71 @@ end
 function testThePanelOnTheLeftDoesWhatTheKeysDo(t)
 fig = t.TestData.fig;
 FO = guidata(fig);
-% One panel on the left holds the controls, a bar under the plots the time; the plots take the rest, beside a strip of 5 pixels
+% One panel on the left holds the controls, a bar under the plots the time, a strip above them what the mouse does;
+% the plots take the rest, beside a strip of 5 pixels
 verifyEqual(t,get(fig,'MenuBar'),'none'); verifyEmpty(t,findall(fig,'Type','uitoolbar')); verifyEmpty(t,findall(fig,'Type','uitabgroup'));
 window = getpixelposition(fig); left = getpixelposition(FO.leftPanel); plots = getpixelposition(FO.plotPanel); bar = getpixelposition(FO.bottomBar);
-verifyEqual(t,left([1 3 4]),[1 300 window(4)]); verifyEqual(t,plots,[306 27 window(3)-305 window(4)-26]); verifyEqual(t,bar,[306 1 window(3)-305 26]);
+verifyEqual(t,left([1 3 4]),[1 300 window(4)]); verifyEqual(t,plots,[306 27 window(3)-305 window(4)-52]); verifyEqual(t,bar,[306 1 window(3)-305 26]);
+verifyEqual(t,getpixelposition(FO.topBar),[306 window(4)-25 window(3)-305 26]);
 verifyEqual(t,getpixelposition(FO.divider),[301 1 5 window(4)]);
 controls = [findall(fig,'Type','uicontrol');findall(fig,'Type','uitable')];
-verifyTrue(t,all(arrayfun(@(control) any(ancestor(control,'uipanel','toplevel') == [FO.leftPanel FO.bottomBar]),controls)));
+verifyTrue(t,all(arrayfun(@(control) any(ancestor(control,'uipanel','toplevel') == [FO.leftPanel FO.bottomBar FO.topBar]),controls)));
 % The groups are stacked from the top of the window, Navigation first, and all of them are inside it
 groups = findall(FO.leftPanel,'Type','uipanel','-not','Title','');
 places = cell2mat(arrayfun(@(group) getpixelposition(group),groups,'UniformOutput',false));
 [~,order] = sort(places(:,2),'descend');
-verifyEqual(t,get(groups(order),'Title')',{'Navigation','File','States','Events','Spectrograms','Spectrogram 1','Spectrogram 2', ...
+verifyEqual(t,get(groups(order),'Title')',{'Navigation','File','States','Events','Spectrograms','Spectrogram 1','Spectrogram 2','LFP', ...
     'Time series (*.timeseries.mat)','Events (*.events.mat)','Other traces'});
 verifyEqual(t,places(order(1),2)+places(order(1),4),window(4)-2,'AbsTol',2); verifyGreaterThanOrEqual(t,min(places(:,2)),0);
 verifyEqual(t,diff(places(order,2)+places(order,4))',-places(order(1:end-1),4)'-2,'AbsTol',1e-6); %each under the one before
 verifyEqual(t,ancestor(FO.xlimbox,'uipanel','toplevel'),FO.bottomBar); verifyEqual(t,ancestor(FO.eegDisplayWidthBox,'uipanel','toplevel'),FO.bottomBar);
 buttons = findall(fig,'Type','uicontrol','Style','pushbutton'); toggles = findall(fig,'Type','uicontrol','Style','togglebutton');
-verifyEqual(t,[numel(buttons) numel(toggles)],[24 9]);
+verifyEqual(t,[numel(buttons) numel(toggles)],[26 8]);
 verifyTrue(t,all(arrayfun(@(control) ~isempty(get(control,'Tooltip')),[buttons;toggles])));
-% What is being done is written in the bar under the plots
-verifyEqual(t,ancestor(FO.actionDisp,'uipanel','toplevel'),FO.bottomBar); verifyEqual(t,get(FO.actionDisp,'String'),'Browse');
+% What the mouse does is written above the plots, as wide as they are; messages in the bar under them
+verifyEqual(t,ancestor(FO.modeDisp,'uipanel','toplevel'),FO.topBar); verifyEqual(t,ancestor(FO.actionDisp,'uipanel','toplevel'),FO.bottomBar);
+verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Browse: click to go to a time, drag to move the view, scroll to zoom'); verifyEmpty(t,get(FO.actionDisp,'String'));
+place = getpixelposition(FO.modeDisp); verifyEqual(t,place([1 3]),[0.06 0.915]*plots(3),'AbsTol',1);
+verifyEqual(t,get(FO.modeDisp,'FontWeight'),'bold'); verifyEqual(t,get(FO.modeDisp,'HorizontalAlignment'),'center'); verifyEqual(t,get(FO.modeDisp,'BackgroundColor'),get(fig,'Color'));
 % A state button starts adding that state and stays pressed meanwhile
 button(fig,'3 NREM');
 FO = guidata(fig);
 verifyEqual(t,{FO.currAction,FO.currentState},{'Add',3});
 verifyEqual(t,pressed(FO.controls.states),[0 0 1 0 0 0]);
-verifyEqual(t,get(FO.actionDisp,'String'),'Add state 3: drag over it, or click its two bounds');
+verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Add state 3, NREM: drag over it, or click its two bounds');
+verifyEqual(t,get(FO.modeDisp,'BackgroundColor'),reshape(FO.colors.states{3},1,3),'AbsTol',1e-9); %in the colour of the state
 click(fig,30,'main'); click(fig,40,'main');
 FO = guidata(fig);
 verifyEqual(t,nnz(FO.States(1:100) == 3),11); verifyEqual(t,pressed(FO.controls.states),[0 0 0 0 0 0]);
 button(fig,'Undo'); FO = guidata(fig); verifyEqual(t,nnz(FO.States(1:100) == 3),0);
-verifySubstring(t,get(FO.actionDisp,'String'),'Browse   |   History rewound to 0 of 1');
+verifyEqual(t,get(FO.actionDisp,'String'),'History rewound to 0 of 1'); verifySubstring(t,get(FO.modeDisp,'String'),'Browse:');
 button(fig,'Redo'); FO = guidata(fig); verifyEqual(t,nnz(FO.States(1:100) == 3),11);
 button(fig,'4 MA'); FO = guidata(fig); verifyEqual(t,{FO.currAction,FO.currentState},{'Add',4});
 button(fig,'0 Erase'); FO = guidata(fig); verifyEqual(t,{FO.currAction,FO.currentState},{'Add',0}); verifyEqual(t,pressed(FO.controls.states),[0 0 0 0 0 1]);
-button(fig,'Zoom'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Zoom'); verifyEqual(t,pressed(FO.controls.zoom),1);
-verifyEqual(t,get(FO.actionDisp,'String'),'Zoom: left click in, right click out');
-button(fig,'Cancel'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Browse'); verifyEqual(t,pressed(FO.controls.zoom),0);
+verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Remove states: drag over them, or click the two bounds');
+button(fig,'Cancel'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Browse'); verifyEqual(t,pressed(FO.controls.states),[0 0 0 0 0 0]);
+verifyEmpty(t,findall(fig,'Type','uicontrol','String','Zoom'));
 tip(fig,'Show higher frequencies'); FO = guidata(fig); verifyEqual(t,FO.maxFreq,50);
 tip(fig,'Show fewer frequencies'); FO = guidata(fig); verifyEqual(t,FO.maxFreq,40);
 before = [caxis(FO.sax{1});caxis(FO.sax{2})]; tip(fig,'Brighter spectrogram 2');
 verifyEqual(t,[caxis(FO.sax{1});caxis(FO.sax{2})],before-[0 0;0.1 0.1],'AbsTol',1e-9);
 tip(fig,'Colour scale of spectrogram 2'); verifyEqual(t,[caxis(FO.sax{1});caxis(FO.sax{2})],before,'AbsTol',1e-6);
-type(fig,FO.xlimbox,'100'); button(fig,'>'); verifyEqual(t,view(fig),[264 364]); button(fig,'All'); verifyEqual(t,view(fig),[0 598]);
+type(fig,FO.xlimbox,'100'); button(fig,'>'); verifyEqual(t,view(fig),[264.5 364.5]); button(fig,'All'); verifyEqual(t,view(fig),[0 599]);
 % An epoch selected in the state bar takes the state of the button pressed next
-click(fig,500,'states'); FO = guidata(fig); verifySubstring(t,get(FO.actionDisp,'String'),'Epoch selected: choose its state (0-5)');
+click(fig,500,'states'); FO = guidata(fig); verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Epoch selected: choose its state (0-5)');
+verifyEqual(t,get(FO.actionDisp,'String'),'Epoch from 400.5 to 598.5 s selected'); %a state is centred on its second
 button(fig,'1 Wake');
 FO = guidata(fig); verifyEqual(t,nnz(FO.States == 5),0); verifyEqual(t,FO.currAction,'Browse');
 button(fig,'Save'); FO = guidata(fig); verifyEqual(t,FO.madeChanges,0);
 button(fig,'Help'); verifyNotEmpty(t,findall(groot,'Type','figure','Tag','SleepScopeHelp'));
 button(fig,'Help'); verifySize(t,findall(groot,'Type','figure','Tag','SleepScopeHelp'),[1 1]);
 % When the window changes its size the panel keeps its width, and the tables of traces take what height is left
-set(fig,'Units','pixels','Position',[40 40 1100 760]); drawnow; set(fig,'Units','normalized');
+set(fig,'Units','pixels','Position',[40 40 1100 820]); drawnow; set(fig,'Units','normalized');
 resize = get(fig,'SizeChangedFcn'); resize(fig,[]);
 left = getpixelposition(FO.leftPanel); plots = getpixelposition(FO.plotPanel);
 verifyEqual(t,[left(3) plots(1) plots(3)],[300 306 795]);
 places = cell2mat(arrayfun(@(group) getpixelposition(group),groups,'UniformOutput',false));
-verifyEqual(t,max(places(:,2)+places(:,4)),758,'AbsTol',2); verifyGreaterThanOrEqual(t,min(places(:,2)),0);
+verifyEqual(t,max(places(:,2)+places(:,4)),818,'AbsTol',2); verifyGreaterThanOrEqual(t,min(places(:,2)),0);
 click(fig,300,'main'); FO = guidata(fig); verifyEqual(t,FO.clickPoint,300,'AbsTol',1e-6);
 end
 
@@ -357,7 +366,7 @@ FO = guidata(fig);
 % A line in the state bar, each spectrogram, the motion panel and each LFP panel
 marked = arrayfun(@(line) ancestor(line,'axes'),FO.timeLines);
 verifyEqual(t,sort(double(unique(marked))),sort(double([FO.lax,FO.sax{:},FO.max,FO.eax{:}])));
-verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),299); %the middle of the view at the start
+verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),299.5); %the middle of the view at the start
 click(fig,90.4,'main');
 FO = guidata(fig);
 verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),90.4,'AbsTol',1e-6);
@@ -484,7 +493,7 @@ at(500); move(fig,[]); verifyEqual(t,get(fig,'Pointer'),'hand'); verifyEqual(t,w
 % Dragged, the controls get wider, the plots narrower, and the names in the tables take the room
 at(303); down(fig,[]); at(382); move(fig,[]);
 verifyEqual(t,width(),380); verifyEqual(t,getpixelposition(FO.divider),[381 1 5 window(4)]);
-verifyEqual(t,getpixelposition(FO.plotPanel),[386 27 window(3)-385 window(4)-26]); verifyEqual(t,getpixelposition(FO.bottomBar),[386 1 window(3)-385 26]);
+verifyEqual(t,getpixelposition(FO.plotPanel),[386 27 window(3)-385 window(4)-52]); verifyEqual(t,getpixelposition(FO.bottomBar),[386 1 window(3)-385 26]);
 groups = findall(FO.leftPanel,'Type','uipanel','-not','Title','');
 verifyEqual(t,unique(arrayfun(@(group) subsref(getpixelposition(group),substruct('()',{3})),groups)),374);
 wider = get(FO.evTable,'ColumnWidth'); verifyEqual(t,[wider{:}] - [names{:}],[0 80 0 0 0]);
@@ -534,8 +543,8 @@ verifyEqual(t,numel(findall(FO.traceAxes{2},'Tag','activeTime')),2);
 % Range: the limits of the whole trace, of what the window shows, or as typed
 verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [0.5 598.5]/600,'AbsTol',1e-9);
 tick(FO.tsTable,'temperature',4,'Window'); FO = guidata(fig);
-verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [270.5 370.5]/600,'AbsTol',1e-9);
-key(fig,'rightarrow'); verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [285.5 385.5]/600,'AbsTol',1e-9);
+verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [270.5 369.5]/600,'AbsTol',1e-9); %the seconds whose middle is in the window
+key(fig,'rightarrow'); verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [285.5 384.5]/600,'AbsTol',1e-9);
 tick(FO.tsTable,'temperature',5,'0 40'); tick(FO.tsTable,'temperature',4,'Custom'); FO = guidata(fig);
 verifyEqual(t,get(FO.traceAxes{1},'YLim'),[0 40]);
 % Events with Show are lines over each spectrogram; those that are Active are what Next and Previous step through
@@ -590,6 +599,209 @@ tick(FO.evTable,'broken',5,true);
 FO = guidata(fig); events = get(FO.evTable,'Data');
 verifyEqual(t,events(strcmp(events(:,2),'broken'),3:5),{false,false,false}); verifyEmpty(t,FO.traceAxes);
 verifySubstring(t,get(FO.actionDisp,'String'),'Not shown:');
+end
+
+function testTheNextAndThePreviousChangeOfStateAreOneKeyAway(t)
+fig = t.TestData.fig;
+FO = guidata(fig);
+marked = @() unique(arrayfun(@(line) get(line,'Value'),getfield(guidata(fig),'timeLines')));
+type(fig,FO.xlimbox,'100'); type(fig,FO.gotosecondbox,'100');
+% Forwards: the view is centered on the change, which becomes the active time, and the bar says what changes
+key(fig,'period');
+FO = guidata(fig);
+verifyEqual(t,view(fig),[150.5 250.5]); verifyEqual(t,marked(),200.5); verifyEqual(t,get(FO.eax{1},'XLim'),[199.5 201.5]);
+verifyEqual(t,get(FO.actionDisp,'String'),'Wake to NREM at 0:03:20');
+button(fig,'State >');
+FO = guidata(fig);
+verifyEqual(t,view(fig),[350.5 450.5]); verifyEqual(t,marked(),400.5); verifyEqual(t,get(FO.actionDisp,'String'),'NREM to REM at 0:06:40');
+key(fig,'period'); %there is none after it
+FO = guidata(fig);
+verifyEqual(t,view(fig),[350.5 450.5]); verifyEqual(t,get(FO.actionDisp,'String'),'No change of state after this time');
+% Backwards, to the start of the recording, where the view cannot be centered
+button(fig,'< State'); verifyEqual(t,marked(),200.5);
+key(fig,'comma');
+FO = guidata(fig);
+verifyEqual(t,marked(),0.5); verifyEqual(t,view(fig),[0 100]); verifyEqual(t,get(FO.actionDisp,'String'),'No state to Wake at 0:00:00');
+key(fig,'comma');
+FO = guidata(fig);
+verifyEqual(t,marked(),0.5); verifyEqual(t,get(FO.actionDisp,'String'),'No change of state before this time');
+% Without the LFP the active time follows as well
+set(FO.updateEegOnClickCheckbox,'Value',0); press(fig,FO.updateEegOnClickCheckbox);
+key(fig,'period'); verifyEqual(t,marked(),200.5);
+end
+
+function testTheControlsAreScrolledInAWindowTooLowForThem(t)
+fig = t.TestData.fig;
+FO = guidata(fig);
+groups = findall(FO.leftPanel,'Type','uipanel','-not','Title','');
+places = @() cell2mat(arrayfun(@(group) getpixelposition(group),groups,'UniformOutput',false));
+scroller = getfield(getappdata(fig,'SleepScopePanels'),'scroller');
+% A window with room for all groups has no scrollbar
+resizeWindow(fig,[1100 900]);
+tall = places();
+verifyEqual(t,char(get(scroller,'Visible')),'off'); verifyGreaterThanOrEqual(t,min(tall(:,2)),0); verifyEqual(t,unique(tall(:,3)),294);
+% In a low window the groups keep their heights and run under it; a scrollbar takes their right side
+resizeWindow(fig,[1100 500]);
+low = places();
+verifyEqual(t,char(get(scroller,'Visible')),'on'); verifyEqual(t,getpixelposition(scroller),[287 1 14 500]);
+verifyEqual(t,max(low(:,2)+low(:,4)),498,'AbsTol',2); verifyLessThan(t,min(low(:,2)),-100); verifyEqual(t,unique(low(:,3)),280);
+overflow = get(scroller,'Max'); verifyEqual(t,overflow,-min(low(:,2)) + 3,'AbsTol',3); verifyEqual(t,get(scroller,'Value'),overflow);
+% The wheel over the controls moves them, and leaves the plots alone
+wheel = get(fig,'WindowScrollWheelFcn'); if iscell(wheel), wheel = wheel{1}; end
+before = view(fig);
+set(fig,'CurrentPoint',[100/1100 0.5]); wheel(fig,struct('VerticalScrollCount',2));
+verifyEqual(t,places() - low,repmat([0 80 0 0],size(low,1),1),'AbsTol',1e-9); verifyEqual(t,get(scroller,'Value'),overflow-80,'AbsTol',1e-9);
+verifyEqual(t,view(fig),before);
+% The scrollbar goes to the end, where the last group is inside the window; the wheel goes no further
+set(scroller,'Value',0); press(fig,scroller);
+ended = places();
+verifyEqual(t,min(ended(:,2)),3,'AbsTol',3); verifyGreaterThan(t,max(ended(:,2)+ended(:,4)),500);
+wheel(fig,struct('VerticalScrollCount',5)); verifyEqual(t,places(),ended);
+wheel(fig,struct('VerticalScrollCount',-100)); verifyEqual(t,places(),low,'AbsTol',1e-9); %back at the top
+% Over the plots the wheel still zooms
+scroll(fig,300,1); verifyGreaterThan(t,diff(before),0); verifyEqual(t,places(),low,'AbsTol',1e-9);
+% With room again the groups are where they were
+resizeWindow(fig,[1100 900]);
+verifyEqual(t,places(),tall,'AbsTol',1e-9); verifyEqual(t,char(get(scroller,'Visible')),'off');
+end
+
+function testWhatIsUnderThePointerIsWrittenInTheBar(t)
+fig = t.TestData.fig;
+FO = guidata(fig);
+move = get(fig,'WindowButtonMotionFcn'); if iscell(move), move = move{1}; end
+at = @(time) FO.xplotLims(1) + time/599*diff(FO.xplotLims);
+verifyEqual(t,ancestor(FO.pointerDisp,'uipanel','toplevel'),FO.bottomBar); verifyEmpty(t,get(FO.pointerDisp,'String'));
+% In a spectrogram: the time, the frequency and the state
+place = get(FO.sax{1},'Position'); range = get(FO.sax{1},'YLim');
+pointer(fig,FO,at(250),place(2) + place(4)/4); move(fig,[]);
+verifyEqual(t,get(FO.pointerDisp,'String'),sprintf('250.0 s   %.1f Hz   NREM',range(1) + diff(range)/4));
+pointer(fig,FO,at(450.4),place(2) + place(4)/2); move(fig,[]);
+verifyEqual(t,get(FO.pointerDisp,'String'),sprintf('450.4 s   %.1f Hz   REM',mean(range)));
+% In the motion panel and the state bar: no frequency
+place = get(FO.max,'Position');
+pointer(fig,FO,at(100),place(2) + place(4)/2); move(fig,[]);
+verifyEqual(t,get(FO.pointerDisp,'String'),'100.0 s   Wake');
+place = get(FO.lax,'Position');
+pointer(fig,FO,at(0.2),place(2) + place(4)/2); move(fig,[]);
+verifyEqual(t,get(FO.pointerDisp,'String'),'0.2 s   No state');
+% In the LFP: the time of the LFP
+place = get(FO.eax{1},'Position');
+pointer(fig,FO,FO.xplotLims(1) + 0.75*diff(FO.xplotLims),place(2) + place(4)/2); move(fig,[]);
+verifyEqual(t,get(FO.pointerDisp,'String'),'300.0 s   NREM'); %three quarters of 298.5 to 300.5
+% Beside the plots: nothing
+pointer(fig,FO,0.01,0.5); move(fig,[]);
+verifyEmpty(t,get(FO.pointerDisp,'String'));
+end
+
+function testColoursTheNamesOfTheStatesAndTheMarkOfUnsavedChanges(t)
+fig = t.TestData.fig;
+FO = guidata(fig);
+% The colours of the spectrograms are chosen from a list
+maps = get(FO.colormapDisp,'String');
+verifyEqual(t,maps{1},'jet'); verifyTrue(t,ismember('parula',maps));
+verifyEqual(t,colormap(FO.sax{1}),jet(size(colormap(FO.sax{1}),1)));
+choose(fig,FO.colormapDisp,find(strcmp(maps,'parula')));
+verifyEqual(t,colormap(FO.sax{1}),parula(size(colormap(FO.sax{1}),1))); verifyEqual(t,colormap(FO.sax{2}),parula(size(colormap(FO.sax{2}),1)));
+% The state bar names its rows
+verifyEqual(t,get(FO.lax,'YTickLabel'),{'Wake';'Drowsy';'NREM';'MA';'REM'}); verifyEqual(t,get(FO.lax,'YTick'),1:5);
+% The title of the window has a star while there are changes that are not saved
+verifyEqual(t,get(fig,'Name'),'States: night');
+key(fig,'2'); drag(fig,100,120,'main');
+verifyEqual(t,get(fig,'Name'),'States: night *');
+key(fig,'s'); verifyEqual(t,get(fig,'Name'),'States: night');
+key(fig,'u'); verifyEqual(t,get(fig,'Name'),'States: night *');
+% The buttons for the frequencies have names and room
+fewer = findall(fig,'Type','uicontrol','String','Fewer'); more = findall(fig,'Type','uicontrol','String','More');
+verifySize(t,fewer,[1 1]); verifySize(t,more,[1 1]);
+verifyGreaterThan(t,subsref(getpixelposition(more),substruct('()',{3})),80);
+% The tables say what their boxes do
+verifySubstring(t,get(FO.evTable,'Tooltip'),'Active: Next and Previous (N and P) step through these events.');
+verifySubstring(t,get(FO.evTable,'Tooltip'),'Below: a panel under the motion signal'); verifySubstring(t,get(FO.tsTable,'Tooltip'),'Range:');
+end
+
+function testTheWindowOpensAsItWasClosed(t)
+fig = t.TestData.fig;
+FO = guidata(fig);
+session = t.TestData.session;
+file = fullfile(session.general.basePath,'night.eegstates.mat');
+before = load(file);
+verifyFalse(t,isfield(before,'StateView'));
+restore = onCleanup(@() restoreFile(file,before)); %the other tests start afresh
+% Change what is shown
+type(fig,FO.xlimbox,'100'); type(fig,FO.gotosecondbox,'300'); click(fig,320,'main');
+tick(FO.tsTable,'temperature',3,true); tick(FO.tsTable,'temperature',4,'Window'); tick(FO.evTable,'ripples',4,true);
+tick(FO.otherTable,'Theta/delta ratio',3,true);
+FO = guidata(fig);
+set(FO.hanningWDisp,'Value',1); press(fig,FO.hanningWDisp); %no smoothing
+tip(fig,'Show higher frequencies'); tip(fig,'Brighter spectrogram 2');
+FO = guidata(fig);
+maps = get(FO.colormapDisp,'String'); choose(fig,FO.colormapDisp,find(strcmp(maps,'parula')));
+type(fig,FO.eegDisplayWidthBox,'4');
+window = getpixelposition(fig);
+down = get(fig,'WindowButtonDownFcn'); if iscell(down), down = down{1}; end
+move = get(fig,'WindowButtonMotionFcn'); if iscell(move), move = move{1}; end
+up = get(fig,'WindowButtonUpFcn'); if iscell(up), up = up{1}; end
+set(fig,'CurrentPoint',[303/window(3) 0.5]); down(fig,[]); set(fig,'CurrentPoint',[382/window(3) 0.5]); move(fig,[]); up(fig,[]);
+FO = guidata(fig);
+colours = [caxis(FO.sax{1});caxis(FO.sax{2})];
+% Closed as by its close button, it is kept in the file of the spectrograms, which keeps the rest
+closing = get(fig,'CloseRequestFcn'); if iscell(closing), closing = closing{1}; end
+evalc('closing(fig,[])');
+verifyFalse(t,isgraphics(fig));
+kept = load(file);
+verifyEqual(t,kept.StateInfo,before.StateInfo); verifyEqual(t,kept.StateView.window,[270 370],'AbsTol',1e-6);
+% Opened again, the window is as it was
+evalc('SleepScope(session)');
+fig = findall(groot,'Type','figure','Tag','StateEditorMaster'); FO = guidata(fig);
+verifyEqual(t,view(fig),[270 370],'AbsTol',1e-6);
+verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),320,'AbsTol',1e-6); verifyEqual(t,get(FO.eax{1},'XLim'),[318 322],'AbsTol',1e-6);
+verifyEqual(t,subsref(getpixelposition(FO.leftPanel),substruct('()',{3})),380);
+verifyEqual(t,{FO.hanningW,FO.maxFreq,FO.eegDisplaySeconds},{0,50,4}); verifyEqual(t,get(FO.hanningWDisp,'Value'),1);
+verifyEqual(t,get(FO.sax{1},'YLim'),[min(FO.fo) 50]); verifyEqual(t,get(FO.eegDisplayWidthBox,'String'),'4');
+verifyEqual(t,[caxis(FO.sax{1});caxis(FO.sax{2})],colours,'AbsTol',1e-9);
+verifyEqual(t,colormap(FO.sax{1}),parula(size(colormap(FO.sax{1}),1))); verifyEqual(t,maps{get(FO.colormapDisp,'Value')},'parula');
+verifyEqual(t,FO.tracesShown,{'timeseries: temperature','Theta/delta ratio'}); verifySize(t,FO.traceAxes,[1 2]); verifyEqual(t,FO.activeEvents,'events: ripples');
+series = get(FO.tsTable,'Data'); events = get(FO.evTable,'Data');
+verifyEqual(t,series(:,2:5),{'temperature',true,'Window',''}); verifyEqual(t,events(:,2:5),{'ripples',false,true,false});
+verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [270.5 369.5]/600,'AbsTol',1e-9); %the range of the window
+verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Browse: click to go to a time, drag to move the view, scroll to zoom'); verifyEmpty(t,get(FO.actionDisp,'String'));
+% Closed without a change, the file is not written again; with the LFP hidden, that is kept too
+written = dir(file);
+closing = get(fig,'CloseRequestFcn'); if iscell(closing), closing = closing{1}; end
+evalc('closing(fig,[])');
+verifyEqual(t,getfield(dir(file),'datenum'),written.datenum);
+evalc('SleepScope(session)');
+fig = findall(groot,'Type','figure','Tag','StateEditorMaster'); FO = guidata(fig);
+set(FO.updateEegOnClickCheckbox,'Value',0); press(fig,FO.updateEegOnClickCheckbox);
+closing = get(fig,'CloseRequestFcn'); if iscell(closing), closing = closing{1}; end
+evalc('closing(fig,[])');
+evalc('SleepScope(session)');
+fig = findall(groot,'Type','figure','Tag','StateEditorMaster'); FO = guidata(fig);
+verifyEqual(t,get(FO.updateEegOnClickCheckbox,'Value'),0); verifyEmpty(t,get(FO.Eplot{1},'XData')); verifyEmpty(t,FO.yplotLFPLims);
+verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),320,'AbsTol',1e-6);
+% On request the window starts afresh
+delete(fig); evalc('SleepScope(session,''restoreView'',false)');
+fig = findall(groot,'Type','figure','Tag','StateEditorMaster'); FO = guidata(fig);
+verifyEqual(t,view(fig),[0 599]); verifyEmpty(t,FO.traceAxes); verifyEqual(t,subsref(getpixelposition(FO.leftPanel),substruct('()',{3})),300);
+verifyEqual(t,{FO.hanningW,FO.maxFreq},{10,40});
+% Another channel in a spectrogram keeps the view in the file
+type(fig,FO.channelBox{2},'3');
+kept = load(file); verifyTrue(t,isfield(kept,'StateView')); verifyEqual(t,kept.StateInfo.channels,[1 3]);
+end
+
+function resizeWindow(fig,extent)
+% Gives the window a width and a height, and waits until it has them: a hidden
+% window of a newer MATLAB takes its size, and reports it, with a delay
+set(fig,'Units','pixels','Position',[40 40 extent]); drawnow; set(fig,'Units','normalized');
+started = tic;
+while toc(started) < 5 && any(abs(subsref(getpixelposition(fig),substruct('()',{3:4})) - extent) > 1)
+    pause(0.1);
+end
+resize = get(fig,'SizeChangedFcn'); resize(fig,[]);
+end
+
+function restoreFile(file,contents) %#ok<INUSD>
+save(file,'-struct','contents');
 end
 
 function testFourChannelsMoveTogetherAndEveryLfpPanelTakesClicks(t)

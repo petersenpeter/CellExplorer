@@ -133,6 +133,15 @@ The editor (`SleepScope`):
 - The LFP shown is kept in `basename.RawEEG.eegstates.mat` without being asked for, which makes the next
   start quick; the 'Export Raw EEG' button is gone.
 - Saving writes the states only. The summary figures of the scoring are made when the window is closed.
+- What the mouse does now is written in a strip above the plots, in the colour of the state that is being
+  added. The bar under the plots also says what is under the pointer: the time, the frequency and the state.
+- The signals that the states were scored from (slow wave, theta, EMG) can be shown as traces, each with its
+  threshold, which follows the thresholds window.
+- The keys `,` and `.` (and two buttons) go to the previous and the next change of state. The zoom mode of
+  the key Z is gone: the scroll wheel zooms.
+- The window opens maximized and as it was closed last (`StateView` in `basename.eegstates.mat`); the panel
+  of controls scrolls in a window that is too low for it; tables without rows are left out; the state bar
+  names its rows; the title has a star while changes are not saved; the colour map can be chosen.
 - Keys, clicks, the scroll wheel and the navigation boxes go through a few shared functions (`setView`,
   `changeStates`, `showStates`), in place of many copies of the same code.
 - Events marked in the editor are saved with the states (`SleepState.events`: number and time).
@@ -157,6 +166,7 @@ Faults of TheStateEditor that are fixed here:
 - The 'Sticky' box of the motion threshold had no effect; in the threshold window a click on a bar did
   nothing and an empty threshold box broke scoring again.
 - A states file chosen in the load dialog was not the one loaded.
-
-Known and left as it is: the spectrograms and the state bar are drawn half a second early relative to the
-LFP (a bin that covers second k-1 to k is centered on k-1).
+- The spectrograms were drawn half a second early relative to the LFP: a row that covers second k-1 to k
+  was centred on k-1. Rows are now drawn at the middle of their second, as are the traces that are means
+  of a second. The state bar is where it was: the state at timestamp k is scored from the two seconds
+  around k and is drawn centred on k, so its edges fall on half seconds.

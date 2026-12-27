@@ -69,26 +69,32 @@ The first time a session is opened, the spectrograms of its channels are compute
 Both functions are also in the Analysis menu of NeuroScope2, under states.
 
 ## The window
-* **State bar** at the top: the state of each second (1 wake, 2 drowsy, 3 NREM, 4 microarousal, 5 REM).
+The window opens maximized, and as it was when the session was closed last: the time shown, the traces, the smoothing, the colours and the width of the panel of controls are kept in `basename.eegstates.mat`. `SleepScope(session,'restoreView',false)` starts afresh.
+
+* **Strip above the plots**: what the mouse does now, in the colour of the state that is being added.
+* **State bar**: the state of each second (Wake, Drowsy, NREM, MA for microarousal, REM).
 * **Spectrograms** of up to six LFP channels. The channel is written in the axis label.
 * **Motion signal**, and below it any **traces** chosen in the tables of the panel on the left.
 * **LFP** of the same channels around the active time, which is marked by a line in every plot.
-* **Bar under the plots**: the active time (type a time to go there), the length of the window, the length of the LFP shown (untick `LFP` to hide its panels), a scrollbar that moves the view through the recording, and at the right the current action and the last message.
-* **Panel on the left**: the controls, in groups. Drag the strip at its right to change its width.
+* **Bar under the plots**: the active time (type a time to go there), the length of the window, the length of the LFP shown, a scrollbar that moves the view through the recording, what is under the pointer (time, frequency, state) and the last message.
+* **Panel on the left**: the controls, in groups. Drag the strip at its right to change its width. In a window that is too low for all groups, the panel scrolls (scroll wheel, or the scrollbar at its right).
 
 ### Groups of the panel
 
 | Group | Description |
 |:------|:------------|
-| Navigation | Move the view by a step or by a whole screen, show the whole recording, zoom |
+| Navigation | Move the view by a step or by a whole screen, show the whole recording, go to the previous or the next change of state |
 | File | Save, load states from another file, the thresholds of the automatic scoring, help |
 | States | Add a state (1-5), erase states (0), undo, redo, cancel |
 | Events | Add and delete events (ten kinds, chosen under `Event #`), and step through them |
-| Spectrograms | Smoothing, an overlay, and the range of frequencies |
+| Spectrograms | Smoothing, an overlay, the range of frequencies, and the colour map |
 | Spectrogram n | For each spectrogram: show or hide it, its channel, and its colour scale |
+| LFP | Show or hide the LFP panels |
 | Time series | The `*.timeseries.mat` files of the session |
 | Events | The `*.events.mat` files of the session |
-| Other traces | Theta/delta ratio, population firing rate, behavior, states and manipulations |
+| Other traces | Theta/delta ratio, the signals of the scoring with their thresholds, population firing rate, behavior, states and manipulations |
+
+The two tables of files are left out for a session that has no such files.
 
 ### Choosing channels
 Type a channel into the group of a spectrogram, or press `Pick...`. That opens the delta power, the theta power and the slope of the power spectrum of every channel, ordered by electrode group. Move the pointer over the plots to read the values of a channel, and click to show that channel.
@@ -98,12 +104,16 @@ The three tables at the bottom of the panel list what the session folder has, fo
 
 * **Time series**: `Show` adds a panel with the trace. `Range` sets its limits from the whole trace, from what the window shows, or as typed under `Custom` (for example `0 40`).
 * **Events**: `Show` draws the events as lines over the spectrograms. `Active` makes `Next` and `Previous` (N and P) step through them. `Below` adds a panel with the events and their rate.
-* **Other traces**: the theta/delta ratio of each spectrogram, the firing rate of all cells, behavior (speed), and intervals of other states and of manipulations.
+* **Other traces**: the theta/delta ratio of each spectrogram, the three signals that `scoreSleepStates` scored the states from (slow wave, theta and EMG, each with its threshold as a dashed line), the firing rate of all cells, behavior (speed), and intervals of other states and of manipulations.
 
 ## Editing states
 Press a state button (or the keys 1-5) and drag over the time that has this state, or click its two bounds. `0` erases states in the same way. With `Clickable State Display` ticked, a click in the state bar selects the epoch under the pointer, and the next state button gives it that state.
 
-`Thresholds` (A) shows the distributions of the three scoring signals with their thresholds. The thresholds can be moved and the recording scored again.
+`Thresholds` (A) shows the distributions of the three scoring signals with their thresholds. The thresholds can be moved and the recording scored again. With the scoring signals shown as traces, you see where in the recording each signal crosses its threshold.
+
+`< State` and `State >` (the keys `,` and `.`) go to the previous and the next change of state, which makes it quick to check every transition.
+
+The title of the window has a star while there are changes that are not saved.
 
 `Save` (S) writes the states to `basename.SleepState.states.mat`. States that were edited are marked as manual scoring, which `scoreSleepStates` keeps on a later run unless `'ignoreManual'` or `'overwrite'` is set.
 
@@ -124,7 +134,7 @@ Press a state button (or the keys 1-5) and drag over the time that has this stat
 | `U`, `Y` | Undo, redo |
 | Left and right arrow | Move the view |
 | `R` | Show the whole recording |
-| `Z` | Zoom on and off: a left click zooms in, a right click zooms out |
+| `,` and `.` | Go to the previous and the next change of state |
 | Up and down arrow | Brighter and darker spectrograms |
 | `F` | Frequency range on and off: up and down arrow then show more or fewer frequencies |
 | `-`, `=` | Less and more time in the LFP panels |

@@ -280,6 +280,29 @@ cache = load([base,'.eegstates.mat']);
 verifyEqual(t,cache.StateInfo.channels,[1 2]); verifyEqual(t,cache.StateInfo.Chs,[0 1]);
 verifyEqual(t,cache.StateInfo.MotionType,'EMGFromLFP');
 verifySize(t,cache.StateInfo.fspec{1}.spec,[numel(FO.to) numel(cache.StateInfo.fspec{1}.fo)]);
+% The three signals of the scoring can be shown as traces, each with its threshold
+others = get(FO.otherTable,'Data');
+verifyEqual(t,others(1:4,2)',{'Theta/delta ratio','Scoring: slow wave','Scoring: theta','Scoring: EMG'});
+metrics = original.SleepState.detectorinfo.detectionparms.SleepScoreMetrics;
+kinds = {'broadbandSlowWave','thratio','motiondata'}; limits = {'swthresh','THthresh','MotionThresh'};
+others(2:4,3) = {true}; set(FO.otherTable,'Data',others);
+edited = get(FO.otherTable,'CellEditCallback');
+quiet(@() edited(FO.otherTable,struct('Indices',[2 3],'NewData',true)));
+FO = guidata(fig);
+verifyEqual(t,FO.tracesShown,{'Scoring: slow wave','Scoring: theta','Scoring: EMG'});
+for kind = 1:3
+    line = findall(FO.traceAxes{kind},'Tag','threshold'); verifySize(t,line,[1 1]);
+    verifyEqual(t,get(line,'Value'),metrics.histsandthreshs.(limits{kind}));
+    drawn = findall(FO.traceAxes{kind},'Tag','trace');
+    verifyEqual(t,reshape(get(drawn,'XData'),[],1),double(FO.to(:))); %at the second that each value was scored for
+    scored = double(interp1(double(metrics.t_clus(:)),double(metrics.(kinds{kind})(:)),double(FO.to(:)),'nearest','extrap'));
+    there = isfinite(reshape(get(drawn,'YData'),[],1));
+    verifyGreaterThan(t,nnz(there),0.9*numel(there));
+    verifyEqual(t,subsref(reshape(get(drawn,'YData'),[],1),substruct('()',{there})),scored(there));
+end
+% The recording has no time series and no events: their tables are left out
+verifyEqual(t,char(get(get(FO.tsTable,'Parent'),'Visible')),'off'); verifyEqual(t,char(get(get(FO.evTable,'Parent'),'Visible')),'off');
+verifyEqual(t,char(get(get(FO.otherTable,'Parent'),'Visible')),'on');
 % Key S saves: the states are those that were there, marked as checked by hand
 key = get(fig,'KeyReleaseFcn'); if iscell(key), key = key{1}; end
 quiet(@() key(fig,struct('Key','s')));
@@ -298,6 +321,12 @@ rescore = get(button,'Callback'); if iscell(rescore), rescore = rescore{1}; end
 quiet(@() rescore(button,[]));
 FO = guidata(fig);
 verifyEqual(t,FO.States(:),expected(:));
+% A threshold that is moved there is where its line in the trace is after scoring again
+set(FO.AutoClusterFig.swline,'XData',(metrics.histsandthreshs.swthresh + 0.05)*[1 1]);
+quiet(@() rescore(button,[]));
+FO = guidata(fig);
+verifyEqual(t,get(findall(FO.traceAxes{1},'Tag','threshold'),'Value'),metrics.histsandthreshs.swthresh + 0.05,'AbsTol',1e-12);
+verifyEqual(t,get(findall(FO.traceAxes{2},'Tag','threshold'),'Value'),metrics.histsandthreshs.THthresh);
 end
 
 function testTheEditorTakesOtherChannelsAndWorksWithoutItsWindow(t)
