@@ -251,7 +251,7 @@ parfor (idx = 1:numSWChannels, maxWorkers)
     end
 
 
-    broadbandSlowWave = smooth(broadbandSlowWave,smoothfact./specdt);
+    broadbandSlowWave = smoothSignal(broadbandSlowWave,smoothfact./specdt);
 
     %Remove ignoretimes (after smoothing), before normalizoing
     if ~isempty(ignoretime)
@@ -288,7 +288,7 @@ parfor (idx = 1:numThetaChannels, maxWorkers)
         thspecfreqs = specslope.freqs';
         thfreqs = (thspecfreqs>=f_theta(1) & thspecfreqs<=f_theta(2));
         thratio = max((thspec(thfreqs,:)),[],1);
-        thratio = smooth(thratio,smoothfact./specdt);
+        thratio = smoothSignal(thratio,smoothfact./specdt);
 
     else %(old way... ratio)
         %% Get spectrogram and calculate theta ratio
@@ -303,7 +303,7 @@ parfor (idx = 1:numThetaChannels, maxWorkers)
         allpower = sum((thspec),1);
 
         thratio = thpower./allpower;    %Narrowband Theta
-        thratio = smooth(thratio,smoothfact./specdt);
+        thratio = smoothSignal(thratio,smoothfact./specdt);
 
 
     end
@@ -427,7 +427,7 @@ normTHspec = ce.sleep.normToRange(THmeanspec,[0 numThetaChannels.*0.6]);
 
     end
 
-    broadbandSlowWave = smooth(broadbandSlowWave,smoothfact./specdt);
+    broadbandSlowWave = smoothSignal(broadbandSlowWave,smoothfact./specdt);
     %Remove ignoretimes (after smoothing), before normalizoing
     if ~isempty(ignoretime)
         ignoretimeIDX = ce_InIntervals(t_FFT,ignoretime);
@@ -460,7 +460,7 @@ normTHspec = ce.sleep.normToRange(THmeanspec,[0 numThetaChannels.*0.6]);
     allpower = sum((thFFTspec),1);
 
     thratio = thpower./allpower;    %Narrowband Theta
-    thratio = smooth(thratio,smoothfact./specdt);
+    thratio = smoothSignal(thratio,smoothfact./specdt);
 
     %Remove ignoretimes (after smoothing), before normalizoing
     if ~isempty(ignoretime)

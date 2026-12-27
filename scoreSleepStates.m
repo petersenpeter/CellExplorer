@@ -70,11 +70,12 @@ function SleepState = scoreSleepStates(session,varargin)
 %                   times in seconds
 %       .idx        .states (1 WAKE, 3 NREM, 5 REM, 0 not scored), one per
 %                   second, with .timestamps and .statenames
+%       .episodes       episodes, NREM packets and microarousals, joined
+%                       from the states (see ce.sleep.episodesFromStates)
 %       .detectorinfo   settings, scoring signals and thresholds
 %       .AutoScoreInts  with manual scoring kept: what was scored automatically
 %
 % Also saved in the session folder:
-%   basename.SleepStateEpisodes.states.mat  episodes, packets and microarousals
 %   basename.SleepScoreLFP.LFP.mat          LFP of the two channels picked
 %   basename.EMGFromLFP.LFP.mat             muscle tone estimated from the LFP
 %   StateScoreFigures                       folder with summary figures
@@ -220,17 +221,16 @@ if exist('ManScore','var')
     SleepState.detectorinfo.LastManualUpdate = ManScore.LastManualUpdate;
 end
 
+%% JOIN STATES INTO EPISODES
+SleepState = ce.sleep.addEpisodes(SleepState);
+
 %Saving SleepStates
 if savebool
     save(sleepstatepath,'SleepState','-v7.3');
+    ce.sleep.updateEpisodesFile(SleepState,session);
 
     %% MAKE THE STATE SCORE OUTPUT FIGURE
     ce.sleep.summaryFigures(SleepState,session,~noPrompts);
-
-    %% JOIN STATES INTO EPISODES
-    % Extract states, Episodes, properly organize params etc, prep for final saving
-    disp('Calculating/Saving Episodes')
-    ce.sleep.episodesFromStates(SleepState,session);
 end
 
 disp(['Sleep Score ',basename,': Complete!']);
@@ -240,7 +240,7 @@ if ~noPrompts
     str = input('Would you like to check the scoring with SleepScope? [Y/N] ','s');
     switch str
         case {'Y','y',''}
-            SleepScope(fullfile(basepath,basename))
+            SleepScope(session)
         case {'N','n'}
         otherwise
             disp('Unknown input. Open SleepScope when you want to check the scoring.')

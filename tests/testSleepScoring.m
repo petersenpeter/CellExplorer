@@ -43,6 +43,7 @@ function testTheResultHasTheFieldsOfAStatesFile(t)
 SleepState = t.TestData.SleepState;
 verifyEqual(t,SleepState.idx.statenames,{'WAKE','','NREM','','REM'});
 verifyEqual(t,sort(fieldnames(SleepState.ints)),{'NREMstate';'REMstate';'WAKEstate'});
+verifyTrue(t,isfield(SleepState,'episodes'));
 verifyEqual(t,SleepState.detectorinfo.detectorname,'scoreSleepStates');
 % Intervals and the state per second say the same
 perSecond = ce.sleep.intsToIdx(SleepState.ints,'statenames',{'WAKE','','NREM','','REM'});
@@ -79,7 +80,7 @@ end
 function testTheFilesOfAScoringAreWritten(t)
 session = t.TestData.session;
 base = fullfile(session.general.basePath,session.general.name);
-for suffix = {'.SleepState.states.mat','.SleepStateEpisodes.states.mat','.SleepScoreLFP.LFP.mat','.EMGFromLFP.LFP.mat'}
+for suffix = {'.SleepState.states.mat','.SleepScoreLFP.LFP.mat','.EMGFromLFP.LFP.mat'}
     verifyEqual(t,exist([base,suffix{1}],'file'),2,suffix{1});
 end
 figures = fullfile(session.general.basePath,'StateScoreFigures');
@@ -87,15 +88,33 @@ for suffix = {'_SWTHChannels.jpg','_SSResults.jpg','_SSCluster2D.jpg','_SSCluste
     verifyEqual(t,exist(fullfile(figures,[session.general.name,suffix{1}]),'file'),2,suffix{1});
 end
 verifyEmpty(t,findall(groot,'Type','figure'),'no figure is left open');
+picked = load([base,'.SleepScoreLFP.LFP.mat']);
+verifyEqual(t,picked.SleepScoreLFP.sf,250);
+verifyEqual(t,picked.SleepScoreLFP.SWchanID,picked.SleepScoreLFP.SWchannel-1);
 stored = load([base,'.SleepState.states.mat']);
 verifyEqual(t,stored.SleepState.idx.states,t.TestData.SleepState.idx.states);
-stored = load([base,'.SleepScoreLFP.LFP.mat']);
-verifyEqual(t,stored.SleepScoreLFP.sf,250);
-verifyEqual(t,stored.SleepScoreLFP.SWchanID,stored.SleepScoreLFP.SWchannel-1);
-episodes = load([base,'.SleepStateEpisodes.states.mat']);
-verifyEqual(t,sort(fieldnames(episodes.SleepStateEpisodes.ints)), ...
+% Episodes are in the states file; a file of their own is not written
+verifyEqual(t,exist([base,'.SleepStateEpisodes.states.mat'],'file'),0);
+verifyEqual(t,sort(fieldnames(stored.SleepState.episodes)), ...
     {'MA';'MA_REM';'NREMepisode';'NREMpacket';'REMepisode';'WAKEepisode'});
-verifyEqual(t,size(episodes.SleepStateEpisodes.ints.NREMepisode,1),4,'AbsTol',1);
+verifyEqual(t,size(stored.SleepState.episodes.NREMepisode,1),4,'AbsTol',1);
+verifyEqual(t,stored.SleepState.detectorinfo.episodeparms.minPacketDuration,30);
+end
+
+function testAnEpisodesFileThatExistsIsKeptInStep(t)
+% A session scored with Buzcode has basename.SleepStateEpisodes.states.mat: it is
+% written again with the states, so that it does not go out of date.
+session = t.TestData.session;
+SleepState = t.TestData.SleepState;
+file = fullfile(session.general.basePath,[session.general.name,'.SleepStateEpisodes.states.mat']);
+ce.sleep.updateEpisodesFile(SleepState,session);
+verifyEqual(t,exist(file,'file'),0);
+ce.sleep.episodesFromStates(SleepState,session);
+remove = onCleanup(@() delete(file));
+SleepState.ints.NREMstate = SleepState.ints.NREMstate(1,:);
+ce.sleep.updateEpisodesFile(SleepState,session);
+stored = load(file);
+verifySize(t,stored.SleepStateEpisodes.ints.NREMepisode,[1 2]);
 end
 
 function testASecondRunKeepsManualScoring(t)
@@ -157,7 +176,145 @@ verifyEqual(t,episodes.ints.MA,[100 120]);                % a short WAKE inside 
 verifyFalse(t,isfield(episodes.detectorinfo,'originaldetectorinfo'));
 end
 
+function testSmoothingNeedsNoToolboxAndGivesWhatSmoothGives(t)
+% The scoring signals are smoothed as smooth(y,span) of the Curve Fitting Toolbox
+% does, without that toolbox: a moving average, and a local linear fit that
+% fills the gaps when values are missing. Both are private to ce.sleep, so they
+% are reached through the function that uses them.
+session = t.TestData.session;
+lfpFile = load(fullfile(session.general.basePath,[session.general.name,'.SleepScoreLFP.LFP.mat']));
+motion = load(fullfile(session.general.basePath,[session.general.name,'.EMGFromLFP.LFP.mat']));
+metrics = quiet(@() ce.sleep.stateMetrics(session,lfpFile.SleepScoreLFP,motion.EMGFromLFP,'onSticky',true));
+stored = t.TestData.SleepState.detectorinfo.detectionparms.SleepScoreMetrics;
+verifyEqual(t,metrics.broadbandSlowWave,stored.broadbandSlowWave);
+verifyFalse(t,any(isnan(metrics.broadbandSlowWave)) || any(isnan(metrics.thratio)) || any(isnan(metrics.motiondata)));
+% Seconds with transients were taken out before smoothing and filled by it
+verifyNotEmpty(t,[metrics.badtimes(:);metrics.badtimes_TH(:)]);
+verifySize(t,metrics.t_clus,[2399 1]);
+% The scoring code calls no function of the Curve Fitting Toolbox
+root = fileparts(fileparts(mfilename('fullpath')));
+files = [dir(fullfile(root,'+ce','+sleep','*.m'));dir(fullfile(root,'+ce','+sleep','private','*.m'));dir(fullfile(root,'+ce','+lfp','*.m'))];
+files = [fullfile({files.folder},{files.name}),{fullfile(root,'scoreSleepStates.m'),fullfile(root,'SleepScope.m')}];
+for index = 1:numel(files)
+    code = regexprep(fileread(files{index}),'%[^\n]*','');
+    verifyEmpty(t,regexp(code,'(?<![\w.])(smooth|fit|cfit|fittype|csaps)\(','match','once'),files{index});
+end
+end
+
+function testAScoringWithTheFieldNamesOfOldBuzcodeIsUpdated(t)
+% Until June 2021 the motion signal was named after the EMG
+SleepState = t.TestData.SleepState;
+metrics = SleepState.detectorinfo.detectionparms.SleepScoreMetrics;
+old = SleepState;
+oldMetrics = rmfield(metrics,{'motiondata','Motiondiptest','histsandthreshs'});
+oldMetrics.EMG = metrics.motiondata; oldMetrics.EMGdiptest = metrics.Motiondiptest;
+hat = metrics.histsandthreshs;
+oldMetrics.histsandthreshs = struct('swhist',hat.swhist,'swhistbins',hat.swhistbins,'swthresh',hat.swthresh, ...
+    'EMGhist',hat.MotionHist,'EMGhistbins',hat.MotionHistBins,'EMGthresh',hat.MotionThresh, ...
+    'THhist',hat.THhist,'THhistbins',hat.THhistbins,'THthresh',hat.THthresh,'stickySW',hat.stickySW,'stickyTH',hat.stickyTH,'stickyEMG',hat.stickyMotion);
+old.detectorinfo.detectionparms.SleepScoreMetrics = oldMetrics;
+old.detectorinfo.detectionparms.histsandthreshs_orig = oldMetrics.histsandthreshs;
+updated = ce.sleep.updateFormat(old);
+new = updated.detectorinfo.detectionparms;
+verifyEqual(t,new.SleepScoreMetrics.motiondata,metrics.motiondata);
+verifyEqual(t,new.SleepScoreMetrics.histsandthreshs,hat);
+verifyEqual(t,new.histsandthreshs_orig,hat);
+verifyFalse(t,isfield(new.SleepScoreMetrics,'EMG'));
+% What has today's names is left as it is, and so is a struct without detector info
+verifyEqual(t,ce.sleep.updateFormat(SleepState),SleepState);
+verifyEqual(t,ce.sleep.updateFormat(struct('ints',1)),struct('ints',1));
+[~,idx] = ce.sleep.determineStates(new.SleepScoreMetrics);
+verifyEqual(t,idx.states,SleepState.idx.states);
+end
+
+function testTheEditorShowsTheStatesAndSavesThemUnchanged(t)
+session = t.TestData.session;
+base = fullfile(session.general.basePath,session.general.name);
+file = [base,'.SleepState.states.mat'];
+original = load(file);
+restore = onCleanup(@() saveState(file,original.SleepState));
+closer = messageCloser();
+stopCloser = onCleanup(@() stopTimer(closer));
+quiet(@() SleepScope(session,'channels',[1 2]));
+fig = findall(groot,'Type','figure','Tag','StateEditorMaster');
+closeEditor = onCleanup(@() delete(findall(groot,'Type','figure')));
+verifySize(t,fig,[1 1]);
+FO = guidata(fig);
+verifyEqual(t,FO.Chs(:)',[1 2]); verifySize(t,FO.sax,[1 2]);
+verifyEqual(t,get(fig,'Name'),'States: recording');
+% One state per second of the spectrogram, those of the file
+expected = interp1(original.SleepState.idx.timestamps,original.SleepState.idx.states,FO.to,'nearest');
+expected(isnan(expected)) = 0;
+verifyEqual(t,FO.States(:),expected(:));
+% The spectrograms are kept, with the channels numbered both ways
+cache = load([base,'.eegstates.mat']);
+verifyEqual(t,cache.StateInfo.channels,[1 2]); verifyEqual(t,cache.StateInfo.Chs,[0 1]);
+verifyEqual(t,cache.StateInfo.MotionType,'EMGFromLFP');
+verifySize(t,cache.StateInfo.fspec{1}.spec,[numel(FO.to) numel(cache.StateInfo.fspec{1}.fo)]);
+% Key S saves: the states are those that were there, marked as checked by hand
+key = get(fig,'KeyReleaseFcn'); if iscell(key), key = key{1}; end
+quiet(@() key(fig,struct('Key','s')));
+saved = load(file); saved = saved.SleepState;
+verifyEqual(t,saved.idx.states,original.SleepState.idx.states);
+verifyEqual(t,saved.ints,original.SleepState.ints);
+verifyEqual(t,saved.AutoScoreInts,original.SleepState.ints);
+verifyTrue(t,isfield(saved.detectorinfo,'LastManualUpdate'));
+verifyEqual(t,saved.episodes,original.SleepState.episodes);
+verifyEqual(t,exist([base,'.SleepStateEpisodes.states.mat'],'file'),0);
+% Key A opens the thresholds; scoring again with them as they are gives the same states
+quiet(@() key(fig,struct('Key','a')));
+FO = guidata(fig);
+button = findobj(FO.AutoClusterFig.fig,'Style','pushbutton','String','Re-Score');
+rescore = get(button,'Callback'); if iscell(rescore), rescore = rescore{1}; end
+quiet(@() rescore(button,[]));
+FO = guidata(fig);
+verifyEqual(t,FO.States(:),expected(:));
+end
+
+function testTheEditorTakesOtherChannelsAndWorksWithoutItsWindow(t)
+session = t.TestData.session;
+base = fullfile(session.general.basePath,session.general.name);
+quiet(@() SleepScope(session,'channels',[3 4 6],'motion','none','showGUI',false));
+verifyEmpty(t,findall(groot,'Type','figure'));
+cache = load([base,'.eegstates.mat']);
+verifyEqual(t,cache.StateInfo.channels,[3 4 6]); verifyEmpty(t,cache.StateInfo.motion);
+verifyEqual(t,cache.StateInfo.MotionType,'none');
+% Channels that the recording does not have, and more than six
+verifyError(t,@() quiet(@() SleepScope(session,'channels',[1 9],'showGUI',false)),'SleepScope:channels');
+verifyError(t,@() quiet(@() SleepScope(session,'channels',[1 2 3 4 5 6 1],'showGUI',false)),'SleepScope:channels');
+% Signals from the workspace in place of the LFP file
+lfp = ce.lfp.load(session,[2 4]);
+other = session; other.general.name = 'fromWorkspace';
+quiet(@() SleepScope(other,'lfp',lfp,'motion',struct('timestamps',(0:2399)','data',rand(2400,3)),'showGUI',false));
+cache = load(fullfile(session.general.basePath,'fromWorkspace.eegstates.mat'));
+verifyEqual(t,cache.StateInfo.channels,[2 4]); verifyEqual(t,cache.StateInfo.MotionType,'File');
+verifySize(t,cache.StateInfo.motion,size(cache.StateInfo.fspec{1}.to));
+end
+
 % ---------------------------------------------------------------------------
+
+function closer = messageCloser()
+% Closes message boxes, which SleepScope waits for, as a user would
+closer = timer('ExecutionMode','fixedSpacing','Period',0.3,'TimerFcn',@(~,~) closeMessages());
+start(closer);
+end
+
+function stopTimer(closer)
+stop(closer); delete(closer);
+end
+
+function closeMessages()
+% Only a box that is complete and waited for: one still being built must be left alone
+try
+    boxes = findall(groot,'Type','figure','-regexp','Tag','^Msgbox');
+    for index = 1:numel(boxes)
+        if strcmp(get(boxes(index),'waitstatus'),'waiting')
+            delete(boxes(index));
+        end
+    end
+catch
+end
+end
 
 function saveState(file,SleepState) %#ok<INUSD>
 save(file,'SleepState','-v7.3');

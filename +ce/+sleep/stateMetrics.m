@@ -128,7 +128,7 @@ end
 
 %Smooth and 0-1 normalize
 broadbandSlowWave(badtimes) = nan;
-broadbandSlowWave = smooth(broadbandSlowWave,smoothfact./specdt);
+broadbandSlowWave = smoothSignal(broadbandSlowWave,smoothfact./specdt);
 
 %% Calculate theta
 
@@ -184,7 +184,7 @@ else
 end
 
 thratio(badtimes_TH) = nan;     %Remove transients
-thratio = smooth(thratio,smoothfact./specdt);
+thratio = smoothSignal(thratio,smoothfact./specdt);
 
 
 %% Remove ignoretimes (after smoothing), before normalizoing
@@ -207,7 +207,7 @@ if isfield(motion,'samplingFrequency')
 else
     dtmotion = mode(diff(motion.timestamps));
 end
-motion.smoothed = smooth(motion.data,smoothfact/dtmotion,'moving');
+motion.smoothed = movingAverage(motion.data,smoothfact/dtmotion);
 
 %remove any t_clus before/after t_emg
 prMotiontime = t_clus<motion.timestamps(1) | t_clus>motion.timestamps(end);

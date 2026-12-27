@@ -6,8 +6,12 @@ function [SleepStateEpisodes] = episodesFromStates(SleepState,session)
 %
 % Imposes shortest durations and longest interruptions on the WAKE, NREM and REM
 % states to make episodes, NREM packets, microarousals and microarousals in
-% REM, as defined in Watson et al 2016. With a session the result is saved as
-% basename.SleepStateEpisodes.states.mat in session.general.basePath.
+% REM, as defined in Watson et al 2016.
+%
+% scoreSleepStates and SleepScope keep these intervals in the states file itself
+% (SleepState.episodes, see ce.sleep.addEpisodes). With a session given here
+% they are also saved as basename.SleepStateEpisodes.states.mat, the separate
+% file that Buzcode writes.
 %
 % INPUTS
 %   SleepState  states struct with
@@ -29,7 +33,8 @@ function [SleepStateEpisodes] = episodesFromStates(SleepState,session)
 %       .ints.MA_REM        microarousals directly before REM
 %       .detectorinfo       detector information
 %
-% Called by scoreSleepStates and by SleepScope when states are saved.
+% Called through ce.sleep.addEpisodes by scoreSleepStates, and by SleepScope when
+% states are saved.
 %
 % From Buzcode (StatesToEpisodes). Dan Levenstein & Brendon Watson 2016
 %%

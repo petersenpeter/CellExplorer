@@ -47,6 +47,8 @@ Paths are relative to the root of CellExplorer and of Buzcode.
 | `+ce/+sleep/intsToIdx.m` | `utilities/bz_INTtoIDX.m` |
 | `+ce/+sleep/normToRange.m` | `visualization/bz_NormToRange.m` |
 | `+ce/+lfp/powerSpectrumSlope.m` | `analysis/lfp_general/bz_PowerSpectrumSlope.m` |
+| `+ce/+lfp/multitaperSpectrogram.m` | `mtchglong` and `mtparam`, included in `TheStateEditor.m` |
+| `+ce/+lfp/whiten.m` | `WhitenSignal` and ARfit, included in `TheStateEditor.m` |
 | `+ce/+sleep/weights/*` | `detectors/detectStates/SleepScoreMaster/ScoringParameters/*` |
 | `+ce/+sleep/LICENSE` | `LICENSE` |
 
@@ -72,6 +74,12 @@ The scoring pipeline (`scoreSleepStates` and `ce.sleep`):
   `SWchanID` and `THchanID` are still written, numbered from 0, so that Buzcode can read the files.
 - Files are named after `session.general.name`, which need not be the name of the folder.
 - No Buzcode function is needed. `findpeaks` is the one of the Signal Processing Toolbox.
+- The Curve Fitting Toolbox is not needed: `smooth` is replaced by `private/movingAverage.m` and
+  `private/smoothSignal.m`, which give the same values. The second reproduces what `smooth(y,span)` does
+  for a signal with NaN values: it changes from a moving average to a local linear fit (LOWESS) and fills
+  the gaps, which is how the slow wave and theta signals have been smoothed all along.
+- Episodes, packets and microarousals are kept in the states file (`SleepState.episodes`). The separate
+  `SleepStateEpisodes.states.mat` is written only for a session that already has one.
 - Removed: the `'savedir'` option (only one of the files followed it), the accelerometer motion source (its
   function is not in Buzcode), tagging the picked channels in the metadata, the bootstrapped dip test of
   `bz_BimodalThresh`, and the wavelet, saving and figure options of `bz_PowerSpectrumSlope`.
@@ -81,4 +89,22 @@ The scoring pipeline (`scoreSleepStates` and `ce.sleep`):
   timestamps to a compiled search that reads doubles (`InIntervals`), which reads past the end of the
   array. `ce_InIntervals` now converts its input.
 
-`SleepScope.m` is not adapted yet: it still depends on Buzcode.
+The editor (`SleepScope`):
+
+- It is opened with a session struct or a session folder, from any working directory, and needs no `.xml`
+  file. The LFP is read with `ce.lfp.load`.
+- Channels are shown and asked for numbered from 1. `eegstates.mat` keeps `Chs` (numbered from 0) next to
+  the new `channels`, so that Buzcode can read the file and files written by Buzcode open here.
+- A scoring written before June 2021, with fields named after the EMG, is given today's field names when
+  it is read (`ce.sleep.updateFormat`).
+- Motion signal: the muscle tone from the LFP (computed when it has no file), LFP channels with an
+  accelerometer, a struct or file with timestamps and data, or none. Removed: `.whl` files, MEG channels
+  and `AccelerometerMotion.mat`.
+- Removed: the included copies of `LoadBinary`, `LoadPar` and `findpeaks`, the 2016 `_SleepScore.mat`
+  format, and global variables for the answers of its dialogs.
+- Each window finds its own data, so that two editors can be open.
+- Fixed: a save without a change left the last second of the recording without a state; the 'Sticky' box
+  for the motion threshold had no effect; a states file chosen in the load dialog was not the one loaded.
+
+Not yet done in the editor: the remaining known faults of its controls (undo, events, scrolling), and a
+toolbar.
