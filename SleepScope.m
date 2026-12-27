@@ -1863,6 +1863,7 @@ if strcmp(FO.currAction,'ResetState')
     end
     FO.spanToReset = [];
     FO.currAction = 'Browse';
+    markSelectedEpoch(FO); %it is no longer selected
     FO = setStatus(FO,'');
     FO = UpdateGUI(FO);
     guidata(fig,FO);
@@ -1883,9 +1884,21 @@ switch key
             FO = shiftColorLimits(FO,0.1);
         end
     case 'rightarrow'
-        FO = moveView(FO,0.15);
+        if any(strcmp(modifiers,'shift')) %with Shift: one second
+            FO = stepSecond(FO,1);
+        else
+            FO = moveView(FO,0.15);
+        end
     case 'leftarrow'
-        FO = moveView(FO,-0.15);
+        if any(strcmp(modifiers,'shift'))
+            FO = stepSecond(FO,-1);
+        else
+            FO = moveView(FO,-0.15);
+        end
+    case 'stepright' %the buttons of the one second steps
+        FO = stepSecond(FO,1);
+    case 'stepleft'
+        FO = stepSecond(FO,-1);
     case 'r'
         FO = setView(FO,FO.lims);
     case 'period'
@@ -3252,6 +3265,27 @@ guidata(FO.fig, FO);
 end
 
 
+function FO = stepSecond(FO,direction)
+% Moves the active time, and the LFP with it, one second later (1) or earlier
+% (-1). The view of the spectrograms follows where the time would leave it.
+view = get(FO.sax{1}, 'XLim');
+time = mean(view);
+if isfield(FO,'activeTime') && ~isempty(FO.activeTime)
+    time = FO.activeTime;
+end
+target = min(max(time + direction,FO.lims(1)),FO.lims(2));
+if target < view(1) || target > view(2)
+    FO = setView(FO,target + diff(view)*[-0.5 0.5]);
+end
+FO.clickPoint = target;
+if FO.EegUpdateBoolean
+    FO = updateEEG(FO,target);
+else
+    FO = markTime(FO,target);
+end
+end
+
+
 function FO = gotoStateChange(FO,direction)
 % Centers the view on the next (1) or the previous (-1) time where the state
 % changes, seen from the active time
@@ -3344,7 +3378,28 @@ end
 FO.spanToReset = [first last];
 FO.currAction = 'ResetState';
 span = min(max([FO.to(first)-FO.binWidth/2, FO.to(last)+FO.binWidth/2],FO.lims(1)),FO.lims(2)); %a state is centred on its second
+markSelectedEpoch(FO,span);
 FO = setStatus(FO,sprintf('Epoch from %g to %g s selected',span(1),span(2)));
+end
+
+
+function markSelectedEpoch(FO,bounds)
+% Shows which epoch is selected in the state bar: a line at each of its two
+% bounds in every panel of the recording, and a band over it in the state bar.
+% Without bounds the marks are taken away.
+delete(findall(FO.fig,'Tag','selectedEpoch'));
+if nargin < 2 || isempty(bounds)
+    return
+end
+ink = [0.8 0.15 0.15];
+panels = [{FO.lax}, FO.sax(:)', {FO.max}, FO.traceAxes(:)'];
+for i = 1:numel(panels)
+    for bound = bounds(:)'
+        xline(panels{i},bound,'-','Color',ink,'LineWidth',2,'HitTest','off','Tag','selectedEpoch');
+    end
+end
+height = get(FO.lax,'YLim');
+patch(FO.lax,bounds([1 2 2 1]),height([1 1 2 2]),ink,'FaceAlpha',0.18,'EdgeColor','none','HitTest','off','Tag','selectedEpoch');
 end
 
 
@@ -4047,6 +4102,10 @@ for index = 1:6
         'Position',[left + mod(index-1,3)*width/3, 0.70 - floor((index-1)/3)*0.05, width/3 - 0.005, 0.045],'String',names{index}, ...
         'Tooltip',sprintf('Give %s to the seconds inside a polygon: click its corners, close it with a double click or Enter, cancel with Esc',lower(names{index})), ...
         'Callback',@(button,~) stateSpaceArm(window,states(index),button));
+    if states(index) > 0 %in the colour of its state, as in the main window
+        place = getpixelposition(S.stateButtons(index));
+        colorStateButton(S.stateButtons(index),FO.colors.states{states(index)},webFigure,max(round([place(4)-10, place(3)-22]),[8 20]));
+    end
 end
 
 label(0.595,'Automatic clustering','FontWeight','bold');
@@ -4424,6 +4483,21 @@ end
 
 end
 
+function colorStateButton(button,color,webFigure,extent)
+% Gives a button the colour of its state, with its name in white or black
+color = reshape(color,1,3);
+ink = [1 1 1];
+if mean(color) > 0.6
+    ink = [0 0 0];
+end
+if webFigure %a button in the colour of its state
+    set(button,'BackgroundColor',color,'ForegroundColor',ink,'FontWeight','bold');
+else %here buttons keep the look of the system: the colour is a picture under the name
+    set(button,'CData',repmat(reshape(color,1,1,3),extent(1),extent(2)),'ForegroundColor',ink,'FontWeight','bold');
+end
+end
+
+
 function FO = buildControls(FO)
 % The panel on the left, as in NeuroScope2: groups of buttons, boxes, lists and
 % tables. A button does what its key does (see DefKey); the buttons
@@ -4459,11 +4533,13 @@ label = @(parent,position,text) uicontrol('Parent',parent,'Style','text','Units'
 %% Navigation, File, States, Events
 
 panel = newGroup('Navigation',72);
-FO.leftScreenOver = uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,2,0,1/4), ...
+FO.leftScreenOver = uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,2,0,1/6), ...
     'String','<<','Tooltip','A screen earlier','Callback',{@leftScreenOver},'KeyReleaseFcn',@(~,e) DefKey(fig,e));
-button(panel,place(1,2,1/4,1/4),'<','Move the view left (left arrow)','leftarrow');
-button(panel,place(1,2,2/4,1/4),'>','Move the view right (right arrow)','rightarrow');
-FO.rightScreenOver = uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,2,3/4,1/4), ...
+button(panel,place(1,2,1/6,1/6),'<','Move the view left (left arrow)','leftarrow');
+button(panel,place(1,2,2/6,1/6),'-1 s','The active time one second earlier (Shift + left arrow)','stepleft');
+button(panel,place(1,2,3/6,1/6),'+1 s','The active time one second later (Shift + right arrow)','stepright');
+button(panel,place(1,2,4/6,1/6),'>','Move the view right (right arrow)','rightarrow');
+FO.rightScreenOver = uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,2,5/6,1/6), ...
     'String','>>','Tooltip','A screen later','Callback',{@rightScreenOver},'KeyReleaseFcn',@(~,e) DefKey(fig,e));
 button(panel,place(2,2,0,1/3),'All','Show the whole recording (R)','r');
 button(panel,place(2,2,1/3,1/3),'< State','Go to the previous change of state (,)','comma');
@@ -4489,16 +4565,7 @@ for index = 1:6
     state = mod(index,6); %1 to 5, then 0
     controls.states(index) = toggle(panel,place(ceil(index/3),4,mod(index-1,3)/3,1/3),names{index},tips{index},int2str(state));
     if state > 0
-        color = reshape(FO.colors.states{state},1,3);
-        ink = [1 1 1];
-        if mean(color) > 0.6
-            ink = [0 0 0];
-        end
-        if webFigure %a button in the colour of its state
-            set(controls.states(index),'BackgroundColor',color,'ForegroundColor',ink,'FontWeight','bold');
-        else %here buttons keep the look of the system: the colour is a picture under the name
-            set(controls.states(index),'CData',repmat(reshape(color,1,1,3),20,74),'ForegroundColor',ink,'FontWeight','bold');
-        end
+        colorStateButton(controls.states(index),FO.colors.states{state},webFigure,[20 74]);
     end
 end
 button(panel,place(3,4,0,1/3),'Undo','Undo the last change of states (U)','u');
@@ -4819,7 +4886,7 @@ set(a, 'String', {'\fontsize{14}\bfSleepScope\fontsize{10}\rm'...
     '\bf''U''\rm-- Undo.   \bf''Y''\rm-- Redo.'...
     ' '...
     '\bfView\rm'...
-    '\bfLeft\rm and \bfright arrow\rm-- Move the view.'...
+    '\bfLeft\rm and \bfright arrow\rm-- Move the view. With \bfShift\rm: the active time, one second.'...
     '\bf''R''\rm-- Show the whole recording.'...
     '\bf'',''\rm and \bf''.''\rm-- Go to the previous and the next change of state.'...
     '\bfUp\rm and \bfdown arrow\rm-- Brighter and darker spectrograms.'...

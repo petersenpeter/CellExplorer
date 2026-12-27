@@ -120,14 +120,26 @@ fig = t.TestData.fig;
 click(fig,300,'states');
 FO = guidata(fig);
 verifyEqual(t,FO.currAction,'ResetState'); verifyEqual(t,FO.spanToReset,[202 401]);
+% The epoch is marked while it is selected: its two bounds in every panel, and a band over it in the state bar
+bounds = findall(fig,'Type','constantline','Tag','selectedEpoch'); band = findall(fig,'Type','patch','Tag','selectedEpoch');
+verifySize(t,bounds,[8 1]); verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),bounds))',[200.5 400.5]);
+marked = arrayfun(@(line) ancestor(line,'axes'),bounds);
+verifyEqual(t,sort(reshape(double(unique(marked)),1,[])),sort(double([FO.lax,FO.sax{:},FO.max])));
+verifySize(t,band,[1 1]); verifyEqual(t,ancestor(band,'axes'),FO.lax); verifyEqual(t,[min(get(band,'XData')) max(get(band,'XData'))],[200.5 400.5]);
 key(fig,'5');
 FO = guidata(fig);
 verifyEqual(t,FO.States(:)',[0 ones(1,200) 5*ones(1,398)]); verifyEqual(t,FO.currAction,'Browse');
+verifyEmpty(t,findall(fig,'Tag','selectedEpoch')); %it has its state: the marks are gone
 key(fig,'u'); FO = guidata(fig); verifyEqual(t,nnz(FO.States == 3),200);
 % The first second of an epoch belongs to it, and the first second of the recording is no error
 click(fig,201.2,'states'); FO = guidata(fig); verifyEqual(t,FO.spanToReset,[202 401]);
+click(fig,100,'states'); %another epoch: the marks move to it
+verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),findall(fig,'Type','constantline','Tag','selectedEpoch')))',[0.5 200.5]);
+click(fig,201.2,'states');
 key(fig,'x'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Browse'); verifyEqual(t,nnz(FO.States == 3),200);
+verifyEmpty(t,findall(fig,'Tag','selectedEpoch')); %given up: no marks
 click(fig,0.2,'states'); FO = guidata(fig); verifyEqual(t,FO.spanToReset,[1 1]);
+verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),findall(fig,'Type','constantline','Tag','selectedEpoch')))',[0 0.5]);
 key(fig,'1'); FO = guidata(fig); verifyEqual(t,FO.States(1),1);
 % While a state is being added, a click there is a bound of it
 key(fig,'3'); click(fig,500,'states'); FO = guidata(fig);
@@ -311,7 +323,7 @@ verifyEqual(t,places(order(1),2)+places(order(1),4),window(4)-2,'AbsTol',2); ver
 verifyEqual(t,diff(places(order,2)+places(order,4))',-places(order(1:end-1),4)'-2,'AbsTol',1e-6); %each under the one before
 verifyEqual(t,ancestor(FO.xlimbox,'uipanel','toplevel'),FO.bottomBar); verifyEqual(t,ancestor(FO.eegDisplayWidthBox,'uipanel','toplevel'),FO.bottomBar);
 buttons = findall(fig,'Type','uicontrol','Style','pushbutton'); toggles = findall(fig,'Type','uicontrol','Style','togglebutton');
-verifyEqual(t,[numel(buttons) numel(toggles)],[27 8]);
+verifyEqual(t,[numel(buttons) numel(toggles)],[29 8]);
 verifyTrue(t,all(arrayfun(@(control) ~isempty(get(control,'Tooltip')),[buttons;toggles])));
 % What the mouse does is written above the plots, as wide as they are; messages in the bar under them
 verifyEqual(t,ancestor(FO.modeDisp,'uipanel','toplevel'),FO.topBar); verifyEqual(t,ancestor(FO.actionDisp,'uipanel','toplevel'),FO.bottomBar);
@@ -628,6 +640,25 @@ verifyEqual(t,marked(),0.5); verifyEqual(t,get(FO.actionDisp,'String'),'No chang
 % Without the LFP the active time follows as well
 set(FO.updateEegOnClickCheckbox,'Value',0); press(fig,FO.updateEegOnClickCheckbox);
 key(fig,'period'); verifyEqual(t,marked(),200.5);
+set(FO.updateEegOnClickCheckbox,'Value',1); press(fig,FO.updateEegOnClickCheckbox);
+% One second at a time: Shift with an arrow, or the two buttons. The LFP follows; the view stays while the time is in it
+before = view(fig);
+key(fig,'rightarrow','shift'); FO = guidata(fig);
+verifyEqual(t,marked(),201.5); verifyEqual(t,get(FO.eax{1},'XLim'),[200.5 202.5]); verifyEqual(t,view(fig),before);
+verifyEqual(t,str2double(get(FO.gotosecondbox,'String')),201.5);
+button(fig,'+1 s'); verifyEqual(t,marked(),202.5);
+button(fig,'-1 s'); key(fig,'leftarrow','shift'); key(fig,'leftarrow','shift'); verifyEqual(t,marked(),199.5); verifyEqual(t,view(fig),before);
+key(fig,'rightarrow'); verifyEqual(t,view(fig),before + 15); %without Shift the arrows move the view, as before
+% Where the time would leave the view, the view is centered on it
+type(fig,FO.gotosecondbox,'300'); type(fig,FO.xlimbox,'10'); click(fig,304.6,'main');
+FO = guidata(fig); verifyEqual(t,view(fig),[299.6 309.6],'AbsTol',1e-6);
+for step = 1:5, key(fig,'rightarrow','shift'); end
+verifyEqual(t,marked(),309.6,'AbsTol',1e-6); verifyEqual(t,view(fig),[299.6 309.6],'AbsTol',1e-6);
+key(fig,'rightarrow','shift');
+verifyEqual(t,marked(),310.6,'AbsTol',1e-6); verifyEqual(t,view(fig),[305.6 315.6],'AbsTol',1e-6);
+% At the ends of the recording it stops
+type(fig,FO.gotosecondbox,'598.7'); key(fig,'rightarrow','shift'); key(fig,'rightarrow','shift');
+verifyEqual(t,marked(),599,'AbsTol',1e-6);
 end
 
 function testTheControlsAreScrolledInAWindowTooLowForThem(t)
@@ -821,6 +852,17 @@ points = @() arrayfun(@(h) numel(get(h,'XData')),S.points);
 before = FO.States(:);
 verifyEqual(t,points(),arrayfun(@(state) nnz(there & before == state),0:5)); %no state, then the five states
 key(fig,'k'); verifySize(t,findall(groot,'Type','figure','Tag','SleepScopeStateSpace'),[1 1]); %it is there already
+% The state buttons have the colours of their states, as in the main window
+for index = 1:5
+    main = FO.controls.states(index); here = S.stateButtons(index);
+    verifyEqual(t,get(here,'ForegroundColor'),get(main,'ForegroundColor')); verifyEqual(t,get(here,'FontWeight'),'bold');
+    if isempty(get(main,'CData'))
+        verifyEqual(t,get(here,'BackgroundColor'),get(main,'BackgroundColor'));
+    else
+        verifyEqual(t,squeeze(subsref(get(here,'CData'),substruct('()',{1,1,':'})))',squeeze(subsref(get(main,'CData'),substruct('()',{1,1,':'})))');
+    end
+end
+verifyEmpty(t,get(S.stateButtons(6),'CData')); %'No state' has none
 % A polygon: a state is chosen, its corners are clicked, Enter closes it. The seconds inside get the state.
 place = get(S.axes,'Position'); across = get(S.axes,'XLim');
 at = @(a,u) set(window,'CurrentPoint',[place(1) + a*place(3), place(2) + u*place(4)]);

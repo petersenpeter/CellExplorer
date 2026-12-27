@@ -87,7 +87,7 @@ The window opens maximized, and as it was when the session was closed last: the 
 
 | Group | Description |
 |:------|:------------|
-| Navigation | Move the view by a step or by a whole screen, show the whole recording, go to the previous or the next change of state |
+| Navigation | Move the view by a step or by a whole screen, move the active time by one second, show the whole recording, go to the previous or the next change of state |
 | File | Save, load states from another file, help, the thresholds of the automatic scoring, the state space |
 | States | Add a state (1-5), erase states (0), undo, redo, cancel |
 | Events | Add and delete events (ten kinds, chosen under `Event #`), and step through them |
@@ -157,6 +157,7 @@ The title of the window has a star while there are changes that are not saved.
 | `C`, `Esc` | Cancel what was started |
 | `U`, `Y` | Undo, redo |
 | Left and right arrow | Move the view |
+| Shift + left or right arrow | Move the active time (and the LFP) by one second |
 | `R` | Show the whole recording |
 | `,` and `.` | Go to the previous and the next change of state |
 | Up and down arrow | Brighter and darker spectrograms |
