@@ -1,5 +1,3 @@
-
-
 function cell_metrics = ProcessCellMetrics(varargin)
 %   This function calculates cell metrics for a given recording/session
 %   Most metrics are single value per cell, either numeric or string type, but

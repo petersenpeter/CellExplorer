@@ -1,14 +1,11 @@
 function messages = trackGoogleAnalytics(appName,appVersion,varargin)
-%TRACKGOOGLEANALYTICS Anonymous count of usage: one event per use of an app, to Google Analytics 4.
+% Anonymous count of usage: one event per use of an app
 %
 %   trackGoogleAnalytics(appName,appVersion)
 %
 % Sent with the Measurement Protocol of Google Analytics 4: one page view named
 % after the app (ProcessCellMetrics, CellExplorer, NeuroScope2, gui_session), so
-% that the property's "Pages and screens" report counts the uses of each app. The
-% events go to a data stream of their own, "CellExplorer - MATLAB", with the
-% address app.cellexplorer.org: a label only, no page is loaded from it. They
-% are kept apart from the visitors of the website that way.
+% that the property's "Pages and screens" report counts the uses of each app.
 %
 % What is sent: a random id of this MATLAB installation (kept in the MATLAB
 % preferences; it says nothing about the user or the computer), the name and
@@ -18,30 +15,13 @@ function messages = trackGoogleAnalytics(appName,appVersion,varargin)
 % looked up or passed on, nothing more precise than the country is sent, and no
 % file names, no paths, no session or cell data.
 %
-% It is never in the way of the work. Nothing is sent without the measurement id
-% and the API secret below. The request waits at most two seconds for an
+% It is never in the way of the work. The request waits at most two seconds for an
 % answer, and when it fails (no internet, a network that drops the request) it is
 % not tried again in this MATLAB session, so being offline costs one short wait
 % and not one at every window and every run. No error is ever raised.
-%
-% To set it up: in Google Analytics, Admin > Data collection and modification >
-% Data streams > (a web stream) gives the measurement id (G-...), and Measurement
-% Protocol API secrets > Create on that stream gives the secret. Then check the
-% request with
-%   messages = trackGoogleAnalytics('CellExplorer',1,'validate',true)
-% which sends it to Google's validation server instead (nothing is recorded) and
-% returns what that server objects to; empty means the request is well formed.
-% To see the parameters app_name, app_version and matlab_release in reports,
-% register them as event-scoped custom dimensions in the property.
-%
-%   'metrics', 'session'          accepted for the callers that pass them; not sent
-%   'measurementID', 'apiSecret'  instead of the ones below
-%   'validate'                    true to ask the validation server (default false)
 
-measurementID = 'G-24P4FDXT7E';   % the web data stream "CellExplorer - MATLAB" (app.cellexplorer.org)
-apiSecret = 'YxNxOvbbQLSlVYBsFHC2Xg';   % Measurement Protocol API secret of that data stream. It can only add events;
-                                        % if it is misused, revoke it in the stream's settings and put a new one here
-% Where the events are collected. 'https://region1.google-analytics.com' collects them in the EU.
+measurementID = 'G-24P4FDXT7E';         % the web data stream 
+apiSecret = 'YxNxOvbbQLSlVYBsFHC2Xg';   % Measurement Protocol API secret of that data stream.
 server = 'https://www.google-analytics.com';
 
 persistent unreachable sessionID
@@ -70,6 +50,7 @@ try
         'app_name',appName,'app_version',num2str(appVersion),'matlab_release',version('-release'), ...
         'session_id',sessionID,'engagement_time_msec',100);
     body = struct('client_id',installationID,'events',{{event}},'device',device);
+
     % Google Analytics does not work out where a request of this kind comes from.
     % The country is named here, as the computer's time zone tells it.
     country = countryOfTimeZone;
