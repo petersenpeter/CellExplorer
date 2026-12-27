@@ -36,6 +36,10 @@ function [session,report] = loadSession(source,varargin)
 % browser, no dialog, no error.
 %
 %   'basename'  name of the session, when it is not the folder's name
+%   'isNew'     for a session given as a struct: whether it has no file yet (one
+%               that sessionTemplate built), as the caller that loaded or built
+%               it knows. Without it, the session is taken for new only when its
+%               folder holds no session file (*.session.mat or session.mat)
 %   'save'      true (default) to save the session file when values were taken
 %               from BrainSTEM. The save keeps a copy of the previous file in
 %               revisions_session. A session without a file, and a session given
@@ -60,6 +64,7 @@ function [session,report] = loadSession(source,varargin)
 % See also ce.brainstem.update, ce.brainstem.sync, loadSession.
 p = inputParser;
 addParameter(p,'basename','',@(x) ischar(x) || (isstring(x) && isscalar(x)));
+addParameter(p,'isNew',[],@(x) isempty(x) || (islogical(x) && isscalar(x)));
 addParameter(p,'save',true,@(x) islogical(x) && isscalar(x));
 addParameter(p,'api',[],@(x) isempty(x) || isstruct(x));
 addParameter(p,'verbose',true,@(x) islogical(x) && isscalar(x));
@@ -71,7 +76,8 @@ if nargin < 1 || isempty(source), source = pwd; end
 file = ''; revision = '';
 if isstruct(source)
     session = source;
-    isNew = ~hasFile(session);
+    isNew = p.Results.isNew;
+    if isempty(isNew), isNew = ~hasFile(session); end
 else
     basepath = char(source); basename = char(p.Results.basename);
     if isempty(basename), basename = basenameFromBasepath(basepath); end
@@ -200,10 +206,14 @@ end
 end
 
 function tf = hasFile(session)
+% Whether the session's folder holds a session file: any *.session.mat, since the
+% file need not carry the session's name (a folder renamed after the file was made
+% keeps the old general.name), or the older session.mat.
 general = part(session,'general');
 folder = textValue(general,'basePath'); name = textValue(general,'name');
 % Without a folder there is no telling: the session is then not taken for new.
-tf = isempty(folder) || isempty(name) || isfile(fullfile(folder,[name,'.session.mat']));
+tf = isempty(folder) || isempty(name) || ~isempty(dir(fullfile(folder,'*.session.mat'))) ...
+    || isfile(fullfile(folder,'session.mat'));
 end
 
 function value = part(session,name)

@@ -25,6 +25,9 @@ function [session,parameters,statusExit] = gui_session(sessionIn,parameters,acti
 enableDatabase = ce.buzlabdb.isActive;
 
 uiLoaded = false;
+% Whether the caller takes the edited session. A caller that does not (CellExplorer
+% opens this window on a file) has the edits only in the session file.
+takesOutput = nargout > 0;
 
 % Lists
 UI.list.sortingMethod = sort({'KiloSort','KiloSort2','KiloSort3','KiloSort4','SpyKING CIRCUS','Klustakwik','MaskedKlustakwik','Klustasuite','MountainSort','IronClust','MClust','Wave_clus','custom'}); % Spike sorting methods
@@ -724,6 +727,10 @@ try
 catch
 end
 session = unchanged;
+% Whether the session this window was given is another than its file holds (a
+% struct the caller built or changed). Save and close then saves it, also when
+% nothing is edited here.
+givenDiffersFromFile = differsFromItsFile(session);
 uiLoaded = true;
 uiwait(UI.fig)
 
@@ -746,6 +753,9 @@ uiwait(UI.fig)
                 fieldname1 = listing{indx(i)};
                 S.session.(fieldname1) = session.(fieldname1);
             end
+            % A template is used for other recordings: it does not say which BrainSTEM
+            % session and epochs this one is.
+            S.session = withoutBrainstemIdentity(S.session);
 
             session_templates_path = what('session_templates');
             filepath1 = session_templates_path.path;
@@ -773,6 +783,8 @@ uiwait(UI.fig)
                 [indx,~] = listdlg('PromptString','Select metadata template','ListString',session_templates_list,'SelectionMode','single','ListSize',[300,220],'InitialValue',1,'Name','Session metadata template');
                 if ~isempty(indx)
                     session_template = load(fullfile(session_templates_variables.path,session_templates_list{indx}),'session');
+                    % Also for a template that was saved with them
+                    session_template.session = withoutBrainstemIdentity(session_template.session);
                     listing = fieldnames(session_template.session);
                     for i = 1:numel(listing)
                         fieldname1 = listing{i};
@@ -1292,28 +1304,47 @@ uiwait(UI.fig)
        UIsetValue(UI.edit.strain,session.animal.strain);
     end
     
-    function saveAndUpdateOnClose
-        % "Save and close": what was changed in this window is saved to the session
-        % file, after BrainSTEM was updated, so that the file holds what BrainSTEM
-        % was sent. Without changes nothing is written and no request is made; a
-        % session that has no file yet is saved as it is.
-        folder = '';
+    function done = saveAndUpdateOnClose
+        % "Save and close": what was changed in this window, and a session that was
+        % given to it and is not what its file holds, is saved to the session file,
+        % after BrainSTEM was updated, so that the file holds what BrainSTEM was
+        % sent. Without changes nothing is written and no request is made; a session
+        % that has no file yet is saved as it is.
+        % done is false when the session could not be saved and the caller does not
+        % take the edited session: the window then stays open, so that the edits are
+        % not lost. A caller that takes the session gets it, with a warning.
+        done = true; folder = '';
         if isfield(session.general,'basePath') && ischar(session.general.basePath), folder = session.general.basePath; end
         file = fullfile(folder,[session.general.name,'.session.mat']);
-        changed = ~isequaln(session,sessionAtOpen);
+        changed = givenDiffersFromFile || ~isequaln(session,sessionAtOpen);
         if ~changed && (isempty(folder) || isfile(file)), return; end
-        if changed, updateBrainstemOnClose; end
-        saveToBasepath;
+        % BrainSTEM is updated where the session is saved: not without its folder
+        if changed && isfolder(folder), updateBrainstemOnClose; end
+        [saved,reason] = saveToBasepath;
+        if saved, givenDiffersFromFile = false; return; end
+        if takesOutput
+            message = sprintf('The session was not saved: %s The edited session is returned.',reason);
+        else
+            done = false;
+            message = sprintf(['The session was not saved: %s\nThe window stays open, so that the changes are not lost. ', ...
+                'Save the session elsewhere with File > Save session file, or press Cancel to close without saving.'],reason);
+        end
+        try
+            MsgLog(message,4)
+        catch
+        end
     end
 
-    function saved = saveToBasepath
+    function [saved,reason] = saveToBasepath
         % Writes the session to its file in the basepath. saved is false, with a
-        % warning, when there is no such folder or the file cannot be written.
-        saved = false; folder = '';
+        % warning and the reason, when there is no such folder or the file cannot be
+        % written.
+        saved = false; reason = ''; folder = '';
         if isfield(session.general,'basePath') && ischar(session.general.basePath), folder = session.general.basePath; end
         file = fullfile(folder,[session.general.name,'.session.mat']);
         if isempty(folder) || ~isfolder(folder)
-            warning('gui_session:NotSaved','The session was not saved: its basepath is not a folder on this computer (%s). The edited session is returned.',folder);
+            reason = sprintf('its basepath is not a folder on this computer (%s).',folder);
+            warning('gui_session:NotSaved','The session was not saved: %s',reason);
             return
         end
         try
@@ -1321,7 +1352,8 @@ uiwait(UI.fig)
             disp(['Session saved: ',file])
             saved = true;
         catch exception
-            warning('gui_session:NotSaved','The session could not be saved to %s: %s',file,exception.message);
+            reason = sprintf('%s could not be written (%s).',file,regexprep(strtrim(exception.message),'\.$',''));
+            warning('gui_session:NotSaved','The session was not saved: %s',reason);
         end
     end
 
@@ -1379,7 +1411,7 @@ uiwait(UI.fig)
         importSessionStruct;
         if saveToBasepath
             message = [message,' Session file saved.'];
-            readBackFields; sessionAtOpen = session; sessionIn = session;
+            readBackFields; sessionAtOpen = session; sessionIn = session; givenDiffersFromFile = false;
         else
             message = [message,' The session file was not saved; close with Save and close to keep the changes and the link.'];
         end
@@ -1489,10 +1521,10 @@ uiwait(UI.fig)
         % does: a linked session, automatic updates on, and something changed here.
         % A copy saved elsewhere is not the session's file and sends nothing.
         ownFile = strcmp(fullfile(filepath1, filename1),fullfile(session.general.basePath,[session.general.name,'.session.mat']));
-        if ownFile && ~isequaln(session,sessionAtOpen), updateBrainstemOnClose; end
+        if ownFile && (givenDiffersFromFile || ~isequaln(session,sessionAtOpen)), updateBrainstemOnClose; end
         try
             save(fullfile(filepath1, filename1),'session','-v7.3','-nocompression');
-            if ownFile, sessionAtOpen = session; end
+            if ownFile, sessionAtOpen = session; givenDiffersFromFile = false; end
             MsgLog(['Session struct saved: ' fullfile(filepath1, filename1)],2)
         catch
             MsgLog(['Failed to save ',filename1,'. Location not available'],4)
@@ -1521,9 +1553,11 @@ uiwait(UI.fig)
 
     function CloseMetricsWindow
         readBackFields;
+        % Saved while the window is still open: when the session cannot be saved and
+        % only its file would hold the edits, the window stays, with the reason.
+        if ~pipelineStep && ~saveAndUpdateOnClose, return; end
         delete(UI.fig);
         statusExit = 1;
-        if ~pipelineStep, saveAndUpdateOnClose; end
         trackGoogleAnalytics('gui_session',1,'session',session); % Anonymous tracking of usage
     end
     
@@ -2464,6 +2498,8 @@ uiwait(UI.fig)
             fieldtoedit = find([UI.table.epochs.Data{:,1}]);
             session.epochs{end+1} = session.epochs{fieldtoedit};
             session.epochs{end}.name = [session.epochs{fieldtoedit}.name,'_duplicated'];
+            % The copy is a new epoch: it is not the BrainSTEM epoch of the original.
+            if isfield(session.epochs{end},'brainstemID'), session.epochs{end} = rmfield(session.epochs{end},'brainstemID'); end
             updateEpochsList
             addEpoch(length(session.epochs));
         else
@@ -3731,6 +3767,40 @@ value = entry.(name);
 if ischar(value), text = reshape(value,1,[]);
 elseif isstring(value) && isscalar(value), text = char(value);
 elseif isnumeric(value) && isscalar(value), text = num2str(value);
+end
+end
+
+function tf = differsFromItsFile(session)
+% Whether the session's file exists and holds another session than this one.
+% general.basePath is left out: it is set when a session is loaded.
+tf = false;
+try
+    file = fullfile(session.general.basePath,[session.general.name,'.session.mat']);
+    if ~isfile(file), return; end
+    stored = load(file,'session');
+    onFile = stored.session; given = session;
+    if isfield(onFile.general,'basePath'), onFile.general = rmfield(onFile.general,'basePath'); end
+    if isfield(given.general,'basePath'), given.general = rmfield(given.general,'basePath'); end
+    tf = ~isequaln(onFile,given);
+catch
+    % A file that cannot be read is not compared
+end
+end
+
+function session = withoutBrainstemIdentity(session)
+% The session without what says which BrainSTEM records it is: the link
+% (general.brainstem) and the ids of its epochs. For a session template, which is
+% loaded into other recordings. Which catalog design a probe is stays.
+if ~isstruct(session) || ~isscalar(session), return; end
+if isfield(session,'general') && isstruct(session.general) && isfield(session.general,'brainstem')
+    session.general = rmfield(session.general,'brainstem');
+end
+if isfield(session,'epochs') && iscell(session.epochs)
+    for index = 1:numel(session.epochs)
+        if isstruct(session.epochs{index}) && isfield(session.epochs{index},'brainstemID')
+            session.epochs{index} = rmfield(session.epochs{index},'brainstemID');
+        end
+    end
 end
 end
 

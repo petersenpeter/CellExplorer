@@ -7,7 +7,8 @@ function doc = localDocument(session)
 % microvolts, one-based channels and groups, wall-clock date/time text); conversion
 % to the BrainSTEM wire format happens when a payload is built. Unknown values
 % ('Unknown', NaN, text that cannot be read as an ISO date) are empty, so they are
-% never sent and never overwrite a value held in BrainSTEM.
+% never sent and never overwrite a value held in BrainSTEM. planSync keeps a date
+% that cannot be read from being replaced unseen.
 %
 %   doc.session   name, description, date_time ('yyyy-MM-dd HH:mm:ss'), projects and
 %                 datastorage (cell rows of names, from general.projects and
@@ -17,7 +18,9 @@ function doc = localDocument(session)
 %                 electrodeGroups (channels, label), channelTags (tag, channels, groups),
 %                 nUnits (empty: the session struct holds no unit count; planSync
 %                 takes it from its 'nUnits' option)
-%   doc.epochs    id (BrainSTEM id or ''), name, start, stop, index (position in session.epochs)
+%   doc.epochs    id (BrainSTEM id or ''), name, start, stop, index (position in session.epochs).
+%                 An id names one epoch: where a later epoch carries the id of an
+%                 earlier one (a copy), its id is ''
 %   doc.probes    the probe implants of the animal (animal.probeImplants): name,
 %                 designId (id of the BrainSTEM probe design, when the probe was
 %                 chosen from the BrainSTEM catalog), nChannels, nShanks. Not
@@ -66,7 +69,9 @@ if isfield(session,'epochs') && iscell(session.epochs)
     for index = 1:numel(session.epochs)
         epoch = session.epochs{index};
         if ~isstruct(epoch) || ~isscalar(epoch) || isempty(textValue(epoch,'name')), continue; end
-        doc.epochs(end+1) = struct('id',textValue(epoch,'brainstemID'),'name',textValue(epoch,'name'), ...
+        id = textValue(epoch,'brainstemID');
+        if any(strcmp({doc.epochs.id},id)), id = ''; end
+        doc.epochs(end+1) = struct('id',id,'name',textValue(epoch,'name'), ...
             'start',roundTime(numberValue(epoch,'startTime')),'stop',roundTime(numberValue(epoch,'stopTime')),'index',index);
     end
 end

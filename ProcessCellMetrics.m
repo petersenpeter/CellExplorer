@@ -170,20 +170,27 @@ elseif ~isempty(sessionStruct)
 end
 
 % If no session struct is provided it will look for a basename.session.mat file in the basepath and otherwise load the sessionTemplate and show the GUI gui_session
+% Whether the session was loaded from a file here ({'isNew',false}) or built from
+% the template because the folder has none ({'isNew',true}). ce.brainstem.loadSession
+% is told, instead of guessing it from the session's name.
+sessionOrigin = {};
 if ~exist('session','var')
     basename = basenameFromBasepath(basepath);
     if exist(fullfile(basepath,[basename,'.session.mat']),'file')
         dispLog(['Loading ',basename,'.session.mat from basepath'],basename);
         load(fullfile(basepath,[basename,'.session.mat']),'session');
         session.general.basePath = basepath;
+        sessionOrigin = {'isNew',false};
     elseif exist(fullfile(basepath,'session.mat'),'file')
         dispLog('Loading session.mat from basepath',basename);
         load(fullfile(basepath,'session.mat'),'session');
         session.general.basePath = basepath;
+        sessionOrigin = {'isNew',false};
     else
         cd(basepath)
         session = sessionTemplate(basepath);
         parameters.showGUI = true;
+        sessionOrigin = {'isNew',true};
     end
 end
 
@@ -192,7 +199,7 @@ end
 % no file yet takes what BrainSTEM holds for a session of its name. This never asks
 % anything and never stops the pipeline. Without the BrainSTEM client or a saved
 % BrainSTEM login nothing happens. See ce.brainstem.loadSession
-session = ce.brainstem.loadSession(session);
+session = ce.brainstem.loadSession(session,sessionOrigin{:});
 
 % If no arguments are given, the GUI is shown
 if nargin==0
@@ -295,6 +302,10 @@ if parameters.getWaveformsFromDat && (~isfield(spikes{1},'processinginfo') || ~i
 end
 
 spikes{1}.numcells = length(spikes{1}.times);
+% Whether these are the session's units as a count of them is understood: every
+% electrode group, the units labelled good, no raw clusters. An existing spikes
+% file is used as it was made, whatever this run's preferences say.
+wholeSpikeSet = spikesOfWholeSession(spikes{1});
 
 if ~isfield(spikes{1},'total')
     spikes{1}.total = cellfun(@(X) length(X),spikes{1}.times);
@@ -1606,10 +1617,10 @@ if parameters.saveMat
     % the pipeline; a session that is not linked is not touched. See ce.brainstem.update
     unitCount = [];
     if parameters.submitToBrainSTEM
-        if ~partOfSession && strcmp(parameters.saveAs,'cell_metrics') && isequal(preferences.loadSpikes.labelsToRead,{'good'})
+        if ~partOfSession && strcmp(parameters.saveAs,'cell_metrics') && isequal(preferences.loadSpikes.labelsToRead,{'good'}) && wholeSpikeSet
             unitCount = cell_metrics.general.cellCount;
         else
-            dispLog('The number of units is not sent to BrainSTEM: this run did not process the whole session (spikes, intervals, saveAs or spike labels differ from the default)',basename);
+            dispLog('The number of units is not sent to BrainSTEM: this run did not process the whole session (spikes, intervals, saveAs, spike labels or the electrode groups of the spikes file differ from the default)',basename);
         end
     end
     session = ce.brainstem.update(session,'nUnits',unitCount);
@@ -1688,6 +1699,21 @@ trackGoogleAnalytics('ProcessCellMetrics',2.1); % Anonymous tracking of usage
 
 end
 
+
+function tf = spikesOfWholeSession(spikes)
+% true unless the spikes struct says it was loaded with other labels than 'good',
+% from a part of the electrode groups, or as raw clusters (loadSpikes keeps what it
+% was called with in spikes.processinginfo.params).
+tf = true;
+if ~isfield(spikes,'processinginfo') || ~isstruct(spikes.processinginfo) || ~isfield(spikes.processinginfo,'params') ...
+        || ~isstruct(spikes.processinginfo.params)
+    return
+end
+params = spikes.processinginfo.params;
+tf = ~(isfield(params,'raw_clusters') && any(params.raw_clusters(:))) ...
+    && ~(isfield(params,'electrodeGroups') && isnumeric(params.electrodeGroups) && ~all(isnan(params.electrodeGroups(:)))) ...
+    && ~(isfield(params,'labelsToRead') && ~isequal(params.labelsToRead,{'good'}));
+end
 
 function spkExclu = setSpkExclu(metrics,parameters)
     if ismember(metrics,parameters.metricsToExcludeManipulationIntervals)

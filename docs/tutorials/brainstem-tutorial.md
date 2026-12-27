@@ -46,6 +46,7 @@ addpath('/your/path/to/brainstem_matlab_api_tools')
 ```m
 setenv('BRAINSTEM_API_TOKEN','<your personal access token>')
 ```
+The token is sent only to the server it belongs to: the one in `BRAINSTEM_API_URL`, or www.brainstem.org when that is not set. A session that is linked on another server uses a login made for that server.
 
 ## Send a recording to BrainSTEM
 
@@ -134,7 +135,7 @@ Once a session is linked to BrainSTEM (it has been synchronized once and saved),
 
 | When | What happens |
 |:-----|:-------------|
-| The session editor closes with **Save and close**, or saves with **File** → **Save session file** | Sent: what you changed in the editor and BrainSTEM did not change meanwhile (notes, date and time, channel tags, epoch names), and the recording details. The session file is saved at the same moment |
+| The session editor closes with **Save and close**, or saves with **File** → **Save session file** | Sent: what you changed in the editor and BrainSTEM did not change meanwhile (notes, date and time, channel tags, epoch names), and the recording details. The session file is saved at the same moment. If the file cannot be written, the window stays open and says why, so the edits are not lost |
 | NeuroScope2 saves the session metadata (**Session** → **Save metadata**, and on closing) | The same, for what you changed in NeuroScope2, such as the session notes and channel tags |
 | `ProcessCellMetrics` starts | Taken from BrainSTEM: what was changed only in BrainSTEM since the last synchronization |
 | `ProcessCellMetrics` saves the session file, when the run is done (`saveMat`) | Sent: the recording details (file name and format, number of channels and samples, sampling rate, least significant bit, electrode groups), the start and end of the epochs BrainSTEM already has, and what was changed only in the session. The number of units is sent only with `'submitToBrainSTEM',true` |
@@ -144,7 +145,7 @@ This happens without questions and can not stop your processing:
 - Only sessions that are linked are touched. Link a session once from a BrainSTEM menu or with `ce.brainstem.sync`. The one exception is a recording folder that has no session file yet: its new session is filled from the BrainSTEM session of the same name and linked to it, by `ProcessCellMetrics` and by the session editor alike. Nothing is sent at that moment, and one line says that the session was linked.
 - Only the login stored on your computer is used. If you are not signed in, one line says so and the processing goes on.
 - A value is taken or sent only where one side alone changed it. What both sides changed, a value that differs and was never synchronized, a new epoch and a data storage link are named and left to a synchronization you review. They are not forgotten when the Command Window is out of sight: the link keeps them, and the BrainSTEM menu and the General tab of the session editor show *Linked, 2 to review* until you have synchronized.
-- No record is created or deleted in BrainSTEM, and what the data files say (recording details, epoch times) is never taken from BrainSTEM.
+- No record is created or deleted in BrainSTEM, and what the data files say (recording details, epoch times) is never taken from BrainSTEM. An epoch that was renamed in BrainSTEM keeps that name when its times are sent, and the session takes the name the next time it is loaded.
 - A problem is reported as one warning. If BrainSTEM cannot be reached, it is not tried again for ten minutes, so a run does not wait for it at every step. Nothing is lost: the next update compares again and sends what differs then.
 
 When `ProcessCellMetrics` shows the session editor before a run, the editor is a step of that run: its button reads **Run**, and nothing is saved or sent at that point. What you adjust there applies to the run, and the session file is saved, and BrainSTEM updated, when the run is done.
@@ -296,6 +297,7 @@ Other fields on the General tab (session type, duration, location, experimenters
 ## Rules to know
 
 - **Names identify records.** Until a session is linked, it is found by `general.name`: first as the session's *name in data storage* in BrainSTEM, then as its name. The animal is found by `animal.name`. If several sessions match, nothing is guessed, and if none does, no session is created beside one that may exist under another name: in the windows you choose among the animal's sessions, in a script you pass `'sessionId'`.
+- **A link belongs to one recording.** A session template does not carry the link, and an epoch duplicated in the session editor is a new epoch, not the BrainSTEM epoch of the original.
 - **A link belongs to one server.** A session linked on one BrainSTEM server is refused on another, so a session from a test server is not sent to the production server by mistake. You are asked before the link is replaced (`'relink',true` in a script).
 - **No record is deleted, and nothing is erased.** An epoch removed on one side stays on the other, and an empty value never replaces a known one.
 - **Notes are compared line by line.** Select the *Session notes* row to see the session file's notes and BrainSTEM's side by side, with the lines that differ highlighted. Choose *Merge* to keep every line of both; the merged text is shown and you can edit it before you apply. Merging notes is never proposed on its own.
@@ -303,7 +305,8 @@ Other fields on the General tab (session type, duration, location, experimenters
 - **Species and strains must exist in BrainSTEM.** They are matched by scientific or popular name (`Rat` matches *Rattus norvegicus*), whatever the case, spaces and punctuation (`Long Evans` matches *Long-Evans*). New taxonomy entries are requested in BrainSTEM, not created from CellExplorer.
 - **Projects and data storages must exist in BrainSTEM.** They are matched by exact name and never created from CellExplorer. A data storage named in the session file is linked to the session when BrainSTEM has one of that name; a name that is not found is reported and left out. To remove a data storage from a session, or to change the projects of an existing session, do it in BrainSTEM.
 - **A recording needs a probe in BrainSTEM.** If the animal has one electrophysiology probe, it is used. With several, the ones of the probe design the session file names are used, else you choose. With none, the probe is created of the design of the session file's probe implant; without such an implant you can add it in BrainSTEM or let a minimal probe record be created.
-- **Dates must be ISO dates** (`yyyy-mm-dd`). Other spellings are reported and not sent.
+- **Dates must be ISO dates** (`yyyy-mm-dd`), with a time as `HH:mm` or `HH:mm:ss`. Other spellings are reported and not sent, and BrainSTEM's date does not take their place unless you choose *Get from BrainSTEM* in a review.
+- **Records you cannot read are left out.** A session can belong to a project, be linked to a data storage or have an animal that your login may not read. That field is then not compared, a note says so, and the rest is synchronized.
 - **Changed on both sides** means the field is skipped unless you choose a side, or merge it where it can be merged.
 - **Differences in the animal are not sent.** BrainSTEM holds the animal record, so where the session file differs, BrainSTEM's value is proposed for the session. If the session file is right, skip the row and correct the animal in BrainSTEM.
 
@@ -321,6 +324,7 @@ Other fields on the General tab (session type, duration, location, experimenters
 | BrainSTEM was not updated: ... you are not signed in | The processing pipeline found a linked session and no stored login. Sign in once from a BrainSTEM menu |
 | BrainSTEM was not updated: ... could not be reached a moment ago | BrainSTEM did not answer, and is left alone for ten minutes so that processing does not wait for it. Nothing is lost: the next update sends what differs then |
 | Not sent, because they need a review: ... | The values differ from BrainSTEM's and either both sides changed them or they were never synchronized. Choose **BrainSTEM** → **Synchronize with BrainSTEM...** once; after that they are kept up to date automatically |
+| The session was not saved: ... | The session editor could not write the session file (a read-only or disconnected folder). Opened from CellExplorer, the window stays open: make the folder writable and press **Save and close** again, or save a copy elsewhere from the **File** menu |
 | The session file changed while it was being synchronized | Another program saved the session file after it was read. Nothing was overwritten; synchronize again |
 | A BrainSTEM write failed ... Already written, and not undone | Part of the plan was sent before the error. The message lists what was written. Correct the cause and synchronize again; the records are found by name and not created twice |
 

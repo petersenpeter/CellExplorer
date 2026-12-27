@@ -19,7 +19,9 @@ items = plan.items; remote = plan.remote; local = plan.local; options = plan.opt
 pushes = items(ismember({items.action},{'push','merge'}));   % a merge sends its side too
 if isempty(pushes), return; end
 keys = {pushes.key};
-use.createSubject = isempty(remote.subject);
+% An animal that the session has and this login cannot read is not created again.
+subjectHidden = any(strcmp(remote.unreadable,'subject.'));
+use.createSubject = isempty(remote.subject) && ~subjectHidden;
 use.createSession = isempty(remote.session);
 use.projects = cellfun(@(record) record.id,remote.projects,'UniformOutput',false);
 
@@ -50,7 +52,10 @@ if ~use.createSession && any(strcmp(keys,'session.datastorage')) && ~isempty(rem
     creates{end+1} = sprintf('Link to data storage "%s"',strjoin(remote.storageNames,'", "'));
 end
 
-if any(strncmp(keys,'ephys.',6)) && isempty(remote.acquisition)
+if any(strncmp(keys,'ephys.',6)) && isempty(remote.acquisition) && subjectHidden
+    missing(end+1) = need('subjectAccess',['A recording needs a probe of the animal, and the animal of the BrainSTEM ', ...
+        'session cannot be read with your login. Ask for access to the animal''s project in BrainSTEM.'],{});
+elseif any(strncmp(keys,'ephys.',6)) && isempty(remote.acquisition)
     use.createAcquisition = true;
     creates{end+1} = 'Extracellular electrophysiology recording';
     names = cellfun(@(record) textValue(record,'name'),remote.interfaces,'UniformOutput',false);

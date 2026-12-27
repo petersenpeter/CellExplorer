@@ -20,6 +20,13 @@ function messages = trackGoogleAnalytics(appName,appVersion,varargin)
 % not tried again in this MATLAB session, so being offline costs one short wait
 % and not one at every window and every run. No error is ever raised.
 
+% The secret below is not confidential and cannot be: it ships with this open
+% source code, as it must for the events to be accepted. With it and the
+% measurement ID anyone can add made-up events to the usage counts, and nothing
+% else; it gives no access to the Google Analytics account or its data. If the
+% counts are ever tampered with, make a new secret for the data stream (Google
+% Analytics > Admin > Data streams > Measurement Protocol API secrets), put it here
+% and delete the old one.
 measurementID = 'G-24P4FDXT7E';         % the web data stream 
 apiSecret = 'YxNxOvbbQLSlVYBsFHC2Xg';   % Measurement Protocol API secret of that data stream.
 server = 'https://www.google-analytics.com';

@@ -219,8 +219,11 @@ result = struct('session',session,'changed',false,'written',{written},'items',it
 linked = ~isempty(remote.session);
 if linked
     % Read back what BrainSTEM now holds; it is the base for the next comparison.
-    link.session = remote.session.id; link.subject = ''; link.dataAcquisition = '';
-    if ~isempty(remote.subject), link.subject = remote.subject.id; end
+    % The animal's id stays while the animal only cannot be read with this login.
+    link.session = remote.session.id; link.dataAcquisition = '';
+    if ~isempty(remote.subject), link.subject = remote.subject.id;
+    elseif ~any(strcmp(remote.unreadable,'subject.')), link.subject = '';
+    end
     if ~isempty(remote.acquisition), link.dataAcquisition = remote.acquisition.id; end
     localNow = ce.brainstem.localDocument(candidate);
     localNow.ephys.nUnits = plan.local.ephys.nUnits;

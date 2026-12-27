@@ -20,6 +20,8 @@ function [session,report] = autoSync(session,varargin)
 % create a record (a new epoch, a data storage link), and a value that differs
 % from BrainSTEM's and has never been synchronized. Those are named in the report
 % and kept in the session's link, where ce.brainstem.linkStatus reads them.
+% An epoch that was renamed in BrainSTEM keeps that name: only its times are sent,
+% and ce.brainstem.loadSession takes the name the next time the session is loaded.
 %
 %   'nUnits'   number of single units kept after spike sorting and curation; sent
 %              to the BrainSTEM standard field nUnits of the recording
@@ -84,7 +86,7 @@ try
     serverPause(api.url,[]);
 
     % Only on records BrainSTEM already has.
-    left = {};
+    left = {}; renamed = struct('key',{},'local',{},'remote',{}); bothRenamed = {};
     units = plan.items(strcmp({plan.items.key},'ephys.nUnits'));
     if ~isempty(units) && strcmp(units.action,'skip') && strcmp(units.forbidden,'push') && ~strcmp(units.state,'same')
         left{end+1} = units.rule;
@@ -105,6 +107,19 @@ try
             send = false;
             left{end+1} = 'BrainSTEM has no extracellular recording for this session yet. Synchronize once from a BrainSTEM menu.'; %#ok<AGROW>
         end
+        % The times of an epoch are the session file's, its name is not: a name that
+        % BrainSTEM changed since the last synchronization is not written over. The
+        % epoch is sent under BrainSTEM's name, and the names kept at the last
+        % synchronization stay (below), so that the rename still reads as a change.
+        if send && strncmp(entry.key,'epoch:',6) && ~isempty(entry.remote)
+            previous = plan.link.base(strcmp({plan.link.base.key},entry.key));
+            if ~isempty(previous) && isstruct(previous(1).local) && isstruct(previous(1).remote) ...
+                    && ~strcmp(entry.remote.name,previous(1).remote.name) && ~strcmp(entry.local.name,entry.remote.name)
+                renamed(end+1) = struct('key',entry.key,'local',previous(1).local.name,'remote',previous(1).remote.name); %#ok<AGROW>
+                if ~strcmp(entry.local.name,previous(1).local.name), bothRenamed{end+1} = entry.label; end %#ok<AGROW>
+                plan.items(index).local.name = entry.remote.name;
+            end
+        end
         % Nothing is ever taken from BrainSTEM here, and nothing merged.
         if send, plan.items(index).action = 'push';
         elseif ~strcmp(entry.action,'none'), plan.items(index).action = 'skip';
@@ -112,7 +127,8 @@ try
     end
     % What differs in the session and is not sent is named, and kept in the link,
     % so that an edit is never silently left behind.
-    waiting = reviewWaiting(plan.items);
+    % An epoch that was renamed on both sides is sent with its times only.
+    waiting = unique([reviewWaiting(plan.items),bothRenamed],'stable');
     report.waiting = waiting;
     review = '';
     if ~isempty(waiting)
@@ -150,6 +166,12 @@ try
     if result.changed
         session = result.session;
         if unseen, session.general.brainstem.updated_at = since; end
+        for index = 1:numel(renamed)
+            kept = find(strcmp({session.general.brainstem.base.key},renamed(index).key),1);
+            if isempty(kept), continue; end
+            session.general.brainstem.base(kept).local.name = renamed(index).local;
+            session.general.brainstem.base(kept).remote.name = renamed(index).remote;
+        end
     end
     session = reviewNote(session,waiting,[]);
     unsent = [left(contains(left,'nUnits')),result.notes(contains(result.notes,'number of units was not sent'))];

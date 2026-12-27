@@ -106,14 +106,33 @@ if any(units) && ~isempty(remote.unitsProblem)
     items(units).forbidden = 'push'; items(units).rule = remote.unitsProblem;
     if strcmp(items(units).action,'push'), items(units).action = 'skip'; items(units).note = remote.unitsProblem; end
 end
+% What BrainSTEM gave only in part is not compared: taking such a list would drop
+% names from the session file, and sending it could add what is already there.
+for index = 1:numel(remote.unreadable)
+    items = items(~strncmp({items.key},remote.unreadable{index},numel(remote.unreadable{index})));
+end
 if isempty(remote.session) && strcmp(options.direction,'pull')
     notes{end+1} = sprintf('BrainSTEM has no session with the name or storage name "%s" that you can read.',local.session.name);
 end
-unreadable = {'date','session.date_time',local.session.date_time; 'birthDate','subject.birth_date',local.subject.birth_date};
-sources = {textValue(part(session,'general'),'date'),textValue(part(session,'animal'),'birthDate')};
-for row = 1:2
-    if ~isempty(sources{row}) && isempty(unreadable{row,3})
-        notes{end+1} = sprintf('"%s" is not an ISO date (yyyy-mm-dd) and is not sent.',sources{row}); %#ok<AGROW>
+% A date or time the session holds in a spelling that cannot be read is not an
+% empty value: it is not sent, and BrainSTEM's value does not take its place
+% unless a review says so.
+general = part(session,'general');
+unreadable = {'session.date_time',local.session.date_time,strtrim([textValue(general,'date'),' ',textValue(general,'time')]), ...
+    'an ISO date (yyyy-mm-dd) with a time (HH:mm or HH:mm:ss)'; ...
+    'subject.birth_date',local.subject.birth_date,textValue(part(session,'animal'),'birthDate'),'an ISO date (yyyy-mm-dd)'};
+for row = 1:size(unreadable,1)
+    if isempty(unreadable{row,3}) || ~isempty(unreadable{row,2}), continue; end
+    notes{end+1} = sprintf('"%s" is not %s and is not sent.',unreadable{row,3},unreadable{row,4}); %#ok<AGROW>
+    held = strcmp({items.key},unreadable{row,1});
+    if any(held) && ~strcmp(items(held).state,'same')
+        % Taken only where that was asked for: a one-way 'pull', or 'resolve','remote'.
+        asked = strcmp(options.direction,'pull') || (strcmp(options.direction,'both') && strcmp(options.resolve,'remote'));
+        items(held).state = 'conflict';
+        items(held).action = 'skip';
+        if asked && ~isempty(items(held).remote) && ~strcmp(items(held).forbidden,'pull'), items(held).action = 'pull'; end
+        items(held).note = sprintf(['The session file holds "%s", which is not %s, so the two cannot be compared. ', ...
+            'Correct it in the session, or get BrainSTEM''s value.'],unreadable{row,3},unreadable{row,4});
     end
 end
 

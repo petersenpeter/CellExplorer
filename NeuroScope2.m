@@ -5153,6 +5153,7 @@ end
         UI.data.basename = basename;
         cd(UI.data.basepath)
         
+        loadedHere = ~isfield(data,'session');
         if ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.session.mat']),'file')
             data.session = loadSession(UI.data.basepath,UI.data.basename);
         elseif ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.xml']),'file')
@@ -5162,8 +5163,10 @@ end
         end
         
         % The session as it was loaded, to tell later whether its metadata was changed
-        % here (see updateBrainstemFromSession)
-        UI.brainstemSnapshot = data.session;
+        % here (see updateBrainstemFromSession). Kept when the data is set up again
+        % for the session that is open (after the session editor): what was edited
+        % here before still counts as a change, until it is sent.
+        if loadedHere || ~isfield(UI,'brainstemSnapshot'), UI.brainstemSnapshot = data.session; end
         
         % Loading preferences from session struct
         try

@@ -4,10 +4,14 @@ function remote = readRemote(api,local,link,options,projectNames)
 % session's name as BrainSTEM's name in data storage, then as its name; an unlinked
 % animal by its name. Several candidates are an error or a recorded ambiguity,
 % never a guess.
+% A session lists the ids of all its projects, data storages and animals, also of
+% the ones this login may not read. Such a record is left out with a note, and
+% remote.unreadable names what is then known only in part ('session.projects',
+% 'session.datastorage', 'subject.'): planSync does not compare those fields.
 remote = struct('session',[],'subject',[],'species',{{}},'strain',{{}},'speciesId','','strainId','', ...
     'acquisition',[],'acquisitionCount',0,'epochs',{{}},'interfaces',{{}},'interfaceDesigns',{{}},'projects',{{}}, ...
     'projectChoices',{{}},'notes',{{}},'sessionProjects',{{}},'sessionStorages',{{}},'storageIds',{{}},'storageNames',{{}}, ...
-    'unitsProblem','');
+    'unitsProblem','','unreadable',{{}});
 
 if ~isempty(options.sessionId)
     remote.session = getRecord(api,'session',options.sessionId);
@@ -38,8 +42,19 @@ end
 
 % Projects and data storages of the session, by name.
 if ~isempty(remote.session)
-    remote.sessionProjects = sort(relatedNames(api,'project',remote.session,'projects'));
-    remote.sessionStorages = relatedNames(api,'datastorage',remote.session,'datastorage');
+    [names,hidden] = relatedNames(api,'project',remote.session,'projects');
+    remote.sessionProjects = sort(names);
+    if hidden > 0
+        remote.unreadable{end+1} = 'session.projects';
+        remote.notes{end+1} = sprintf(['The BrainSTEM session belongs to %d project(s) that you cannot read, so its ', ...
+            'projects are not compared.'],hidden);
+    end
+    [remote.sessionStorages,hidden] = relatedNames(api,'datastorage',remote.session,'datastorage');
+    if hidden > 0
+        remote.unreadable{end+1} = 'session.datastorage';
+        remote.notes{end+1} = sprintf(['The BrainSTEM session links %d data storage(s) that you cannot read, so its ', ...
+            'data storages are not compared.'],hidden);
+    end
 end
 % Data storages the session file names and the session does not link yet, found
 % by exact name. A data storage is never created from here.
@@ -59,12 +74,20 @@ end
 
 subjectIds = {};
 if ~isempty(remote.session) && isfield(remote.session,'subjects'), subjectIds = idList(remote.session.subjects); end
-if ~isempty(subjectIds)
-    subjects = cellfun(@(id) getRecord(api,'subject',id),subjectIds,'UniformOutput',false);
+subjects = cellfun(@(id) readable(api,'subject',id),subjectIds,'UniformOutput',false);
+hidden = cellfun(@isempty,subjects);
+subjects = subjects(~hidden); readableIds = subjectIds(~hidden);
+if ~isempty(subjectIds) && isempty(subjects)
+    % The session has an animal, and it is not this login's to read: it is not
+    % looked up by name, compared or created.
+    remote.unreadable{end+1} = 'subject.';
+    remote.notes{end+1} = 'The animal of the BrainSTEM session cannot be read with your login, so it is not compared.';
+elseif ~isempty(subjects)
     names = cellfun(@(record) textValue(record,'name'),subjects,'UniformOutput',false);
-    pick = find(strcmp(subjectIds,link.subject));
+    pick = find(strcmp(readableIds,link.subject));
     if isempty(pick), pick = find(strcmp(names,local.subject.name)); end
-    if isempty(pick) && numel(subjects) == 1, pick = 1; end
+    % The only animal of the session is the one; not so the only one that can be read.
+    if isempty(pick) && numel(subjectIds) == 1, pick = 1; end
     if numel(pick) ~= 1
         error('ce:brainstem:AmbiguousSubject', ...
             'The BrainSTEM session has %d subjects and none is named "%s".',numel(subjects),local.subject.name);
@@ -184,13 +207,30 @@ if numel(names) > 12, more = sprintf(' and %d more',numel(names)-12); names = na
 text = sprintf('The ones you can read there: %s%s.',strjoin(names,', '),more);
 end
 
-function names = relatedNames(api,model,record,field)
+function [names,hidden] = relatedNames(api,model,record,field)
 % Names of the records a relation lists, in the order BrainSTEM gives them.
-names = cell(1,0);
+% hidden counts the listed records that this login cannot read.
+names = cell(1,0); hidden = 0;
 if ~isfield(record,field), return; end
 ids = idList(record.(field));
 for index = 1:numel(ids)
-    names{end+1} = textValue(getRecord(api,model,ids{index}),'name'); %#ok<AGROW>
+    related = readable(api,model,ids{index});
+    if isempty(related), hidden = hidden + 1; else, names{end+1} = textValue(related,'name'); end %#ok<AGROW>
+end
+end
+
+function record = readable(api,model,id)
+% One record by id; [] when BrainSTEM does not give it to this login (not found,
+% or not permitted). Any other failure, such as a server that cannot be reached,
+% is raised.
+record = [];
+try
+    record = getRecord(api,model,id);
+catch exception
+    % The status 403 or 404, or the server's words; never digits inside the record's id.
+    if isempty(regexpi(exception.message,'(?<![\w-])40[34](?![\w-])|not found|forbidden|permission|did not return','once'))
+        rethrow(exception);
+    end
 end
 end
 

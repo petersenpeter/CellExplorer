@@ -88,6 +88,53 @@ verifyEqual(t,edited.general.notes,stored.session.general.notes);
     end
 end
 
+function testASessionThatIsNotWhatItsFileHoldsIsSavedWithoutAnEdit(t)
+session = t.TestData.session; file = t.TestData.file;
+% As its file holds it, and nothing edited: the file is not written. A variable
+% added to the file would be gone if it were.
+marker = true; save(file,'marker','-append'); %#ok<NASGU>
+user(@(fig) press(fig,'Save and close'));
+[~,~,status] = gui_session(session);
+verifyEqual(t,status,1); verifyTrue(t,ismember('marker',who('-file',file)));
+% Changed by the caller before the window opened, as sessionTemplate does when it
+% reads the metadata files again: saved, also without an edit in the window.
+session.general.notes = 'Set by the caller';
+user(@(fig) press(fig,'Save and close'));
+[returned,~,status] = gui_session(session);
+stored = load(file,'session');
+verifyEqual(t,status,1); verifyFalse(t,ismember('marker',who('-file',file)));
+verifyEqual(t,stored.session.general.notes,'Set by the caller');
+verifyEqual(t,returned.general.notes,'Set by the caller');
+end
+
+function testTheWindowStaysOpenWhenOnlyTheFileWouldHoldTheEdits(t)
+file = t.TestData.file; stored = load(file,'session');
+fileattrib(file,'-w'); writable = onCleanup(@() fileattrib(file,'+w'));
+seen = struct('open',false);
+% Opened on the file and without an output, as CellExplorer opens it: the session
+% cannot be saved, and the window stays, so that the edits are not lost.
+lastwarn('');
+user(@editAndSave);
+gui_session(file);
+[~,id] = lastwarn;
+verifyTrue(t,seen.open); verifyEqual(t,id,'gui_session:NotSaved');
+verifyEqual(t,load(file,'session'),stored);
+% A caller that takes the session gets the edits, with the warning.
+lastwarn('');
+user(@editAndSave);
+[edited,~,status] = gui_session(t.TestData.session);
+[~,id] = lastwarn;
+verifyEqual(t,status,1); verifyFalse(t,seen.open); verifyEqual(t,id,'gui_session:NotSaved');
+verifyEqual(t,edited.general.notes,['First line',newline,'Kept']);
+verifyEqual(t,load(file,'session'),stored);
+    function editAndSave(fig)
+        set(findall(fig,'Style','edit','Max',200),'String',{'First line';'Kept'});
+        button = findall(fig,'Tag','ceSessionOk');
+        feval(get(button,'Callback'),button,[]);
+        seen.open = ishandle(fig) && strcmp(get(fig,'waitstatus'),'waiting');
+    end
+end
+
 % ---------------------------------------------------------------------------
 
 function parameters = runParameters(session)

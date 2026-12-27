@@ -14,6 +14,11 @@ function api = connect(varargin)
 % this computer for that server, then (interactive only) the client's browser
 % login. Noninteractive calls never open a browser or a dialog.
 %
+% BRAINSTEM_API_TOKEN belongs to the server in BRAINSTEM_API_URL (default
+% https://www.brainstem.org/) and is sent to that server only. For any other
+% 'url', such as the server a session file's link names, only a 'token' argument
+% or a login made for that server is used.
+%
 % The returned struct is the only network boundary of this package:
 %   api.url                      server address with a trailing slash
 %   api.load(model,Name,Value)   read records ('id', 'filter', 'load_all')
@@ -33,10 +38,14 @@ if isempty(which('brainstem.load')) || isempty(which('brainstem.save'))
         ['The BrainSTEM MATLAB client is not on the path. Get it from ', ...
         'https://github.com/brainstem-org/brainstem_matlab_api_tools and add its folder to the MATLAB path.']);
 end
-[url,token] = brainstem.env_defaults();
-if ~isempty(p.Results.url), url = char(p.Results.url); end
-if ~isempty(p.Results.token), token = char(p.Results.token); end
-if isempty(url) || url(end) ~= '/', url = [url,'/']; end
+[ownUrl,ownToken] = brainstem.env_defaults();
+ownUrl = withSlash(char(ownUrl)); url = ownUrl;
+if ~isempty(p.Results.url), url = withSlash(char(p.Results.url)); end
+% The environment's token is a credential for the environment's server. A url from
+% elsewhere (a session file's link) never receives it.
+elsewhere = ~strcmpi(url,ownUrl);
+token = char(p.Results.token);
+if isempty(token) && ~elsewhere, token = char(ownToken); end
 if p.Results.anonymous
     % No token is sent, so no login can be started; the public portal only.
     open = struct('url',url,'token','');
@@ -53,6 +62,15 @@ if isempty(token) && ~p.Results.interactive
             'set BRAINSTEM_API_TOKEN or pass ''token''; noninteractive calls do not open a login.'],url);
     end
 end
+if isempty(token) && elsewhere
+    % The client would send the environment's token to this server too, so the login
+    % is taken from what it saved for this server, or made for it in the browser.
+    token = savedToken(url);
+    if isempty(token) && ~isempty(which('brainstem.get_token')), token = char(brainstem.get_token(url)); end
+    if isempty(token)
+        error('ce:brainstem:NotAuthenticated','BrainSTEM login to %s was not completed.',url);
+    end
+end
 if isempty(token)
     client = BrainstemClient('url',url); % saved login, or browser login
     token = client.token;
@@ -64,6 +82,10 @@ settings = struct('url',url,'token',token);
 api = struct('url',url, ...
     'load',@(model,varargin) brainstem.load('model',model,'settings',settings,varargin{:}), ...
     'save',@(model,data) saveRecord(model,data,settings));
+end
+
+function url = withSlash(url)
+if isempty(url) || url(end) ~= '/', url = [url,'/']; end
 end
 
 function output = readOnly(varargin) %#ok<STOUT>
