@@ -7,6 +7,8 @@ function STATEints = stateEpisode(STATEints,maxintdur,minSTATEdur)
 %   minSTATEdur shortest episode that is kept
 %
 % From Buzcode (IDStateEpisode). DLevenstein.
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 STATEints = mergeSeparatedInts(STATEints,maxintdur);
 STATElengths = STATEints(:,2)-STATEints(:,1);

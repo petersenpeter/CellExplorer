@@ -30,6 +30,8 @@ function [ INT,IDX_new ] = idxToInts( IDX ,varargin)
 %
 % From Buzcode (bz_IDXtoINT).
 %DLevenstein 2015-16
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 %%
 p = inputParser;
 addParameter(p,'statenames',[],@iscell)

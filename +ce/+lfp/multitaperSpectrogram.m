@@ -9,6 +9,8 @@ function [y, f, t, phi, FStats] = multitaperSpectrogram(varargin)
 % Partha Mitra, modified by Ken Harris, adapted for long files and phase by
 % Anton Sirota.
 %
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
+%
 %function [yo, fo, to, phi, FStats]=mtchglong(x,nFFT,Fs,WinLength,nOverlap,NW,Detrend,nTapers,FreqRange);
 % Multitaper Time-Frequency Cross-Spectrum (cross spectrogram)
 % for long files - splits data into blockes to save memory

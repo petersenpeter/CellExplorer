@@ -32,6 +32,8 @@ function [SleepScoreMetrics,StatePlotMaterials] = stateMetrics(session,SleepScor
 %   StatePlotMaterials      spectrograms for the figures and SleepScope
 %
 % From Buzcode (ClusterStates_GetMetrics). DLevenstein.
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 %% Params
 p = inputParser;

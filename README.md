@@ -8,3 +8,6 @@ Peter C. Petersen, Joshua H. Siegle, Nicholas A. Steinmetz, Sara Mahallati, Gyö
 
 ### Video demonstration
 https://www.youtube.com/watch?v=GR1glNhcGIY
+
+### License
+CellExplorer is released under the BSD 3-Clause license (see `LICENSE`). Files that come from other projects keep the license of their source, which is stated in the file. The sleep scoring (`scoreSleepStates`, `SleepScope`, and the files listed in `+ce/+sleep/UPSTREAM.md`) comes from [Buzcode](https://github.com/buzsakilab/buzcode) and is under the GNU General Public License v3.

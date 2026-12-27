@@ -9,7 +9,7 @@ nav_order: 5
 
 CellExplorer scores sleep states (wake, NREM and REM) from the LFP of a session with `scoreSleepStates`, and shows them in `SleepScope`, a graphical interface where the scoring is inspected and edited against spectrograms, a motion signal, the LFP and other data of the session.
 
-Both come from the [Buzcode toolbox](https://github.com/buzsakilab/buzcode), where they are `SleepScoreMaster` (Dan Levenstein and Brendon Watson) and `TheStateEditor` (Andres Grosmark, with improvements by Brendon Watson and Dan Levenstein). The method is described in Watson, Levenstein, Greene, Gelinas and Buzsáki, Neuron 2016. In CellExplorer they use the [session struct](https://cellexplorer.org/datastructure/data-structure-and-format/#session-metadata) for metadata and do not need Buzcode. Results are the same as those of Buzcode, and files written by Buzcode are read.
+Both come from the [Buzcode toolbox](https://github.com/buzsakilab/buzcode), where they are `SleepScoreMaster` (Dan Levenstein and Brendon Watson) and `TheStateEditor` (Andres Grosmark, with improvements by Brendon Watson and Dan Levenstein). The method is described in Watson, Levenstein, Greene, Gelinas and Buzsáki, Neuron 2016. In CellExplorer they use the [session struct](https://cellexplorer.org/datastructure/data-structure-and-format/#session-metadata) for metadata and do not need Buzcode. Results are the same as those of Buzcode, and files written by Buzcode are read. Like Buzcode, these files are under the GNU General Public License v3; the rest of CellExplorer is under the BSD 3-Clause license.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -53,6 +53,8 @@ See `help scoreSleepStates` for all options.
 | `basename.SleepScoreLFP.LFP.mat` | LFP of the two channels picked |
 | `basename.EMGFromLFP.LFP.mat` | Muscle tone estimated from the LFP |
 | `StateScoreFigures` | Folder with summary figures of the scoring |
+
+`ProcessCellMetrics` calculates its state metrics (firing rate, CV2 and burst index of each cell) for the states and for the episodes of this file, for example `firingRate_NREMstate` and `firingRate_NREMepisode`.
 
 ## Opening SleepScope
 ```m

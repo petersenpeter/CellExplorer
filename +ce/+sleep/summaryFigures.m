@@ -16,6 +16,8 @@ function summaryFigures(SleepState,session,showFigures)
 %   showFigures     (default: false) keep the figures open and visible
 %
 % From Buzcode (ClusterStates_MakeFigure). DLevenstein and BWatson.
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 if ~exist('showFigures','var') || isempty(showFigures)
     showFigures = false;

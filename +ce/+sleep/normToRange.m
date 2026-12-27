@@ -14,6 +14,8 @@ function [ normdata ] = normToRange(data,range,databounds)
 %
 % From Buzcode (bz_NormToRange).
 %DLevenstein 2019
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 %%
 if isempty(data); normdata = []; return; end
 

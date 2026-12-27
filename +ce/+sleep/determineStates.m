@@ -18,6 +18,8 @@ function [ints, idx, MinTimeWindowParms] = determineStates(...
 %   idx     .states (1 WAKE, 3 NREM, 5 REM, 0 none), .timestamps, .statenames
 %
 % From Buzcode (ClusterStates_DetermineStates). DLevenstein and BWatson.
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 %% Basic parameters
 % Min Win Parameters (s)

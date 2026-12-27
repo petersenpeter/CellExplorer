@@ -8,6 +8,8 @@ function normdata = modifiedZscore(data)
 %
 % From Buzcode (NormToInt with the 'modZ' option, which is the only one the
 % sleep scoring uses). DLevenstein, Summer 2016.
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 intmedian = nanmedian(data);
 intMAD = mad(data,[],1);

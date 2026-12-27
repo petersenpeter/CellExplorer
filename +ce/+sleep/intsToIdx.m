@@ -22,6 +22,8 @@ function [ IDX,timestamps ] = intsToIdx(INT,varargin)
 %   timestamps
 %
 % From Buzcode (bz_INTtoIDX).
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 %DLevenstein 2015
 %Updated 2018 for buzcode
 %% DEV

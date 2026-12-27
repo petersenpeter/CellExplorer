@@ -14,6 +14,8 @@ function [y, A] = whiten(x,varargin)
 % The model is fitted with ARfit by Tapio Schneider and Arnold Neumaier
 % (ACM Trans. Math. Softw. 27, 2001), included below.
 %
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
+%
 
 %artype =2; %Signal processing toolbox
 artype =1; %arfit toolbox, (crushes sometimes with old version and single data type)

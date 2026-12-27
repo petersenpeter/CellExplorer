@@ -34,6 +34,8 @@ function [specslope,spec] = powerSpectrumSlope(lfp,winsize,dt,varargin)
 % From Buzcode (bz_PowerSpectrumSlope). Left out here: the wavelet spectrogram,
 % saving to a file and the summary figure, none of which the sleep scoring uses.
 %
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
+%
 %DLevenstein 2018
 %with IRASA code modified from R. Hardstone & W. Munoz - 2019
 %%

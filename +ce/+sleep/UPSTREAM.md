@@ -21,7 +21,9 @@ The sleep state scoring pipeline (`scoreSleepStates`) and the state editor (`Sle
 ## Licence
 
 Buzcode is distributed under the GNU General Public License v3. The files listed below are under that
-licence, not under CellExplorer's BSD 3-Clause licence. A copy of the GPL is in `LICENSE` in this folder.
+licence, not under CellExplorer's BSD 3-Clause licence, and say so in their header. A copy of the GPL is in
+`LICENSE` in this folder. The rest of CellExplorer keeps its BSD 3-Clause licence; the two can be
+distributed together, and whoever passes on CellExplorer with these files has to follow the GPL for them.
 
 ## Files
 
@@ -79,7 +81,9 @@ The scoring pipeline (`scoreSleepStates` and `ce.sleep`):
   for a signal with NaN values: it changes from a moving average to a local linear fit (LOWESS) and fills
   the gaps, which is how the slow wave and theta signals have been smoothed all along.
 - Episodes, packets and microarousals are kept in the states file (`SleepState.episodes`). The separate
-  `SleepStateEpisodes.states.mat` is written only for a session that already has one.
+  `SleepStateEpisodes.states.mat` is written only for a session that already has one. `ProcessCellMetrics`
+  takes its state metrics from `SleepState.episodes` under the same names as from that file
+  (`firingRate_NREMepisode`, `cv2_MA`, ...), and uses the states file when a session has both.
 - Removed: the `'savedir'` option (only one of the files followed it), the accelerometer motion source (its
   function is not in Buzcode), tagging the picked channels in the metadata, the bootstrapped dip test of
   `bz_BimodalThresh`, and the wavelet, saving and figure options of `bz_PowerSpectrumSlope`.

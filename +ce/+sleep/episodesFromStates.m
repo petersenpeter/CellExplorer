@@ -37,6 +37,8 @@ function [SleepStateEpisodes] = episodesFromStates(SleepState,session)
 % states are saved.
 %
 % From Buzcode (StatesToEpisodes). Dan Levenstein & Brendon Watson 2016
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 %%
 
 if ~isfield(SleepState.ints,'NREMstate')

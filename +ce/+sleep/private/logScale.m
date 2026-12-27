@@ -12,6 +12,8 @@ function [] = logScale( whichaxis,logbase)
 %
 % From Buzcode (LogScale_ss).
 %DLevenstein 2015
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 %%
 
 if strcmp(whichaxis,'y') || strcmp(whichaxis,'xy')

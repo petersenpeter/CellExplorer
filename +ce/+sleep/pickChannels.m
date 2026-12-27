@@ -49,6 +49,8 @@ function [SleepScoreLFP,PickChannelStats] = pickChannels(session,varargin)
 %   PickChannelStats            the scores of every candidate channel
 %
 % From Buzcode (PickSWTHChannel). DLevenstein and BWatson.
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 p = inputParser;
 addParameter(p,'scoretime',[0 Inf]);

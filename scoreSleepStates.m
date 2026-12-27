@@ -82,6 +82,8 @@ function SleepState = scoreSleepStates(session,varargin)
 %
 % From Buzcode, where this function is SleepScoreMaster. DLevenstein and
 % BWatson 2015/16. Adapted to CellExplorer and its session metadata.
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 %% Session
 if ~exist('session','var') || isempty(session)

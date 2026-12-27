@@ -8,6 +8,8 @@ function [ ints ] = mergeSeparatedInts(ints,minseparation)
 %
 % From Buzcode (MergeSeparatedInts_ss).
 %DLevenstein 2016
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 %% Test
 % ints = [0 3;2 4; 6 10; 10.5 13;  20 30; 19 21];

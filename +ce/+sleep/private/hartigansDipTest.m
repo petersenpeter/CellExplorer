@@ -4,6 +4,8 @@ function	[dip,xl,xu, ifault, gcm, lcm, mn, mj] = hartigansDipTest(xpdf)
 %
 % From Buzcode (bz_hartigansdiptest).
 %
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
+%
 % INPUTS
 %
 %

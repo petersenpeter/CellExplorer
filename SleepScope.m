@@ -55,6 +55,8 @@ function SleepScope(varargin)
 % From Buzcode, where this is TheStateEditor: created by Andres Grosmark at
 % Gyuri Buzsaki's lab, 12/2012, with improvements by Brendon Watson and Dan
 % Levenstein. Adapted to CellExplorer and its session metadata.
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
 %% Inputs
 args = varargin;

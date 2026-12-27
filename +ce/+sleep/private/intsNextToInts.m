@@ -13,6 +13,8 @@ function [ ints1,ints2,ints1idx,ints2idx ] = intsNextToInts(ints1,ints2,tol)
 %Last Updated: 11/20/15
 % From Buzcode (FindIntsNextToInts).
 %DLevenstein
+%
+% Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 %%
 if isempty(ints1) || isempty(ints2)
     ints2idx=false(size(ints2));ints1idx=false(size(ints1));

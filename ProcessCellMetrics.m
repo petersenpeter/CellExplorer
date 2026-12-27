@@ -1210,33 +1210,53 @@ if any(contains(parameters.metrics,{'state_metrics','all'})) && ~any(contains(pa
     allspikes.ISIs_bursts = cellfun(@(X) any([X(1:end-1), X(2:end)] < 0.006,2),allspikes.ISIs,'UniformOutput',false);
     allspikes.ISIs = cellfun(@(X) X(1:end-1),allspikes.ISIs,'UniformOutput',false);
     
+        % The sets of intervals to take metrics from: the .ints of each states
+        % file, and the episodes that a states file holds. scoreSleepStates and
+        % SleepScope keep episodes, NREM packets and microarousals in
+        % SleepState.episodes; they get the name of the file that Buzcode keeps
+        % them in (SleepStateEpisodes), so that the metrics have the same names
+        % for both.
+        stateSets = struct('name',{},'ints',{},'held',{});
         for iEvents = 1:length(statesFiles)
             statesName = strsplit(statesFiles{iEvents},'.'); statesName = statesName{end-2};
             eventOut = load(fullfile(basepath,statesFiles{iEvents}));
-            disp(['  Importing ' statesName]);
             if isfield(eventOut.(statesName),'ints')
-                states = eventOut.(statesName).ints;
-                cell_metrics.general.states.(statesName) = states;
-                statenames =  fieldnames(states);
-                for iStates = 1:numel(statenames)
-                    %Find which spikes are during state of interest
-                    statespikes = cellfun(@(X) ce_InIntervals(X,double(states.(statenames{iStates}))),allspikes.times,'UniformOutput',false);
-                    
-                    % firing rate in state (nSpikes/duration)
-                    cell_metrics.(['firingRate_' statenames{iStates}]) = cellfun(@(X) sum(X),statespikes) / sum(diff(states.(statenames{iStates})'));
-                    
-                    % firing rate in state derived from ISIs (1/median(ISIs))
-                    ISIs = cellfun(@(X,Y) X(Y(2:end-1)),allspikes.ISIs,statespikes,'Uniformoutput',false);
-                    cell_metrics.(['firingRateISI_' statenames{iStates}]) = 1./cellfun(@(X) median(X),ISIs);
-                    
-                    % CV2 during state
-                    CV2 = cellfun(@(X,Y) X(Y(2:end-1)),allspikes.CV2,statespikes,'Uniformoutput',false);
-                    cell_metrics.(['cv2_' statenames{iStates}]) = cellfun(@(X) mean(X(X<1.95)),CV2);
-                    
-                    % Burstiness_Mizuseki2011
-                    ISIs_bursts = cellfun(@(X,Y) X(Y(2:end-1)),allspikes.ISIs_bursts,statespikes,'Uniformoutput',false);
-                    cell_metrics.(['burstIndex_' statenames{iStates}]) = cellfun(@(X) sum(X)/length(X),ISIs_bursts);
-                end
+                stateSets(end+1) = struct('name',statesName,'ints',eventOut.(statesName).ints,'held',false);
+            end
+            episodesName = [statesName,'Episodes'];
+            if isfield(eventOut.(statesName),'episodes') && isstruct(eventOut.(statesName).episodes) && ~any(contains(episodesName,parameters.ignoreStateTypes))
+                stateSets(end+1) = struct('name',episodesName,'ints',eventOut.(statesName).episodes,'held',true);
+            end
+        end
+        % A file of episodes is left out when the states file holds them too:
+        % those are made again each time the states are saved
+        heldNames = {stateSets([stateSets.held]).name};
+        stateSets(~[stateSets.held] & ismember({stateSets.name},heldNames)) = [];
+
+        for iEvents = 1:length(stateSets)
+            statesName = stateSets(iEvents).name;
+            disp(['  Importing ' statesName]);
+            states = stateSets(iEvents).ints;
+            cell_metrics.general.states.(statesName) = states;
+            statenames =  fieldnames(states);
+            for iStates = 1:numel(statenames)
+                %Find which spikes are during state of interest
+                statespikes = cellfun(@(X) ce_InIntervals(X,double(states.(statenames{iStates}))),allspikes.times,'UniformOutput',false);
+                
+                % firing rate in state (nSpikes/duration)
+                cell_metrics.(['firingRate_' statenames{iStates}]) = cellfun(@(X) sum(X),statespikes) / sum(diff(states.(statenames{iStates})'));
+                
+                % firing rate in state derived from ISIs (1/median(ISIs))
+                ISIs = cellfun(@(X,Y) X(Y(2:end-1)),allspikes.ISIs,statespikes,'Uniformoutput',false);
+                cell_metrics.(['firingRateISI_' statenames{iStates}]) = 1./cellfun(@(X) median(X),ISIs);
+                
+                % CV2 during state
+                CV2 = cellfun(@(X,Y) X(Y(2:end-1)),allspikes.CV2,statespikes,'Uniformoutput',false);
+                cell_metrics.(['cv2_' statenames{iStates}]) = cellfun(@(X) mean(X(X<1.95)),CV2);
+                
+                % Burstiness_Mizuseki2011
+                ISIs_bursts = cellfun(@(X,Y) X(Y(2:end-1)),allspikes.ISIs_bursts,statespikes,'Uniformoutput',false);
+                cell_metrics.(['burstIndex_' statenames{iStates}]) = cellfun(@(X) sum(X)/length(X),ISIs_bursts);
             end
             % States specific calculations
             % isi distribution?
