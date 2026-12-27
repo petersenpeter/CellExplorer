@@ -36,6 +36,8 @@ cooling.timestamps = [50 150; 400 450];
 save(fullfile(folder,'night.cooling.manipulation.mat'),'cooling');
 UpDown.ints = struct('UPstate',[10 20; 30 40],'DOWNstate',[20 30]);
 save(fullfile(folder,'night.UpDown.states.mat'),'UpDown');
+animal = struct('timestamps',(0:0.1:598)','position',struct('x',3*(0:0.1:598)','y',4*(0:0.1:598)')); %#ok<NASGU> 5 a second
+save(fullfile(folder,'night.animal.behavior.mat'),'animal');
 evalc('SleepScope(session,''channels'',[1 2],''motion'',''none'',''showGUI'',false)'); %spectrograms, once
 end
 
@@ -82,6 +84,15 @@ key(fig,'u'); key(fig,'u'); FO = guidata(fig); verifyEqual(t,FO.States,before);
 key(fig,'0'); click(fig,50,'main'); click(fig,20,'main');
 FO = guidata(fig); expected = before; expected(21:51) = 0;
 verifyEqual(t,FO.States,expected);
+% While a state is being added a drag paints it, and stays ready for the next; while browsing a drag moves the view
+key(fig,'u'); key(fig,'4'); drag(fig,400.3,420.6,'main');
+FO = guidata(fig); expected = before; expected(401:422) = 4;
+verifyEqual(t,FO.States,expected); verifyEqual(t,FO.currAction,'Add'); verifyEmpty(t,findall(fig,'Tag','stateBound'));
+drag(fig,450,440,'main'); FO = guidata(fig); expected(441:451) = 4; verifyEqual(t,FO.States,expected);
+key(fig,'u'); key(fig,'u'); key(fig,'c');
+type(fig,FO.xlimbox,'100'); type(fig,FO.gotosecondbox,'300'); drag(fig,300,280,'main');
+FO = guidata(fig); verifyEqual(t,get(FO.sax{1},'XLim'),[270 370],'AbsTol',1e-6); verifyEqual(t,FO.States,before);
+key(fig,'r');
 % A new edit after an undo: what was undone can no longer be redone
 key(fig,'u'); key(fig,'5'); click(fig,10,'main'); click(fig,12,'main'); key(fig,'y');
 FO = guidata(fig); expected = before; expected(11:13) = 5;
@@ -214,10 +225,11 @@ key(fig,'2'); click(fig,10,'main'); click(fig,20,'main');
 key(fig,'4'); click(fig,590,'main'); click(fig,597.9,'main');
 key(fig,'s');
 FO = guidata(fig);
-verifyEqual(t,FO.madeChanges,0); verifySubstring(t,get(fig,'Name'),'Saved to night.SleepState.states.mat');
+verifyEqual(t,FO.madeChanges,0); verifySubstring(t,get(FO.actionDisp,'String'),'Saved to night.SleepState.states.mat');
+verifyEqual(t,get(fig,'Name'),'States: night');
 stored = load(t.TestData.statesFile); saved = stored.SleepState;
-verifyEqual(t,saved.idx.statenames,{'WAKE','DROWSY','NREM','INTERMEDIATE','REM'});
-verifyEqual(t,saved.ints.DROWSYstate,[10 20]); verifyEqual(t,saved.ints.INTERMEDIATEstate,[590 600]);
+verifyEqual(t,saved.idx.statenames,{'WAKE','DROWSY','NREM','MA','REM'}); %4: microarousal
+verifyEqual(t,saved.ints.DROWSYstate,[10 20]); verifyEqual(t,saved.ints.MAstate,[590 600]);
 verifyEqual(t,saved.ints.WAKEstate,[1 9; 21 200]); verifyEqual(t,saved.ints.REMstate,[401 589]);
 verifyFalse(t,any(isnan(saved.idx.states))); verifyEqual(t,saved.idx.timestamps,(1:600)');
 verifyTrue(t,isfield(saved.detectorinfo,'LastManualUpdate')); verifyTrue(t,isfield(saved,'episodes'));
@@ -234,11 +246,19 @@ FO = guidata(fig);
 % The LFP is shown from the start, around the middle of the view
 verifyNotEmpty(t,get(FO.Eplot{1},'XData')); verifyEqual(t,get(FO.updateEegOnClickCheckbox,'Value'),1);
 verifyEqual(t,get(FO.eax{2},'XLim'),[298 300]); verifyEqual(t,get(FO.eegDisplayWidthBox,'String'),'2');
+% Without its box the LFP panels are gone, and the other plots take their room
+places = @(FO) cell2mat(cellfun(@(ax) get(ax,'Position'),[FO.sax(:);{FO.max};FO.eax(:)],'UniformOutput',false));
+with = places(FO);
 set(FO.updateEegOnClickCheckbox,'Value',0); press(fig,FO.updateEegOnClickCheckbox);
+FO = guidata(fig); without = places(FO);
 verifyEmpty(t,get(FO.Eplot{1},'XData'));
+verifyGreaterThan(t,without(4:5,1),1); %out of sight
+verifyEqual(t,without(3,2),0.04,'AbsTol',1e-9); verifyLessThan(t,without(3,2),with(3,2)); %the motion signal is at the bottom
+verifyGreaterThan(t,without(1:2,4),with(1:2,4)); verifyNotEmpty(t,get(FO.max,'XTickLabel'));
+verifyEmpty(t,FO.yplotLFPLims); %nothing there to click
 set(FO.updateEegOnClickCheckbox,'Value',1); press(fig,FO.updateEegOnClickCheckbox);
 FO = guidata(fig);
-verifyNotEmpty(t,get(FO.Eplot{1},'XData'));
+verifyNotEmpty(t,get(FO.Eplot{1},'XData')); verifyEqual(t,places(FO),with,'AbsTol',1e-9);
 type(fig,FO.xlimbox,'100'); type(fig,FO.gotosecondbox,'300');
 verifyEqual(t,get(FO.eax{1},'XLim'),[299 301]);
 % A click in the LFP centers it there; the spectrograms keep their width
@@ -257,12 +277,12 @@ type(fig,FO.eegDisplayWidthBox,'500'); FO = guidata(fig); verifyEqual(t,FO.eegDi
 type(fig,FO.eegDisplayWidthBox,'2');
 key(fig,'1'); click(fig,285.1,'lfp'); click(fig,286.4,'lfp');
 FO = guidata(fig); verifyEqual(t,FO.States(285:288)',[3 1 1 3]);
-% The LFP shown can be exported, and unchecking the box clears it
-press(fig,FO.saveEEGButton);
-exported = load(fullfile(t.TestData.session.general.basePath,'night.RawEEG.eegstates.mat'));
-verifySize(t,exported.RawEegData.data,[1 2]); verifyNotEmpty(t,exported.RawEegData.data{1});
-verifyEqual(t,exported.RawEegData.channels,[0;1]);
-delete(fullfile(t.TestData.session.general.basePath,'night.RawEEG.eegstates.mat'));
+% The LFP shown is kept, so that the next start need not read the LFP file
+kept = load(fullfile(t.TestData.session.general.basePath,'night.RawEEG.eegstates.mat'));
+verifySize(t,kept.RawEegData.data,[1 2]); verifyEqual(t,kept.RawEegData.channels,[0;1]);
+lfp = ce.lfp.load(t.TestData.session,2);
+verifyEqual(t,kept.RawEegData.data{2}(:),lfp.data(1:FO.downsample:end));
+verifyEqual(t,FO.eegAlreadyDownsampled,1); %this start took it from there
 set(FO.updateEegOnClickCheckbox,'Value',0); press(fig,FO.updateEegOnClickCheckbox);
 verifyEmpty(t,get(FO.Eplot{2},'YData'));
 end
@@ -270,52 +290,64 @@ end
 function testThePanelOnTheLeftDoesWhatTheKeysDo(t)
 fig = t.TestData.fig;
 FO = guidata(fig);
-% One panel of fixed width on the left holds every control; the plots take the rest
-verifyEqual(t,get(fig,'MenuBar'),'none'); verifyEmpty(t,findall(fig,'Type','uitoolbar'));
-window = getpixelposition(fig); left = getpixelposition(FO.leftPanel); plots = getpixelposition(FO.plotPanel);
-bar = getpixelposition(FO.bottomBar);
-verifyEqual(t,left([1 3 4]),[1 270 window(4)]); verifyEqual(t,plots,[271 27 window(3)-270 window(4)-26]); verifyEqual(t,bar,[271 1 window(3)-270 26]);
-controls = findall(fig,'Type','uicontrol');
+% One panel on the left holds the controls, a bar under the plots the time; the plots take the rest, beside a strip of 5 pixels
+verifyEqual(t,get(fig,'MenuBar'),'none'); verifyEmpty(t,findall(fig,'Type','uitoolbar')); verifyEmpty(t,findall(fig,'Type','uitabgroup'));
+window = getpixelposition(fig); left = getpixelposition(FO.leftPanel); plots = getpixelposition(FO.plotPanel); bar = getpixelposition(FO.bottomBar);
+verifyEqual(t,left([1 3 4]),[1 300 window(4)]); verifyEqual(t,plots,[306 27 window(3)-305 window(4)-26]); verifyEqual(t,bar,[306 1 window(3)-305 26]);
+verifyEqual(t,getpixelposition(FO.divider),[301 1 5 window(4)]);
+controls = [findall(fig,'Type','uicontrol');findall(fig,'Type','uitable')];
 verifyTrue(t,all(arrayfun(@(control) any(ancestor(control,'uipanel','toplevel') == [FO.leftPanel FO.bottomBar]),controls)));
-% Navigation comes first; the time and the lengths of the views are in the bar under the plots
+% The groups are stacked from the top of the window, Navigation first, and all of them are inside it
 groups = findall(FO.leftPanel,'Type','uipanel','-not','Title','');
-tops = arrayfun(@(group) sum(getpixelposition(group,true)*[0;1;0;1]),groups); [~,highest] = max(tops);
-verifyEqual(t,get(groups(highest),'Title'),'Navigation');
+places = cell2mat(arrayfun(@(group) getpixelposition(group),groups,'UniformOutput',false));
+[~,order] = sort(places(:,2),'descend');
+verifyEqual(t,get(groups(order),'Title')',{'Navigation','File','States','Events','Spectrograms','Spectrogram 1','Spectrogram 2', ...
+    'Time series (*.timeseries.mat)','Events (*.events.mat)','Other traces'});
+verifyEqual(t,places(order(1),2)+places(order(1),4),window(4)-2,'AbsTol',2); verifyGreaterThanOrEqual(t,min(places(:,2)),0);
+verifyEqual(t,diff(places(order,2)+places(order,4))',-places(order(1:end-1),4)'-2,'AbsTol',1e-6); %each under the one before
 verifyEqual(t,ancestor(FO.xlimbox,'uipanel','toplevel'),FO.bottomBar); verifyEqual(t,ancestor(FO.eegDisplayWidthBox,'uipanel','toplevel'),FO.bottomBar);
 buttons = findall(fig,'Type','uicontrol','Style','pushbutton'); toggles = findall(fig,'Type','uicontrol','Style','togglebutton');
-verifyEqual(t,[numel(buttons) numel(toggles)],[23 9]);
+verifyEqual(t,[numel(buttons) numel(toggles)],[24 9]);
 verifyTrue(t,all(arrayfun(@(control) ~isempty(get(control,'Tooltip')),[buttons;toggles])));
-verifyEqual(t,get(FO.actionDisp,'String'),'Browse');
+% What is being done is written in the bar under the plots
+verifyEqual(t,ancestor(FO.actionDisp,'uipanel','toplevel'),FO.bottomBar); verifyEqual(t,get(FO.actionDisp,'String'),'Browse');
 % A state button starts adding that state and stays pressed meanwhile
 button(fig,'3 NREM');
 FO = guidata(fig);
 verifyEqual(t,{FO.currAction,FO.currentState},{'Add',3});
 verifyEqual(t,pressed(FO.controls.states),[0 0 1 0 0 0]);
-verifyEqual(t,get(FO.actionDisp,'String'),'Add state 3: click its two bounds');
+verifyEqual(t,get(FO.actionDisp,'String'),'Add state 3: drag over it, or click its two bounds');
 click(fig,30,'main'); click(fig,40,'main');
 FO = guidata(fig);
 verifyEqual(t,nnz(FO.States(1:100) == 3),11); verifyEqual(t,pressed(FO.controls.states),[0 0 0 0 0 0]);
 button(fig,'Undo'); FO = guidata(fig); verifyEqual(t,nnz(FO.States(1:100) == 3),0);
+verifySubstring(t,get(FO.actionDisp,'String'),'Browse   |   History rewound to 0 of 1');
 button(fig,'Redo'); FO = guidata(fig); verifyEqual(t,nnz(FO.States(1:100) == 3),11);
+button(fig,'4 MA'); FO = guidata(fig); verifyEqual(t,{FO.currAction,FO.currentState},{'Add',4});
 button(fig,'0 Erase'); FO = guidata(fig); verifyEqual(t,{FO.currAction,FO.currentState},{'Add',0}); verifyEqual(t,pressed(FO.controls.states),[0 0 0 0 0 1]);
 button(fig,'Zoom'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Zoom'); verifyEqual(t,pressed(FO.controls.zoom),1);
+verifyEqual(t,get(FO.actionDisp,'String'),'Zoom: left click in, right click out');
 button(fig,'Cancel'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Browse'); verifyEqual(t,pressed(FO.controls.zoom),0);
 tip(fig,'Show higher frequencies'); FO = guidata(fig); verifyEqual(t,FO.maxFreq,50);
 tip(fig,'Show fewer frequencies'); FO = guidata(fig); verifyEqual(t,FO.maxFreq,40);
 before = [caxis(FO.sax{1});caxis(FO.sax{2})]; tip(fig,'Brighter spectrogram 2');
 verifyEqual(t,[caxis(FO.sax{1});caxis(FO.sax{2})],before-[0 0;0.1 0.1],'AbsTol',1e-9);
+tip(fig,'Colour scale of spectrogram 2'); verifyEqual(t,[caxis(FO.sax{1});caxis(FO.sax{2})],before,'AbsTol',1e-6);
 type(fig,FO.xlimbox,'100'); button(fig,'>'); verifyEqual(t,view(fig),[264 364]); button(fig,'All'); verifyEqual(t,view(fig),[0 598]);
 % An epoch selected in the state bar takes the state of the button pressed next
-click(fig,500,'states'); FO = guidata(fig); verifyEqual(t,get(FO.actionDisp,'String'),'Epoch selected: choose its state (0-5)');
+click(fig,500,'states'); FO = guidata(fig); verifySubstring(t,get(FO.actionDisp,'String'),'Epoch selected: choose its state (0-5)');
 button(fig,'1 Wake');
 FO = guidata(fig); verifyEqual(t,nnz(FO.States == 5),0); verifyEqual(t,FO.currAction,'Browse');
 button(fig,'Save'); FO = guidata(fig); verifyEqual(t,FO.madeChanges,0);
 button(fig,'Help'); verifyNotEmpty(t,findall(groot,'Type','figure','Tag','SleepScopeHelp'));
 button(fig,'Help'); verifySize(t,findall(groot,'Type','figure','Tag','SleepScopeHelp'),[1 1]);
-% When the window changes its size the panel keeps its width
-set(fig,'Units','pixels','Position',[40 40 1100 700]); drawnow; set(fig,'Units','normalized');
+% When the window changes its size the panel keeps its width, and the tables of traces take what height is left
+set(fig,'Units','pixels','Position',[40 40 1100 760]); drawnow; set(fig,'Units','normalized');
+resize = get(fig,'SizeChangedFcn'); resize(fig,[]);
 left = getpixelposition(FO.leftPanel); plots = getpixelposition(FO.plotPanel);
-verifyEqual(t,[left(3) plots(1) plots(3)],[270 271 830]);
+verifyEqual(t,[left(3) plots(1) plots(3)],[300 306 795]);
+places = cell2mat(arrayfun(@(group) getpixelposition(group),groups,'UniformOutput',false));
+verifyEqual(t,max(places(:,2)+places(:,4)),758,'AbsTol',2); verifyGreaterThanOrEqual(t,min(places(:,2)),0);
 click(fig,300,'main'); FO = guidata(fig); verifyEqual(t,FO.clickPoint,300,'AbsTol',1e-6);
 end
 
@@ -329,15 +361,13 @@ verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),299); %th
 click(fig,90.4,'main');
 FO = guidata(fig);
 verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),90.4,'AbsTol',1e-6);
-verifySubstring(t,get(FO.timeLabelLine,'Label'),'(0:01:30)');
 % The bar under the plots says it too, as a clock and in seconds
 verifyEqual(t,get(FO.timeDisp,'String'),'0:01:30'); verifyEqual(t,str2double(get(FO.gotosecondbox,'String')),90.4,'AbsTol',1e-3);
 % Without the LFP the mark follows the clicks as well
 set(FO.updateEegOnClickCheckbox,'Value',0); press(fig,FO.updateEegOnClickCheckbox);
-click(fig,3725,'states'); click(fig,410,'main');
+click(fig,410,'main');
 FO = guidata(fig);
 verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),410,'AbsTol',1e-6);
-verifySubstring(t,get(FO.timeLabelLine,'Label'),'(0:06:50)');
 end
 
 function testAnotherChannelIsShownWhenItsNumberIsTyped(t)
@@ -349,7 +379,8 @@ verifyEqual(t,{get(FO.channelBox{1},'String'),get(FO.channelBox{2},'String')},{'
 before = get(FO.iSpec{2},'CData');
 type(fig,FO.channelBox{2},'4');
 FO = guidata(fig);
-verifyEqual(t,FO.Chs(:)',[1 4]); verifyEqual(t,get(FO.eegChLabel{2},'String'),'Ch 4');
+verifyEqual(t,FO.Chs(:)',[1 4]); verifyEqual(t,get(get(FO.eax{2},'YLabel'),'String'),'LFP Ch 4'); verifyEqual(t,get(get(FO.sax{2},'YLabel'),'String'),'Ch 4: Freq. (Hz)');
+verifyEqual(t,get(get(FO.eax{1},'YLabel'),'String'),'LFP Ch 1'); verifyEqual(t,get(get(FO.sax{1},'YLabel'),'String'),'Ch 1: Freq. (Hz)');
 verifyNotEqual(t,get(FO.iSpec{2},'CData'),before); verifySize(t,get(FO.iSpec{2},'CData'),size(before));
 % The LFP panel shows that channel, and the next start finds it in the cache
 lfp = ce.lfp.load(session,4); shown = getappdata(fig,'eeg');
@@ -411,37 +442,80 @@ other.extracellular = struct('nChannels',3,'sr',20000,'srLfp',1250);
 sine = ce.lfp.channelSpectra(other);
 verifyGreaterThan(t,sine.theta(2),100*sine.theta([1 3])); verifyGreaterThan(t,sine.thetaRatio(2),3*sine.thetaRatio([1 3]));
 verifyEqual(t,ce.lfp.channelSpectra(other,'channels',[3 1]).channels,[3 1]);
-% 'Pick' shows the three measures of every channel; a click there picks a channel
+% 'Pick...' opens the three measures of every channel. The channel under the pointer is named,
+% and a click shows it in the spectrogram chosen at the top
 tip(fig,'Delta power, theta power and spectrum slope');
 overview = findall(groot,'Type','figure','Tag','SleepScopeChannels');
 verifySize(t,overview,[1 1]);
-panels = findall(overview,'Type','axes'); verifySize(t,panels,[3 1]);
-verifyEqual(t,cellfun(@(label) get(label,'String'),get(panels,'YLabel'),'UniformOutput',false), ...
-    {'Slope of the spectrum, 4-90 Hz';'Theta power, 5-10 Hz (dB)';'Delta power, 1-4 Hz (dB)'});
-pick = get(panels(1),'ButtonDownFcn');
-evalc('pick(panels(1),[])');
+picker = getappdata(overview,'picker');
+verifySize(t,findall(overview,'Type','axes'),[3 1]); verifyEqual(t,picker.order,1:4);
+verifySubstring(t,get(picker.readout,'String'),'Move the pointer over the plots');
+over = @(index) [picker.place(1) + (index-0.5)/4*picker.place(3), picker.place(2) + picker.place(4)/2];
+hover = get(overview,'WindowButtonMotionFcn'); press = get(overview,'WindowButtonDownFcn');
+set(overview,'CurrentPoint',over(3)); hover(overview,[]);
+verifySubstring(t,get(picker.readout,'String'),'Channel 3 (electrode group 1):   delta');
+verifyEqual(t,get(picker.cursor(1),'Value'),3);
+set(picker.viewList,'Value',2); set(overview,'CurrentPoint',over(4));
+evalc('press(overview,[])');
 FO = guidata(fig);
-verifyTrue(t,ismember(FO.Chs(1),1:4)); verifyEqual(t,get(FO.channelBox{1},'String'),int2str(FO.Chs(1)));
-verifySize(t,findall(groot,'Type','figure','Tag','SleepScopeChannels'),[1 1]);
+verifyEqual(t,FO.Chs(:)',[1 4]); verifyEqual(t,get(FO.channelBox{2},'String'),'4');
+verifyEqual(t,get(picker.readout,'String'),'Spectrogram 2 now shows channel 4.');
+picker = getappdata(overview,'picker');
+verifyEqual(t,sort(arrayfun(@(mark) get(mark,'Value'),picker.marks)),[1 1 1 4 4 4]); %the channels of the two spectrograms, in three plots
+% Outside the plots a click does nothing
+set(overview,'CurrentPoint',[0.01 0.99]); evalc('press(overview,[])');
+FO = guidata(fig); verifyEqual(t,FO.Chs(:)',[1 4]);
 evalc('SleepScope(session,''channels'',[1 2],''motion'',''none'',''showGUI'',false)'); %as the other tests expect
+end
+
+function testTheStripBesideTheControlsIsDraggedToChangeTheirWidth(t)
+fig = t.TestData.fig;
+FO = guidata(fig);
+window = getpixelposition(fig);
+down = get(fig,'WindowButtonDownFcn'); if iscell(down), down = down{1}; end
+move = get(fig,'WindowButtonMotionFcn'); if iscell(move), move = move{1}; end
+up = get(fig,'WindowButtonUpFcn'); if iscell(up), up = up{1}; end
+at = @(x) set(fig,'CurrentPoint',[x/window(3) 0.5]);
+width = @() subsref(getpixelposition(FO.leftPanel),substruct('()',{3}));
+names = get(FO.evTable,'ColumnWidth');
+% Over the strip the pointer shows that it can be dragged; elsewhere it is that of the action
+at(303); move(fig,[]); verifyEqual(t,get(fig,'Pointer'),'left');
+at(500); move(fig,[]); verifyEqual(t,get(fig,'Pointer'),'hand'); verifyEqual(t,width(),300);
+% Dragged, the controls get wider, the plots narrower, and the names in the tables take the room
+at(303); down(fig,[]); at(382); move(fig,[]);
+verifyEqual(t,width(),380); verifyEqual(t,getpixelposition(FO.divider),[381 1 5 window(4)]);
+verifyEqual(t,getpixelposition(FO.plotPanel),[386 27 window(3)-385 window(4)-26]); verifyEqual(t,getpixelposition(FO.bottomBar),[386 1 window(3)-385 26]);
+groups = findall(FO.leftPanel,'Type','uipanel','-not','Title','');
+verifyEqual(t,unique(arrayfun(@(group) subsref(getpixelposition(group),substruct('()',{3})),groups)),374);
+wider = get(FO.evTable,'ColumnWidth'); verifyEqual(t,[wider{:}] - [names{:}],[0 80 0 0 0]);
+up(fig,[]); at(600); move(fig,[]); verifyEqual(t,width(),380); %let go: it stays
+% Neither the controls nor the plots can be dragged away
+at(382); down(fig,[]); at(10); move(fig,[]); verifyEqual(t,width(),150); at(window(3)-20); move(fig,[]); verifyEqual(t,width(),window(3)-300,'AbsTol',1);
+at(302); move(fig,[]); up(fig,[]); verifyEqual(t,width(),300); verifyEqual(t,get(FO.evTable,'ColumnWidth'),names);
+% The plots take clicks where they now are
+before = FO.States; view = get(FO.sax{1},'XLim');
+at(303); down(fig,[]); up(fig,[]); FO = guidata(fig); verifyEqual(t,FO.States,before); verifyEqual(t,get(FO.sax{1},'XLim'),view); %a click on the strip does nothing
+click(fig,410,'main'); FO = guidata(fig);
+verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),410,'AbsTol',1e-6);
 end
 
 function testOtherSignalsOfTheSessionAreShownAsTraces(t)
 fig = t.TestData.fig;
 FO = guidata(fig);
-% What the session has, found as NeuroScope2 finds it; the sleep states themselves are in the state bar
-verifyEqual(t,FO.traceNames,{'Theta/delta ratio','timeseries: temperature','events: ripples','states: UpDown', ...
-    'manipulation: cooling','Population firing rate'});
+% What the session has, found as NeuroScope2 finds it, in three tables; the sleep states themselves are in the state bar
+series = get(FO.tsTable,'Data'); events = get(FO.evTable,'Data'); others = get(FO.otherTable,'Data');
+verifyEqual(t,get(FO.tsTable,'ColumnName')',{'','Name','Show','Range','Custom'}); verifyEqual(t,series(:,2:5),{'temperature',false,'Full trace',''});
+verifyEqual(t,get(FO.evTable,'ColumnName')',{'','Name','Show','Active','Below'}); verifyEqual(t,events(:,2:5),{'ripples',false,false,false});
+verifyEqual(t,others(:,2)',{'Theta/delta ratio','Population firing rate','behavior: animal','states: UpDown','manipulation: cooling'});
 verifyEmpty(t,FO.traceAxes);
 without = get(FO.sax{1},'Position'); motion = get(FO.max,'Position');
-% A time series and the rate of events, each in a panel of its own under the motion signal
-select(FO.traceList,[2 3]);
+% A time series, and the rate of events 'Below': each in a panel of its own under the motion signal
+tick(FO.tsTable,'temperature',3,true); tick(FO.evTable,'ripples',5,true);
 FO = guidata(fig);
 verifySize(t,FO.traceAxes,[1 2]); verifyEqual(t,FO.tracesShown,{'timeseries: temperature','events: ripples'});
-values = get(findall(FO.traceAxes{1},'Type','line'),'YData');
+values = get(findall(FO.traceAxes{1},'Tag','trace'),'YData');
 verifyEqual(t,values(:),30 + ((0:598)' + 0.5)/600,'AbsTol',1e-9); %the mean of each second
-drawn = findall(FO.traceAxes{2},'Type','line');
-ticks = drawn(strcmp(get(drawn,'Marker'),'|')); rate = drawn(~strcmp(get(drawn,'Marker'),'|'));
+ticks = findall(FO.traceAxes{2},'Tag','marks'); rate = findall(FO.traceAxes{2},'Tag','trace');
 verifyEqual(t,get(ticks,'XData')',[100.25; 100.75; 250.15]);
 verifyEqual(t,max(get(rate,'YData')),0.2,'AbsTol',1e-9); %two ripples in one second, over the ten seconds of the smoothing
 verifyEqual(t,sum(get(rate,'YData')),3,'AbsTol',1e-9);
@@ -457,32 +531,65 @@ FO = guidata(fig);
 verifyEqual(t,get(FO.traceAxes{2},'XLim'),[270 370],'AbsTol',1e-6);
 verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),320,'AbsTol',1e-6);
 verifyEqual(t,numel(findall(FO.traceAxes{2},'Tag','activeTime')),2);
-% The theta/delta ratio of each spectrogram, smoothed as the spectrograms are
-select(FO.traceList,1);
+% Range: the limits of the whole trace, of what the window shows, or as typed
+verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [0.5 598.5]/600,'AbsTol',1e-9);
+tick(FO.tsTable,'temperature',4,'Window'); FO = guidata(fig);
+verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [270.5 370.5]/600,'AbsTol',1e-9);
+key(fig,'rightarrow'); verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [285.5 385.5]/600,'AbsTol',1e-9);
+tick(FO.tsTable,'temperature',5,'0 40'); tick(FO.tsTable,'temperature',4,'Custom'); FO = guidata(fig);
+verifyEqual(t,get(FO.traceAxes{1},'YLim'),[0 40]);
+% Events with Show are lines over each spectrogram; those that are Active are what Next and Previous step through
+verifyEmpty(t,findall(fig,'Tag','eventOverlay'));
+tick(FO.evTable,'ripples',3,true); tick(FO.evTable,'ripples',4,true); tick(FO.evTable,'ripples',5,false);
 FO = guidata(fig);
-ratio = findall(FO.traceAxes{1},'Type','line'); verifySize(t,ratio,[2 1]);
+verifySize(t,findall(fig,'Tag','eventOverlay'),[2 1]); verifySize(t,FO.traceAxes,[1 1]); verifyEqual(t,FO.activeEvents,'events: ripples');
+type(fig,FO.gotosecondbox,'50'); key(fig,'n'); verifyEqual(t,mean(view(fig)),100.25,'AbsTol',1e-6);
+key(fig,'n'); verifyEqual(t,mean(view(fig)),100.75,'AbsTol',1e-6); key(fig,'n'); key(fig,'n'); verifyEqual(t,mean(view(fig)),250.15,'AbsTol',1e-6);
+tick(FO.evTable,'ripples',3,false); tick(FO.evTable,'ripples',4,false); tick(FO.tsTable,'temperature',3,false);
+FO = guidata(fig); verifyEmpty(t,findall(fig,'Tag','eventOverlay')); verifyEmpty(t,FO.activeEvents); verifyEmpty(t,FO.traceAxes);
+% The theta/delta ratio of each spectrogram, smoothed as the spectrograms are
+tick(FO.otherTable,'Theta/delta ratio',3,true);
+FO = guidata(fig);
+ratio = findall(FO.traceAxes{1},'Tag','trace'); verifySize(t,ratio,[2 1]);
 verifyTrue(t,all(isfinite(get(ratio(1),'YData')))); smooth = get(ratio(1),'YData');
 names = get(findall(FO.traceAxes{1},'Type','text'),'String'); names = names(cellfun(@ischar,names));
 verifyEqual(t,sort(names(ismember(names,{'Ch 1','Ch 2'}))),{'Ch 1';'Ch 2'});
 set(FO.hanningWDisp,'Value',1); press(fig,FO.hanningWDisp); %no smoothing
 FO = guidata(fig);
-rough = get(findall(FO.traceAxes{1},'Type','line'),'YData');
+rough = get(findall(FO.traceAxes{1},'Tag','trace'),'YData');
 verifyGreaterThan(t,std(rough{1}),2*std(smooth));
+tick(FO.otherTable,'Theta/delta ratio',3,false);
 % Intervals of states and manipulations are bars, a row for each kind
-select(FO.traceList,[4 5]);
+tick(FO.otherTable,'states: UpDown',3,true); tick(FO.otherTable,'manipulation: cooling',3,true);
 FO = guidata(fig);
 verifyEqual(t,get(FO.traceAxes{1},'YTickLabel'),{'UPstate';'DOWNstate'}); verifyEqual(t,get(FO.traceAxes{2},'YTickLabel'),{'cooling'});
-bars = get(findall(FO.traceAxes{2},'Type','line'),'XData'); verifyEqual(t,bars(~isnan(bars)),[50 150 400 450]);
+bars = get(findall(FO.traceAxes{2},'Type','line','-not','Tag','activeTime'),'XData'); verifyEqual(t,bars(~isnan(bars)),[50 150 400 450]);
+tick(FO.otherTable,'states: UpDown',3,false); tick(FO.otherTable,'manipulation: cooling',3,false);
 % Spikes of all cells in each second, per cell
-select(FO.traceList,6);
+tick(FO.otherTable,'Population firing rate',3,true);
 FO = guidata(fig);
-rate = get(findall(FO.traceAxes{1},'Type','line'),'YData');
+rate = get(findall(FO.traceAxes{1},'Tag','trace'),'YData');
 verifyEqual(t,rate([11 301]),[1.5 1]); verifyEqual(t,sum(rate),2.5);
+tick(FO.otherTable,'Population firing rate',3,false);
+% The speed of the animal, from its position where the file has no speed
+tick(FO.otherTable,'behavior: animal',3,true);
+FO = guidata(fig);
+speed = get(findall(FO.traceAxes{1},'Tag','trace'),'YData');
+verifyEqual(t,speed(1:597),repmat(5,1,597),'AbsTol',1e-9); verifyEqual(t,get(get(FO.traceAxes{1},'YLabel'),'String'),{'animal';'speed'});
+tick(FO.otherTable,'behavior: animal',3,false);
 % Without traces everything is where it was
-select(FO.traceList,[]);
 FO = guidata(fig);
 verifyEmpty(t,FO.traceAxes); verifyEqual(t,get(FO.sax{1},'Position'),without,'AbsTol',1e-9); verifyEqual(t,get(FO.max,'Position'),motion,'AbsTol',1e-9);
 verifyEqual(t,numel(FO.timeLines),2*4+2); verifyTrue(t,all(isgraphics(FO.timeLines)));
+% A file that is not what its name says is not shown, and says why
+broken = 1; save(fullfile(t.TestData.session.general.basePath,'night.broken.events.mat'),'broken'); %#ok<NASGU>
+remove = onCleanup(@() delete(fullfile(t.TestData.session.general.basePath,'night.broken.events.mat')));
+delete(fig); evalc('SleepScope(t.TestData.session)');
+fig = findall(groot,'Type','figure','Tag','StateEditorMaster'); FO = guidata(fig);
+tick(FO.evTable,'broken',5,true);
+FO = guidata(fig); events = get(FO.evTable,'Data');
+verifyEqual(t,events(strcmp(events(:,2),'broken'),3:5),{false,false,false}); verifyEmpty(t,FO.traceAxes);
+verifySubstring(t,get(FO.actionDisp,'String'),'Not shown:');
 end
 
 function testFourChannelsMoveTogetherAndEveryLfpPanelTakesClicks(t)
@@ -525,12 +632,25 @@ switch panel
     case 'trace',  place = get(FO.traceAxes{1},'Position'); height = place(2)+place(4)/2; shown = get(FO.sax{1},'XLim');
 end
 pointer(fig,FO,FO.xplotLims(1) + (time-shown(1))/diff(shown)*diff(FO.xplotLims),height);
-up = get(fig,'WindowButtonUpFcn'); if iscell(up), up = up{1}; end
-release = timer('StartDelay',0.05,'TimerFcn',@(~,~) up(fig,[]));
-start(release);
 down = get(fig,'WindowButtonDownFcn'); if iscell(down), down = down{1}; end
-down(fig,[]);
-stop(release); delete(release);
+up = get(fig,'WindowButtonUpFcn'); if iscell(up), up = up{1}; end
+down(fig,[]); up(fig,[]);
+end
+
+function drag(fig,from,to,panel)
+% Presses the button at one time, moves the pointer to another and lets go
+FO = guidata(fig);
+switch panel
+    case 'main', height = mean(FO.yplotLims(1,:));  shown = get(FO.sax{1},'XLim');
+    case 'lfp',  height = mean(FO.yplotLFPLims(1,:)); shown = get(FO.eax{1},'XLim');
+end
+place = @(time) FO.xplotLims(1) + (time-shown(1))/diff(shown)*diff(FO.xplotLims);
+down = get(fig,'WindowButtonDownFcn'); if iscell(down), down = down{1}; end
+move = get(fig,'WindowButtonMotionFcn'); if iscell(move), move = move{1}; end
+up = get(fig,'WindowButtonUpFcn'); if iscell(up), up = up{1}; end
+pointer(fig,FO,place(from),height); down(fig,[]);
+pointer(fig,FO,place((from+to)/2),height); move(fig,[]);
+pointer(fig,FO,place(to),height); move(fig,[]); up(fig,[]);
 end
 
 function scroll(fig,time,count,panel)
@@ -563,6 +683,16 @@ function select(list,values)
 % Entries of a list in which several can be selected
 set(list,'Value',values);
 press([],list);
+end
+
+function tick(table,name,column,value)
+% A box or a list of a row of a table, as when changed by hand
+data = get(table,'Data');
+row = find(strcmp(data(:,2),name));
+data{row,column} = value;
+set(table,'Data',data);
+edited = get(table,'CellEditCallback');
+evalc('edited(table,struct(''Indices'',[row column],''NewData'',value))');
 end
 
 function press(~,control)

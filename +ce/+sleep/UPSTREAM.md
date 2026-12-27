@@ -85,6 +85,10 @@ The scoring pipeline (`scoreSleepStates` and `ce.sleep`):
   `bz_BimodalThresh`, and the wavelet, saving and figure options of `bz_PowerSpectrumSlope`.
 - Fixed: figures are closed after saving, `'savebool',false` saves nothing, and a `SleepScoreLFP` file
   sampled at any whole multiple of 250 Hz is accepted.
+- The muscle tone signal (`ce_EMGFromLFP`) is computed about ten times faster: the correlations of all
+  pairs of channels are taken for a batch of windows at once, and the band-pass filter runs through
+  `sosfilt`. The signal differs from the earlier one by rounding only (5e-13 on the test recording), and
+  the states scored from it are the same.
 - The time windows of the spectrum slope no longer depend on memory contents: Buzcode hands single
   timestamps to a compiled search that reads doubles (`InIntervals`), which reads past the end of the
   array. `ce_InIntervals` now converts its input.
@@ -103,24 +107,34 @@ The editor (`SleepScope`):
 - Removed: the included copies of `LoadBinary`, `LoadPar` and `findpeaks`, the 2016 `_SleepScore.mat`
   format, and global variables for the answers of its dialogs.
 - Each window finds its own data, so that two editors can be open.
-- The controls are in a panel on the left, as in NeuroScope2, in two tabs (Scoring, Display), with a
+- The controls are in a panel on the left, as in NeuroScope2, in titled groups from the top, with a
   button for every action that otherwise needs its key. They are standard controls, readable in MATLAB
-  R2025a and later as well; the plots take the rest of the window.
+  R2025a and later as well; the plots take the rest of the window. The strip between the two is dragged
+  to change the width of the panel.
 - Each spectrogram has a group of its own there: its channel, which can be changed while the window is
-  open, whether it is shown, and its colour scale. 'Pick' shows delta power, theta power and the slope of
-  the power spectrum of every channel (`ce.lfp.channelSpectra`) to choose a channel from.
-- Traces: the theta/delta ratio, and other data of the session (time series, the rate of events,
-  intervals of states and manipulations, the population firing rate) can be shown in panels under the
-  motion signal. They are found and loaded as NeuroScope2 does (`detectCellExplorerFiles`, `loadStruct`).
+  open, whether it is shown, and its colour scale. 'Pick...' shows delta power, theta power and the slope
+  of the power spectrum of every channel (`ce.lfp.channelSpectra`); a click there shows that channel.
+  The channel is written in the axis labels of its spectrogram and its LFP panel.
+- Traces: other data of the session can be shown in panels under the motion signal, chosen in three
+  tables as in NeuroScope2. Time series (Show, Range, Custom limits), events (Show as lines over the
+  spectrograms, Active for Next and Previous, Below for a panel with their rate), and others: the
+  theta/delta ratio, the population firing rate, behaviour, and intervals of states and manipulations.
+  They are found and loaded as NeuroScope2 does (`detectCellExplorerFiles`, `loadStruct`).
 - The active time is marked in every panel. A bar under the plots, as in NeuroScope2, has the time, the
-  lengths of the two views and a scrollbar that shows and moves the view. The LFP is shown from the
-  start.
+  lengths of the two views, a scrollbar that shows and moves the view, and the current action with the
+  last message. The LFP is shown from the start; without its box its panels are hidden and the other
+  plots take their room.
+- A click acts when the button is released, without the wait that told a click from a drag. While a
+  state is added, a drag marks its time; two clicks still set its bounds.
+- The LFP shown is kept in `basename.RawEEG.eegstates.mat` without being asked for, which makes the next
+  start quick; the 'Export Raw EEG' button is gone.
+- Saving writes the states only. The summary figures of the scoring are made when the window is closed.
 - Keys, clicks, the scroll wheel and the navigation boxes go through a few shared functions (`setView`,
   `changeStates`, `showStates`), in place of many copies of the same code.
 - Events marked in the editor are saved with the states (`SleepState.events`: number and time).
-- States 2 and 4 are named `DROWSY` and `INTERMEDIATE` when they are used; the editor no longer asks for
-  names when saving.
-- Messages are shown in the title of the window and do not have to be answered.
+- States 2 and 4 are named `DROWSY` and `MA` (microarousal) when they are used; the editor no longer asks
+  for names when saving.
+- Messages are written in the bar under the plots and do not have to be answered.
 
 Faults of TheStateEditor that are fixed here:
 

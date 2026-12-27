@@ -362,11 +362,10 @@ if EMGThresh
     if exist(EMGfilename)
         load(EMGfilename)   %should use a bz_load script here
     else
-        if isstruct(varargin{1}) % CellExplorer
-            [EMGFromLFP] = ce_EMGFromLFP(session,'samplingFrequency',10,'savemat',false,'noPrompts',true);
-        else
-            [EMGFromLFP] = bz_EMGFromLFP(basepath,'samplingFrequency',10,'savemat',false,'noPrompts',true);
+        if ~isstruct(varargin{1}) % called with a path: the metadata of that folder
+            session = loadSession(basepath,basename);
         end
+        [EMGFromLFP] = ce_EMGFromLFP(session,'samplingFrequency',10,'savemat',false,'noPrompts',true);
     end
     
     excluded = logical(zeros(size(ripples,1),1));

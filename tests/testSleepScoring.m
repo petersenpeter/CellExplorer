@@ -77,6 +77,35 @@ raw = fread(file,[6 12500],'int16=>int16')';
 verifyEqual(t,lfp.data,raw(1:5:end,[2 5]));
 end
 
+function testTheEmgIsTheMeanCorrelationOfThePairsOfChannels(t)
+% In each half second window of a second of high-pass filtered LFP: computed
+% here pair by pair, as the function did before it took all pairs at once
+session = t.TestData.session;
+stored = load(fullfile(session.general.basePath,[session.general.name,'.EMGFromLFP.LFP.mat']));
+emg = stored.EMGFromLFP;
+sr = session.extracellular.srLfp;
+lfp = ce.lfp.load(session,emg.channels1);
+band = fdesign.bandpass(275, 300, floor(max([625 sr/2]))-25, floor(max([625 sr/2])), 60, 1, 60, sr);
+passband = design(band, 'butter', 'MatchExactly', 'passband');
+filtered = zeros(size(lfp.data));
+for channel = 1:size(filtered,2) %forwards and backwards
+    forwards = filter(passband, double(lfp.data(:,channel)));
+    backwards = filter(passband, forwards(end:-1:1));
+    filtered(:,channel) = backwards(end:-1:1);
+end
+half = round(sr/emg.samplingFrequency);
+verifyEqual(t,emg.timestamps(1:3),(half + 1 + (0:2)'*half)/sr,'AbsTol',1e-12);
+bins = [1 2 17 numel(emg.timestamps)];
+expected = zeros(numel(bins),1);
+for index = 1:numel(bins)
+    window = filtered(round(emg.timestamps(bins(index))*sr) + (-half:half),:);
+    pairs = corr(window);
+    expected(index) = mean(pairs(triu(true(size(pairs)),1)));
+end
+verifyEqual(t,emg.data(bins),expected,'AbsTol',1e-9); %the function filters with sosfilt, which rounds differently
+verifySize(t,emg.data,size(emg.timestamps)); verifyTrue(t,all(isfinite(emg.data)));
+end
+
 function testTheFilesOfAScoringAreWritten(t)
 session = t.TestData.session;
 base = fullfile(session.general.basePath,session.general.name);

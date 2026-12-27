@@ -1,0 +1,134 @@
+---
+layout: default
+title: SleepScope
+parent: Graphical interfaces
+nav_order: 5
+---
+# SleepScope - sleep scoring and curation of sleep states
+{: .no_toc}
+
+CellExplorer scores sleep states (wake, NREM and REM) from the LFP of a session with `scoreSleepStates`, and shows them in `SleepScope`, a graphical interface where the scoring is inspected and edited against spectrograms, a motion signal, the LFP and other data of the session.
+
+Both come from the [Buzcode toolbox](https://github.com/buzsakilab/buzcode), where they are `SleepScoreMaster` (Dan Levenstein and Brendon Watson) and `TheStateEditor` (Andres Grosmark, with improvements by Brendon Watson and Dan Levenstein). The method is described in Watson, Levenstein, Greene, Gelinas and Buzsáki, Neuron 2016. In CellExplorer they use the [session struct](https://cellexplorer.org/datastructure/data-structure-and-format/#session-metadata) for metadata and do not need Buzcode. Results are the same as those of Buzcode, and files written by Buzcode are read.
+
+## Table of contents
+{: .no_toc .text-delta }
+
+1. TOC
+{:toc}
+
+## Scoring sleep states
+```m
+session = loadSession(basepath);
+SleepState = scoreSleepStates(session);
+```
+
+The session folder needs the LFP file (`basename.lfp`). States are scored from three signals:
+
+* broadband slow wave power, from the slope of the power spectrum of one LFP channel,
+* theta power, from a second LFP channel,
+* muscle tone, estimated from the correlation of the high-pass filtered LFP across channels (EMG from LFP).
+
+The two LFP channels are picked automatically as those that separate the states best. Before scoring you should tag noisy channels as `Bad` in the session metadata (`gui_session`); they are left out. Time with electrical noise, such as opto stimulation, can be left out with `'ignoretime'`.
+
+Channels are numbered from 1, as in the session struct. Common options:
+
+| Option | Description |
+|:-------|:------------|
+| `'overwrite'` | Compute every step again and replace manual scoring as well (default: false) |
+| `'ignoreManual'` | Replace manual scoring from SleepScope (default: false) |
+| `'scoretime'` | Interval to score, in seconds (default: `[0 Inf]`) |
+| `'ignoretime'` | Intervals within `scoretime` to ignore |
+| `'SWChannels'`, `'ThetaChannels'` | Channels that may be picked for the two signals (default: all) |
+| `'rejectChannels'` | Channels to leave out, in addition to those tagged `Bad` |
+| `'stickytrigger'` | Sticky thresholds, which reduce flickering between states (default: true) |
+
+See `help scoreSleepStates` for all options.
+
+### Files
+
+| File | Description |
+|:-----|:------------|
+| `basename.SleepState.states.mat` | The states: `ints` (intervals of `WAKEstate`, `NREMstate`, `REMstate` in seconds), `idx` (a state for each second), `episodes` (episodes, NREM packets and microarousals joined from the states) and `detectorinfo` (settings, signals and thresholds) |
+| `basename.SleepScoreLFP.LFP.mat` | LFP of the two channels picked |
+| `basename.EMGFromLFP.LFP.mat` | Muscle tone estimated from the LFP |
+| `StateScoreFigures` | Folder with summary figures of the scoring |
+
+## Opening SleepScope
+```m
+SleepScope(session)
+SleepScope(basepath)
+SleepScope                               % the session in the current folder
+SleepScope(session,'channels',[82 51])   % with these LFP channels
+```
+
+The first time a session is opened, the spectrograms of its channels are computed (about a minute per channel) and kept in `basename.eegstates.mat`, which makes the next start quick. The LFP shown is kept in `basename.RawEEG.eegstates.mat` for the same reason. See `help SleepScope` for the options, which include the motion signal to show (`'motion'`: EMG from the LFP, accelerometer channels, a time series, or none).
+
+Both functions are also in the Analysis menu of NeuroScope2, under states.
+
+## The window
+* **State bar** at the top: the state of each second (1 wake, 2 drowsy, 3 NREM, 4 microarousal, 5 REM).
+* **Spectrograms** of up to six LFP channels. The channel is written in the axis label.
+* **Motion signal**, and below it any **traces** chosen in the tables of the panel on the left.
+* **LFP** of the same channels around the active time, which is marked by a line in every plot.
+* **Bar under the plots**: the active time (type a time to go there), the length of the window, the length of the LFP shown (untick `LFP` to hide its panels), a scrollbar that moves the view through the recording, and at the right the current action and the last message.
+* **Panel on the left**: the controls, in groups. Drag the strip at its right to change its width.
+
+### Groups of the panel
+
+| Group | Description |
+|:------|:------------|
+| Navigation | Move the view by a step or by a whole screen, show the whole recording, zoom |
+| File | Save, load states from another file, the thresholds of the automatic scoring, help |
+| States | Add a state (1-5), erase states (0), undo, redo, cancel |
+| Events | Add and delete events (ten kinds, chosen under `Event #`), and step through them |
+| Spectrograms | Smoothing, an overlay, and the range of frequencies |
+| Spectrogram n | For each spectrogram: show or hide it, its channel, and its colour scale |
+| Time series | The `*.timeseries.mat` files of the session |
+| Events | The `*.events.mat` files of the session |
+| Other traces | Theta/delta ratio, population firing rate, behavior, states and manipulations |
+
+### Choosing channels
+Type a channel into the group of a spectrogram, or press `Pick...`. That opens the delta power, the theta power and the slope of the power spectrum of every channel, ordered by electrode group. Move the pointer over the plots to read the values of a channel, and click to show that channel.
+
+### Other data of the session
+The three tables at the bottom of the panel list what the session folder has, found as in NeuroScope2.
+
+* **Time series**: `Show` adds a panel with the trace. `Range` sets its limits from the whole trace, from what the window shows, or as typed under `Custom` (for example `0 40`).
+* **Events**: `Show` draws the events as lines over the spectrograms. `Active` makes `Next` and `Previous` (N and P) step through them. `Below` adds a panel with the events and their rate.
+* **Other traces**: the theta/delta ratio of each spectrogram, the firing rate of all cells, behavior (speed), and intervals of other states and of manipulations.
+
+## Editing states
+Press a state button (or the keys 1-5) and drag over the time that has this state, or click its two bounds. `0` erases states in the same way. With `Clickable State Display` ticked, a click in the state bar selects the epoch under the pointer, and the next state button gives it that state.
+
+`Thresholds` (A) shows the distributions of the three scoring signals with their thresholds. The thresholds can be moved and the recording scored again.
+
+`Save` (S) writes the states to `basename.SleepState.states.mat`. States that were edited are marked as manual scoring, which `scoreSleepStates` keeps on a later run unless `'ignoreManual'` or `'overwrite'` is set.
+
+## Mouse and keyboard shortcuts
+
+| Mouse | Action |
+|:------|:-------|
+| Click | Center the view on the click: that time becomes the active time, and the LFP is shown around it |
+| Drag | Move the view (the spectrograms or the LFP, whichever is under the pointer). While a state is added: mark its time |
+| Scroll wheel | Zoom in or out around the pointer. Over the LFP: show more or less time |
+| Click in the state bar | Select the epoch under the pointer |
+
+| Key | Action |
+|:----|:-------|
+| `1` - `5` | Add a state |
+| `0` | Erase states |
+| `C`, `Esc` | Cancel what was started |
+| `U`, `Y` | Undo, redo |
+| Left and right arrow | Move the view |
+| `R` | Show the whole recording |
+| `Z` | Zoom on and off: a left click zooms in, a right click zooms out |
+| Up and down arrow | Brighter and darker spectrograms |
+| `F` | Frequency range on and off: up and down arrow then show more or fewer frequencies |
+| `-`, `=` | Less and more time in the LFP panels |
+| `E`, `D` | Add an event, delete an event |
+| `N`, `P` | Go to the next and the previous event |
+| `S` | Save |
+| `L` | Load states from another file |
+| `A` | Thresholds of the automatic scoring |
+| `H` | Help |

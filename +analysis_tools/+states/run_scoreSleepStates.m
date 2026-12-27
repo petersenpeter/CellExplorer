@@ -1,5 +1,5 @@
-function out = open_TheStateEditor(varargin)
-% This function can be called from NeuroScope2 via the Analysis menu  
+function out = run_scoreSleepStates(varargin)
+% This function can be called from NeuroScope2 via the menu Analysis 
 
 p = inputParser;
 
@@ -18,6 +18,8 @@ out = [];
 % Function content below
 % % % % % % % % % % % % % % % % 
 
-% This function opens the GUI TheStateEditor
+% Scores the sleep states of the session (wake, NREM and REM) from its LFP,
+% and saves them in basename.SleepState.states.mat. See scoreSleepStates for
+% the options; SleepScope shows the result and lets it be edited.
 
-TheStateEditor(data.session.general.name);
+scoreSleepStates(data.session);
