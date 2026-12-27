@@ -108,8 +108,9 @@ FO.eegAlreadyDownsampled = 0; %will have been downsampled if saved by user as ra
 FO.eegDisplaySeconds = 2; %show 2 seconds of eeg
 FO.maxFreq = 40; %default starting frequency extent
 FO.hanningW = 10; %default hanning smoothing window
-FO.EegUpdateBoolean = false;
+FO.EegUpdateBoolean = true; %the LFP is shown, around the last click
 FO.stateAxisToggleModeBool = true;
+FO.lfpInput = lfpInput; %LFP given in place of the file
 
 %FO.lax - handle for state label axes
 %FO.ilab - handle for state label plot
@@ -120,8 +121,7 @@ FO.stateAxisToggleModeBool = true;
 %FO.eax{1:nCh} - handles for eeg axes
 %FO.Eplot{1:nCh} - handles for eeg plots
 %FO.sMiddline{1:nCh} - handles for spectrogram center of view line objects
-%FO.mMidline - handle for motion center of view line object
-%FO.eMidline{1:nCh} - handle for eeg center of view line objects
+%FO.timeLines - lines that mark the active time in every panel
 
 statesInfoFile = sessionFile(FO,'.eegstates.mat');
 if isempty(lfpInput)
@@ -176,12 +176,7 @@ if isempty(StateInfo)
     for i = 1:numel(channels)
         rawEeg{i} = eeg(i, :); %#ok<AGROW>
         disp(['Whitening and computing spectrogram for channel ', int2str(channels(i)),'. This will all be over in a minute.']);
-        weeg = ce.lfp.whiten(rawEeg{i},eegFS*2000,1);
-        [fspec{i}.spec, fspec{i}.fo, fspec{i}.to] = ce.lfp.multitaperSpectrogram(weeg, 3072, eegFS, eegFS, 0, [], [], [], [0 200]);
-        fspec{i}.spec = single(fspec{i}.spec);
-        fspec{i}.info.Ch = channels(i)-1; %numbered from 0, as Buzcode stores it
-        fspec{i}.info.channel = channels(i);
-        fspec{i}.info.FileInfo.name = FO.baseName;
+        fspec{i} = channelSpectrogram(FO,rawEeg{i},eegFS,channels(i));
         disp('Done.');
     end
     
@@ -245,6 +240,7 @@ else
     FO.downsample = 1;
 end
 FO.Chs = channels(:);
+FO.Events = eventsFromFile(FO);
 
 StateEditorSetup(StateInfo.fspec, StateInfo.motion, states, rawEeg, FO, eegFS);
 
@@ -450,269 +446,90 @@ end
 
 
 function StateEditorSetup(f, MP, States, rawEeg, FO, eegFS)
+% Builds the window: the panel of controls on the left; beside it the state
+% bar, a spectrogram per channel, the motion signal and the LFP of each channel
 
 if ~iscell(f)
-    a = f; e = rawEeg;
-    f = {}; rawEeg = {};
-    f{1} = a; rawEeg{1} = e;
-    a = []; e =[];
+    f = {f};
+    rawEeg = {rawEeg};
 end
 nCh = length(f);
+if nCh > 6
+    error('SleepScope:channels','At most six channels can be shown.')
+end
 FO.nCh = nCh;
-
 if ~isfield(FO,'Chs') %channels shown, numbered from 1
     FO.Chs = cellfun(@(x) x.info.Ch+1,f(:));
 end
-
 if isempty(States)
     States = zeros(1, length(f{1}.to));
 end
-
 for i = 1:nCh
     if FO.eegAlreadyDownsampled
         FO.eeg{i} = rawEeg{i};
     else
         FO.eeg{i} = rawEeg{i}(1:FO.downsample:end);
-    %     FO.eeg{i} = (eeg{i}(1:FO.downsample:end)/2150)/1000;%why was this division?? To convert to volts in some old system?  
     end
 end
 
 FO.clickPoint = [];
 FO.startLine = {};
+FO.startLocation = [];
 FO.States = States;
 FO.stateHistory = {};
 FO.stateHistoryNum = 0;
 FO.newStates = {};
 FO.currAction = 'Browse';
+FO.currentState = 1;
 FO.eegFS = eegFS;
-
-
 FO.overlayLines = {};
+FO.madeChanges = 0;
+FO.spanToReset = [];
+FO.CurrEventLines = {};
+FO.Transitions = [];
+FO.viewShown = true(1,nCh); %a spectrogram and its LFP can be hidden
+FO.traceAxes = {}; %panels of more signals of the session, see drawTraces
+FO.tracesShown = {};
+if ~isfield(FO,'Events') %events saved with the states are handed in
+    FO.Events = zeros(0,2);
+end
 
+%% The window
 posvar = get(0,'Screensize');
 posvar(1) = 20;
 posvar(2) = 20;
 posvar(3) = posvar(3)-100;
 posvar(4) = posvar(4)-100;
-FO.fig = figure('KeyReleaseFcn', {@DefKey}, 'Position', posvar);
+FO.fig = figure('KeyReleaseFcn', @DefKey, 'Position', posvar, 'MenuBar', 'none', 'ToolBar', 'none');
 set(FO.fig, 'numbertitle', 'off', 'name', ['States: ', FO.baseName]);
 set(FO.fig,'WindowButtonDownFcn', {@MouseClick}, 'WindowButtonUpFcn', {@unMouseClick}, 'Units', 'normalized');
-set(FO.fig, 'WindowButtonMotionFcn', {@Nothing}, 'WindowScrollWheelFcn', {@MouseScroll});
+%With a motion function the pointer position is kept up to date while dragging
+set(FO.fig, 'WindowButtonMotionFcn', @(~,~) [], 'WindowScrollWheelFcn', {@MouseScroll});
+setappdata(FO.fig,'isClicking',false);
 set(FO.fig, 'CloseRequestFcn', {@CloseDialog});
 set(FO.fig, 'Tag', 'StateEditorMaster');
 editorFigure(FO.fig);
-FO.madeChanges = 0;
-FO.startLocation = [];
+%The controls are in a panel on the left, as in NeuroScope2; the plots fill the rest
+FO.controlWidth = 270;
+FO.leftPanel = uipanel('Parent',FO.fig,'Units','pixels','BorderType','none');
+FO.plotPanel = uipanel('Parent',FO.fig,'Units','pixels','BorderType','none');
+FO.bottomBar = uipanel('Parent',FO.fig,'Units','pixels','BorderType','none'); %time, window and a scrollbar, under the plots
+setappdata(FO.fig,'SleepScopePanels',struct('left',FO.leftPanel,'plots',FO.plotPanel,'bar',FO.bottomBar,'width',FO.controlWidth));
+placePanels(FO.fig);
+set(FO.fig,'SizeChangedFcn',@placePanels);
 
-%%%%%%%%%%%%%%Axes Positions%%%%%%%%%%%%%%%%%%
-positions = [];
-switch nCh
-    case 1
-        position.lax = [0.0500    0.940    0.8000    0.0500];
-        position.sax{1} = [0.0500    0.3100    0.8000    0.6200];
-        position.MP = [0.0500    0.170    0.8000    0.1000];
-        position.eax{1} = [0.0500    0.04    0.8000    0.1000];
-        position.eegCh{1} =   [0.8100    0.0350    0.1000    0.1000];
-        
-        a = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-        if iscell(FO.Chs)
-            set(a, 'String', ['\bf\color{black}\fontsize{11}Ch ', FO.Chs{1}], 'Position', [-0.0050    0.7800    0.1000    0.1000]);
-        else
-            set(a, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(1))], 'Position', [-0.0050    0.7800    0.1000    0.1000]);
-        end
-%         annotation('textarrow',[0.02 0.02],[0.14 0.14],'string','\fontsize{10} EEG (m.V.)', ...
-%             'HeadStyle','none','LineStyle', 'none', 'TextRotation',90);
-        
-        position.eegWidth = [0.05, 0.0350, 0.1, 0.1];
-    case 2
-        position.lax = [0.0500    0.940    0.8000    0.0500];
-        position.sax{1} = [0.05         0.62          0.8         0.31];
-        position.sax{2} = [0.05         0.3          0.8         0.31];
-        position.MP =     [0.05         0.195          0.8          0.07];
-        position.eax{1} =  [0.05         0.105         0.8          0.06];
-        position.eax{2} =  [0.05         0.04          0.8          0.06];
-        position.eegCh{1} =    [0.81, 0.069, 0.1, 0.1];
-        position.eegCh{2} = [0.81, 0.004, 0.1, 0.1];
-        position.eegWidth = [0.05, 0.069, 0.1, 0.1];
-        a = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-        if iscell(FO.Chs)
-            set(a, 'String', ['\bf\color{black}\fontsize{11}Ch ', FO.Chs{1}], 'Position', [-0.005, 0.79, 0.1, 0.1]);
-        else
-            set(a, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(1))], 'Position', [-0.005, 0.79, 0.1, 0.1]);
-        end
-        
-        a = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-        
-        if iscell(FO.Chs)
-            set(a, 'String', ['\bf\color{black}\fontsize{11}Ch', FO.Chs{2}], 'Position', [-0.005, 0.49, 0.1, 0.1]);
-        else
-            set(a, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(2))], 'Position', [-0.005, 0.49, 0.1, 0.1]);
-        end
-        annotation('textarrow',[0.02 0.02],[0.14 0.14],'string','\fontsize{10} EEG (m.V.)', ...
-            'HeadStyle','none','LineStyle', 'none', 'TextRotation',90);
-    case 3
-        position.lax = [0.0500    0.945    0.8000    0.0475];
-        position.sax{1} = [0.0500    0.730    0.8000    0.21];
-        position.sax{2} = [0.0500    0.515    0.8000    0.21];
-        position.sax{3} = [0.0500    0.3100    0.8000    0.20];
-        position.MP = [0.05        0.23          0.8         0.07];
-        position.eax{1} = [0.05         0.15          0.8          0.05];
-        position.eax{2} = [0.05         0.095          0.8          0.05];
-        position.eax{3} = [0.05         0.04          0.8          0.05];
-        position.eegWidth = [0.05, 0.105, 0.1, 0.1];
-        
-        position.eegCh{1} =   [0.8100    0.095    0.1000    0.1000];
-        position.eegCh{2} = [0.8100    0.0400    0.100    0.1000];
-        position.eegCh{3} = [0.8100    -0.015    0.1000    0.1000];
-        a1 = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-        a2 = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-        a3 = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-        
-        if iscell(FO.Chs)
-            set(a1, 'String', ['\bf\color{black}\fontsize{11}Ch',FO.Chs{1}], 'Position', [-0.0050    0.8200    0.1000    0.1000]);
-            set(a2, 'String', ['\bf\color{black}\fontsize{11}Ch', FO.Chs{2}], 'Position', [-0.0050    0.6150    0.1000    0.1000]);
-            set(a3, 'String', ['\bf\color{black}\fontsize{11}Ch', FO.Chs{3}], 'Position', [-0.0050    0.410    0.1000    0.1000]);
-        else
-            set(a1, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(1))], 'Position', [-0.0050    0.8200    0.1000    0.1000]);
-            set(a2, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(2))], 'Position', [-0.0050    0.6150    0.1000    0.1000]);
-            set(a3, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(3))], 'Position', [-0.0050    0.410    0.1000    0.1000]);
-        end
-        %         annotation('textarrow',[0.02 0.02],[0.14 0.14],'string','\fontsize{10} EEG (m.V.)', ...
-        %             'HeadStyle','none','LineStyle', 'none', 'TextRotation',90);
-    case {4 5 6}  
-        saxtotalht = 0.67;
-        saxspace = 0.005;
-        saxht = (saxtotalht-saxspace*(nCh-1))/nCh;
-        saxtop = 0.95;
-        saxbottom = saxtop-(nCh*saxht+[nCh-1]*saxspace);
-        
-        position.lax = [0.0500    0.955    0.8000    0.045];
-        
-        for q = 1:nCh
-            position.sax{q} = [0.0500    saxtop-[(q*saxht)+((q-1)*saxspace)] 0.8000    saxht];
-        end
-        
-%         position.sax{1} = [0.0500    saxtop-saxht      0.8000    saxht];
-%         position.sax{2} = [0.0500    saxtop-(2*saxht+saxspace)    0.8000    saxht];
-%         position.sax{3} = [0.0500    saxtop-(3*saxht+2*saxspace)    0.8000    saxht];
-%         position.sax{4} = [0.0500    saxtop-(4*saxht+3*saxspace)    0.8000    saxht];
-        
-        motionheight = 0.05;
-        motionbottom = saxbottom-saxspace-motionheight;
-        position.MP = [0.05  motionbottom   0.8  motionheight];
-        
-        eegtop = motionbottom-0.015;
-        eegbottom = 0.012;%hardcode so text can fit.
-        eegheight = (eegtop-eegbottom-saxspace*(nCh-1))/nCh;
-        
-        for q = 1:nCh
-            position.eax{q} = [0.05  eegtop-eegheight*q-saxspace*(q-1)  0.8  eegheight];
-        end
-%         position.eax{1} = [0.05  eegtop-eegheight               0.8  eegheight];%eeg voltage plots
-%         position.eax{2} = [0.05  eegtop-eegheight*2-saxspace    0.8  eegheight];
-%         position.eax{3} = [0.05  eegtop-eegheight*3-saxspace*2  0.8  eegheight];
-%         position.eax{4} = [0.05  eegtop-eegheight*4-saxspace*3  0.8  eegheight];
-        position.eegWidth = [0.05, eegtop-eegheight/4, 0.05, 0.01];%text stating eeg width
-        
-        for q=1:nCh
-            position.eegCh{q} = [0.8200    eegtop-eegheight*(q-0.25)-saxspace*(q-1)   0.01    0.01];
-        end
-%         position.eegCh{1} = [0.8200    eegtop-eegheight*.75                0.01    0.01];%eeg channel numbers on rights of eeg plots 
-%         position.eegCh{2} = [0.8200    eegtop-eegheight*1.75-saxspace     0.01    0.01];
-%         position.eegCh{3} = [0.8200    eegtop-eegheight*2.75-saxspace*2   0.01    0.01];
-%         position.eegCh{4} = [0.8200    eegtop-eegheight*3.75-saxspace*3   0.01    0.01];
-        for q = 1:nCh
-            ta = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-            eval(['a' num2str(q) '=ta;'])
-        end
-%         a1 = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-%         a2 = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-%         a3 = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-%         a4 = annotation('textbox', 'Units', 'Normalized', 'EdgeColor', 'none');
-        
-        if iscell(FO.Chs)
-            for q=1:nCh
-                eval(['ta = a' num2str(q) ';']);
-                set(ta, 'String', ['\bf\color{black}\fontsize{11}Ch', FO.Chs{q}], 'Position', [-0.0050    saxtop-saxht*(q-1)-saxspace*q*2    0.1000    0.01]);
-            end            
-%             set(a1, 'String', ['\bf\color{black}\fontsize{11}Ch', FO.Chs{1}], 'Position', [-0.0050    saxtop-saxspace*2    0.1000    0.01]);
-%             set(a2, 'String', ['\bf\color{black}\fontsize{11}Ch', FO.Chs{2}], 'Position', [-0.0050    saxtop-saxht-saxspace*4    0.1000    0.01]);
-%             set(a3, 'String', ['\bf\color{black}\fontsize{11}Ch', FO.Chs{3}], 'Position', [-0.0050    saxtop-saxht*2-saxspace*6    0.1000    0.01]);
-%             set(a4, 'String', ['\bf\color{black}\fontsize{11}Ch', FO.Chs{4}], 'Position', [-0.0050    saxtop-saxht*3-saxspace*8    0.1000    0.01]);
-        else
-            for q=1:nCh
-                eval(['ta = a' num2str(q) ';']);
-                set(ta, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(q))], 'Position', [-0.0050    saxtop-saxht*(q-1)-saxspace*q*2    0.1000    0.01]);
-            end
-%             set(a1, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(1))], 'Position', [-0.0050    saxtop-saxspace*2    0.1000    0.01]);
-%             set(a2, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(2))], 'Position', [-0.0050    saxtop-saxht-saxspace*4    0.1000    0.01]);
-%             set(a3, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(3))], 'Position', [-0.0050    saxtop-saxht*2-saxspace*6    0.1000    0.01]);
-%             set(a4, 'String', ['\bf\color{black}\fontsize{11}Ch', int2str(FO.Chs(4))], 'Position', [-0.0050    saxtop-saxht*3-saxspace*8    0.1000    0.01]);
-        end
-        %         annotation('textarrow',[0.02 0.02],[0.14 0.14],'string','\fontsize{10} EEG (m.V.)', ...
-        %             'HeadStyle','none','LineStyle', 'none', 'TextRotation',90);
-    otherwise
-        disp('May only input up to 4 channels')
-        return
-end
-FO.xplotLims = [0.0500, 0.85];
-
-yplotLims = [];
-yplotLFPLims = [];
-for i = 1:FO.nCh
-    yplotLims = [yplotLims; position.sax{i}(2), position.sax{i}(2) + position.sax{i}(4)];
-    yplotLFPLims = [yplotLFPLims; position.eax{i}(2), position.eax{i}(2) + position.eegCh{i}(4)];
-    
-end
-yplotLims = [yplotLims; position.lax(2), position.lax(2) + position.lax(4)];
-yplotLims = [yplotLims; position.MP(2), position.MP(2) + position.MP(4)];
-FO.yplotLims = yplotLims;
-FO.yplotLFPLims = [yplotLFPLims];
-
-colors = {};
+%% The spectrograms as they are shown: fewer frequency bins, smoothed over time
 FO.resolution = 0.5;
-f1 = round(sum(f{1}.fo >= 2 & f{1}.fo <= 4)/(2./FO.resolution));
-spec = {};
-for I = 1:FO.nCh
-    fo = [];
-    s = [];
-    for i = 1:f1:(size(f{I}.spec, 2) - f1)
-        s = [s, mean(f{I}.spec(:, i:(i + f1 - 1), :), 2)];
-        fo = [fo; mean(f{I}.fo(i:(i + f1 - 1)))];
-    end
-    spec{I} = s;
-end
-
-for i = 1:length(f)
-    n = prctile(reshape(f{i}.spec, 1, []), [1, 99]);
-    f{i}.spec(f{i}.spec < n(1)) = n(1);
-    f{i}.spec(f{i}.spec > n(2)) = n(2);
-end
-
-FO.unsmoothedSpec = spec;
+FO.specBin = round(sum(f{1}.fo >= 2 & f{1}.fo <= 4)/(2./FO.resolution));
 FO.originalFO = f{1}.fo;
-
-
-for i = 1:nCh
-    FO.spec{i} = log10(convWithIn(spec{i}, hanning(FO.hanningW)));
-end
-
-
-FO.fo = fo;
 FO.to = f{1}.to;
 FO.lims = [min(FO.to), max(FO.to)];
-
-if nCh > 1
-    min1 = min(min(FO.spec{1}(:, FO.fo <= FO.maxFreq)));
-    max1 = max(max(FO.spec{1}(:, FO.fo <= FO.maxFreq)));
-    for i = 2:nCh
-        min2 = min(min(FO.spec{i}(:, FO.fo <= FO.maxFreq)));
-        FO.spec{i} = FO.spec{i} - min2;
-        max2 = max(max(FO.spec{i}(:, FO.fo <= FO.maxFreq)));
-        FO.spec{i} = FO.spec{i}./max2;
-        FO.spec{i} = FO.spec{i}.*(max1 - min1);
-        FO.spec{i} = FO.spec{i} + min1;
-    end
+for i = 1:nCh
+    [FO.unsmoothedSpec{i},FO.fo] = binSpectrogram(FO,f{i});
+    FO.spec{i} = smoothSpectrogram(FO,FO.unsmoothedSpec{i});
+end
+for i = 2:nCh %the colours of every spectrogram cover the range of the first
+    FO.spec{i} = matchRange(FO,FO.spec{i},FO.spec{1});
 end
 
 colors.states{1} = reshape([0, 0, 0], [1, 1, 3])/255;%black/wake
@@ -720,1582 +537,1211 @@ colors.states{2} = reshape([255, 236, 79], [1, 1, 3])/255;%yellow/drowzy
 colors.states{3} = reshape([6, 113, 148], [1, 1, 3])/255;%blue/NREM
 colors.states{4} = reshape([19, 166, 50], [1, 1, 3])/255;%green/Intermediate
 colors.states{5} = reshape([207, 46, 49], [1, 1, 3])/255;%red/REM
-
 colors.white = reshape([1, 1, 1], [1, 1, 3]);
 colors.grey = reshape([206, 206, 206], [1, 1, 3])/255;
 colors.orange = reshape([238, 113, 25], [1, 1, 3])/255;
 FO.colors = colors;
-
-rows{1} = 1;
-rows{2} = 2;
-rows{3} = 3;
-rows{4} = 4;
-rows{5} = 5;
-
-FO.rows = rows;
-FO.SM = ones(length(rows), length(States), 3); %SM holds the color matrix for the states plot
-
-
+FO.rows = {1,2,3,4,5};
+FO.SM = ones(5, length(States), 3); %SM holds the color matrix for the states plot
 for I = 1:5 %sets up the states plot
-    f = find(States == I);
-    FO.SM(rows{I}, f, :) = repmat(colors.states{I}, [1, length(f), 1]);
+    found = find(States == I);
+    FO.SM(FO.rows{I}, found, :) = repmat(colors.states{I}, [1, length(found), 1]);
 end
 
-FO.lax = axes('Position', position.lax);
-
+%% The plots. Their places are set by applyLayout
+% State bar
+FO.lax = axes('Parent', FO.plotPanel);
 FO.ilab = image(FO.to, 1:(size(FO.SM, 1)), FO.SM);
 ylabel('State');
 set(FO.ilab, 'HitTest', 'off');
 set(FO.lax, 'YTick', [1, 2, 3, 4, 5], 'YTickLabel', (1:5), 'XTick', []);
-FO.zoomL = zoom;
-setAxesZoomMotion(FO.zoomL, FO.lax, 'horizontal');
 
-FO.panL = pan;
-setAxesPanMotion(FO.panL, FO.lax, 'horizontal');
-
-
+% Spectrograms, with a line at the time that the LFP shows
 for i = 1:nCh
-    FO.sax{i} = axes('Position', position.sax{i});
+    FO.sax{i} = axes('Parent', FO.plotPanel);
     FO.iSpec{i} = imagesc(FO.to, FO.fo(FO.fo <= FO.maxFreq), FO.spec{i}(:, FO.fo <= FO.maxFreq)');
-    colormap('jet');
+    colormap(FO.sax{i},'jet');
     ylabel('Freq. (Hz)');
     set(FO.iSpec{i}, 'HitTest', 'off');
-    set(FO.sax{i}, 'YDir', 'normal');
-    FO.zoomS = zoom;
-    setAxesZoomMotion(FO.zoomS, FO.sax{i}, 'horizontal');
-    set(FO.zoomS, 'ActionPostCallback', {@ZoomButton});
-    %set(FO.zoomS, 'Enable', 'on');
-    FO.panS = pan;
-    setAxesPanMotion(FO.panS, FO.sax{i}, 'horizontal');
-    
-    hold on;
-    p = get(FO.sax{i}, 'Position');
-    %    FO.sMidline{i} = annotation('line', [p(1) + p(3)/2, p(1) + p(3)/2], [p(2), p(2) + p(4)], 'LineStyle', '--', 'Color', 'w');
-    FO.sMidline{i} = annotation('line', [0, 0], [p(2), p(2) + p(4)], 'LineStyle', '--', 'Color', 'w');
-    set(FO.sMidline{i}, 'Position', [p(1) + p(3)/2, p(2), 0, p(4)]);
-    
-%     if i ~= nCh
-        set(FO.sax{i}, 'XTick', [],'xticklabels',[]);
-%     end
-%     if i == 3
-%         set(FO.sax{i}, 'XTick', [],'xticklabels',[]);
-%     end
+    set(FO.sax{i}, 'YDir', 'normal', 'XTick', [],'xticklabels',[]);
 end
 
-
-
+% Motion signal
 MP(~isnan(MP)) = zscore(MP(~isnan(MP)));
-FO.max = axes('Position', position.MP);
+FO.max = axes('Parent', FO.plotPanel);
 if ~isempty(MP)
     FO.Mplot = plot(FO.to, MP, '-k');
     ylabel('Motion ZS');
     set(FO.Mplot, 'HitTest', 'off');
     ylim([prctile(MP(~isnan(MP)), 1), prctile(MP(~isnan(MP)), 99)]);
-    xlim([1 FO.to(end)])
-    FO.zoomM = zoom;
-    setAxesZoomMotion(FO.zoomM, FO.max, 'horizontal');
-    FO.panM = pan;
-    setAxesPanMotion(FO.panM, FO.max, 'horizontal');
-    yl = get(FO.max, 'YLim');
-    xl = get(FO.max, 'XLim');
+else
+    ylabel('Motion');
 end
 
-p = get(FO.max, 'Position');
-FO.mMidline = annotation('line', [p(1) + p(3)/2, p(1) + p(3)/2], [p(2), p(2) + p(4)], 'LineStyle', '--', 'Color', 'k');
-
-
+% LFP of each channel, with its channel at the right
 for i = 1:nCh
     eegX = (1:length(FO.eeg{i}))/(FO.eegFS/FO.downsample);
-    FO.eax{i} = axes('Position', position.eax{i});
-    
+    FO.eax{i} = axes('Parent', FO.plotPanel);
     FO.Eplot{i} = plot(eegX(eegX >= 0 & eegX <= 120), FO.eeg{i}(eegX >= 0 & eegX <= 120), 'y');
+    set(FO.Eplot{i}, 'HitTest', 'off');
     set(FO.eax{i}, 'Color', [0 0 0], 'XColor', 'b');
-    %   FO.Eplot{i} = plot(eegX, FO.eeg{i});
-    ylabel('Eeg');
-    l1 = [min(get(FO.Eplot{i}, 'YData')), max(get(FO.Eplot{i}, 'YData'))];
-    ylim(l1);
-    FO.zoomE = zoom;
-    setAxesZoomMotion(FO.zoomE, FO.eax{i}, 'horizontal');
-    FO.panE = pan;
-    setAxesPanMotion(FO.panE, FO.eax{i}, 'horizontal');
-    p = get(FO.eax{i}, 'Position');
-    FO.eMidline{i} = annotation('line', [p(1) + p(3)/2, p(1) + p(3)/2], [p(2), p(2) + p(4)], 'LineStyle', '--', 'Color', 'w');
-    FO.lineParent = get(FO.eMidline{i}, 'Parent');
-    %set(FO.lineParent, 'HandleVisibility', 'on');
-    if i ~= nCh
-        set(FO.eax{i}, 'XTickLabel', []);
-    end
-    
-    if ~FO.EegUpdateBoolean
-        set(FO.Eplot{i}, 'XData', [], 'YData', []);
-    end
+    ylabel('LFP');
+    FO.eegChLabel{i} = text(FO.eax{i}, 0.995, 0.93, sprintf('Ch %d',FO.Chs(i)), 'Units', 'normalized', 'Color', 'r', ...
+        'FontWeight', 'bold', 'HorizontalAlignment', 'right', 'VerticalAlignment', 'top', 'HitTest', 'off');
+end
+FO.eegWidthDisp = text(FO.eax{1}, 0.005, 0.93, '', 'Units', 'normalized', 'Color', 'r', ...
+    'FontWeight', 'bold', 'VerticalAlignment', 'top', 'HitTest', 'off');
+
+%The active time (the last click, where the LFP is shown) is marked in every panel
+FO.timeLines = gobjects(0);
+light = [{FO.lax}, FO.sax(:)', {FO.max}];
+for i = 1:numel(light) %black on white, to be seen on any colour
+    FO.timeLines(end+1) = xline(light{i}, mean(FO.lims), '-', 'Color', [1 1 1], 'LineWidth', 3.5, 'HitTest', 'off', 'Tag', 'activeTime');
+    FO.timeLines(end+1) = xline(light{i}, mean(FO.lims), '-', 'Color', [0 0 0], 'LineWidth', 1.5, 'HitTest', 'off', 'Tag', 'activeTime');
+end
+FO.timeLabelLine = FO.timeLines(end); %the one in the motion panel says the time
+set(FO.timeLabelLine, 'LabelOrientation', 'horizontal', 'LabelVerticalAlignment', 'top', 'FontWeight', 'bold');
+for i = 1:nCh
+    FO.timeLines(end+1) = xline(FO.eax{i}, mean(FO.lims), '-', 'Color', [1 1 1], 'LineWidth', 1.5, 'HitTest', 'off', 'Tag', 'activeTime');
 end
 
-switch nCh
-    case 1
-        linkaxes([FO.lax, FO.sax{1}, FO.max, FO.lax], 'x');
-    case 2
-        linkaxes([FO.sax{1}, FO.sax{2}, FO.max, FO.lax], 'x');
-        linkaxes([FO.eax{1}, FO.eax{2}], 'x');
-    case 3
-        linkaxes([FO.sax{1}, FO.sax{2}, FO.sax{3}, FO.max, FO.lax], 'x');
-        linkaxes([FO.eax{1}, FO.eax{2}, FO.eax{3}], 'x');
-end
-
-
-
-%%%%% Right panel display/buttons
-
-%Toggle for selectable states
-FO.stateAxisActiveCheckbox = uicontrol('style', 'checkbox', 'String', 'Clickable State Display',...
-    'value',FO.stateAxisToggleModeBool ,'Units', 'normalized', 'Position',  [0.855, 0.965, 0.1, 0.02]);
-set(FO.stateAxisActiveCheckbox, 'Callback', {@ToggleStateAxisActive});
-
-%status/action display (upper right)
-FO.actionDisp = annotation('textbox', 'Units', 'normalized', 'Position', [0.85, 0.86, 0.135, 0.105], 'EdgeColor', 'none');
-
-% Notificaton to press h for help
-a = annotation('textbox', 'Position', [0.85          0.81          0.15         0.05], 'EdgeColor', 'none');
-set(a, 'String', {'\fontsize{14}!Press \bf''h'' for help!';...
-                    '\fontsize{14}!Press \bf''c'' to cancel'});
-
-
-% Apparently unused - BW 2018
-% FO.startLocDisp = annotation('textbox', 'Units', 'normalized', 'Position', [0.855, 0.7, 0.135, 0.1], 'EdgeColor', 'none');
-
-%Guide regarding states/colors
-FO.infoDisp = annotation('textbox', 'Position', [0.855, 0.7, 0.135, 0.1], 'EdgeColor', 'none');
-info = {};
-info{end + 1} = ['\color[rgb]{', num2str(colors.states{1}), '}1: Wake'];
-info{end + 1} = ['\color[rgb]{', num2str(colors.states{2}), '}2: Drowzy/Light'];
-info{end + 1} = ['\color[rgb]{', num2str(colors.states{3}), '}3: NREM'];
-info{end + 1} = ['\color[rgb]{', num2str(colors.states{4}), '}4: Intermediate'];
-info{end + 1} = ['\color[rgb]{', num2str(colors.states{5}), '}5: REM'];
-
-set(FO.infoDisp, 'FontSize', 10, 'String', info);
-
-%last click indicator
-FO.lastClickDisp = annotation('textbox', 'Units', 'normalized', 'Position', [0.855, 0.68, 0.135, 0.03], 'EdgeColor', 'none');
-
-%Go To Second Command and label
-a = annotation('textbox', 'Units', 'normalized', 'Position', [0.855, 0.62, 0.135, 0.03], 'EdgeColor', 'none');
-set(a, 'String', 'Go To Second:');
-FO.gotosecondbox = uicontrol('Style', 'edit', 'Units', 'normalized', 'Position', [0.88, 0.605, 0.06, 0.025]);
-set(FO.gotosecondbox, 'Callback', @goToSecond);
-
-% Window length command and labe
-a = annotation('textbox', 'Units', 'normalized', 'Position', [0.855, 0.57, 0.135, 0.03], 'EdgeColor', 'none');
-set(a, 'String', 'Window Length (sec)');
-FO.xlimbox = uicontrol('Style', 'edit', 'Units', 'normalized', 'Position', [0.88, 0.55, 0.06, 0.025]);
-set(FO.xlimbox, 'Callback', {@changeXlim}, 'String', int2str(round(diff(FO.lims))));
-
-%Smoothing windows settings stuff
-Woptions =  [0, 5, 10, 15, 20, 30, 45, 60];
-FO.Woptions = Woptions;
-optString = [];
-for I = 1:length(Woptions)
-    optString = [optString, int2str(Woptions(I)),' secs|'];
-end
-optString = optString(1:(end - 1));
-hanL = annotation('textbox', 'Units', 'normalized', 'Position', [0.855, 0.515, 0.135, 0.03], 'EdgeColor', 'none','String', 'Smoothing Window:');
-FO.hanningWDisp = uicontrol('style', 'popup', 'Units', 'normalized', 'Position', [0.88, 0.505, 0.08, 0.01]);
-set(FO.hanningWDisp, 'String', optString, 'CallBack', {@ChangeSmoothingWindow}, 'Value', find(Woptions == FO.hanningW));
-
-%Overlay stuff
-Ooptions = ['none|(5-10Hz)/(0.5-4Hz)|From scoreSleepStates|Choose from file'];
-a = annotation('textbox', 'Units', 'normalized', 'Position', [0.855, 0.46, 0.1355, 0.03], 'EdgeColor', 'none');
-set(a, 'String', 'Overlay Display:');
-FO.overlayDisp = uicontrol('style', 'popup', 'Units', 'normalized', 'Position', [0.8800    0.45    0.0800    0.01]);
-set(FO.overlayDisp, 'String', Ooptions, 'CallBack', {@OverlayDisplay}, 'Value', 1);
-
-%Event stuff
-Eoptions = ['none|1 (0 events)|2 (0 events)|3 (0 events)|4 (0 events)|5 (0 events)|6 (0 events)|7 (0 events)|8 (0 events)|9 (0 events)|10 (0 events)'];
-a = annotation('textbox', 'Units', 'normalized', 'Position', [0.855, 0.403, 0.1355, 0.03], 'EdgeColor', 'none');
-set(a, 'String', 'Event #:');
-FO.eventDisp = uicontrol('style', 'popup', 'Units', 'normalized', 'Position', [0.8800    0.397    0.0800    0.01]);
-set(FO.eventDisp, 'String', Eoptions, 'CallBack', {@EventNumber}, 'Value', 2);
-FO.eventNum = 1;
-
-% EEG stuff
-%Set width of eeg display 
-a = annotation('textbox', 'Units', 'normalized', 'Position', [0.87, 0.225, 0.135, 0.03], 'EdgeColor', 'none');
-set(a, 'String', 'EEG Display Width (sec):');
-FO.eegDisplayWidthBox = uicontrol('Style', 'edit', 'Units', 'normalized', 'Position', [0.88, 0.21, 0.06, 0.025]);
-set(FO.eegDisplayWidthBox,'String',num2str(FO.eegDisplaySeconds))
-set(FO.eegDisplayWidthBox, 'Callback', {@changeEEGDisplaySeconds});
-
-%Toggle for whether or not to update eeg when clicking
-FO.updateEegOnClickCheckbox = uicontrol('style', 'checkbox', 'String', 'Update EEG on Click', 'Units', 'normalized', 'Position',  [0.87, 0.185, 0.1, 0.02]);
-set(FO.updateEegOnClickCheckbox, 'Callback', {@ToggleUpdateEeg});
-
-%Save raw eeg for offline use
-FO.saveEEGButton = uicontrol('style', 'pushbutton', 'String', 'Export Raw EEG', 'Units', 'normalized', 'Position',  [0.87, 0.152, 0.1, 0.03]);
-set(FO.saveEEGButton, 'Callback', {@saveRawEEG});
-
-
-
-% Buttons to scroll full screen widths
-a = annotation('textbox', 'Units', 'normalized', 'Position', [0.87, 0.078, 0.2, 0.03], 'EdgeColor', 'none');
-set(a, 'String', 'Scroll:');
-FO.leftScreenOver = uicontrol('style', 'pushbutton', 'String', '<', 'Units', 'normalized', 'Position',  [0.898, 0.08, 0.038, 0.03]);
-set(FO.leftScreenOver, 'Callback', {@leftScreenOver});
-FO.rightScreenOver = uicontrol('style', 'pushbutton', 'String', '>', 'Units', 'normalized', 'Position',  [0.938, 0.08, 0.038, 0.03]);
-set(FO.rightScreenOver, 'Callback', {@rightScreenOver});
-
-%Undo/Redo state buttons
-FO.undoButton = uicontrol('style', 'pushbutton', 'String', 'Undo State', 'Units', 'normalized', 'Position',  [0.87, 0.05, 0.1, 0.03]);
-set(FO.undoButton, 'Callback', {@undoChange});
-FO.redoButton = uicontrol('style', 'pushbutton', 'String', 'Redo State', 'Units', 'normalized', 'Position',  [0.87, 0.02, 0.1, 0.03]);
-set(FO.redoButton, 'Callback', {@redoChange});
-
-%???
-for i = 1:length(FO.Chs)
-    a = annotation('textbox', 'Units', 'Normalized');
-    if iscell(FO.Chs)
-        set(a, 'String', ['\bf\color{red}\fontsize{10}C', FO.Chs{i}], 'Position', position.eegCh{i}, 'EdgeColor', 'none');        
-    else
-        set(a, 'String', ['\bf\color{red}\fontsize{10}C', int2str(FO.Chs(i))], 'Position', position.eegCh{i}, 'EdgeColor', 'none');
+%The spectrograms, the motion signal and the state bar show the same time; the
+%LFP panels have a view of their own
+linkaxes([FO.sax{:}, FO.max, FO.lax], 'x');
+linkaxes([FO.eax{:}], 'x');
+%The editor handles the mouse itself: no built-in zooming, panning or data tips
+panels = [FO.sax(:)', FO.eax(:)', {FO.max, FO.lax}];
+for i = 1:numel(panels)
+    try %#ok<TRYNC>  not in MATLAB versions before R2018b
+        disableDefaultInteractivity(panels{i});
+        panels{i}.Toolbar.Visible = 'off';
     end
 end
-FO.eegWidthDisp = annotation('textbox', 'Units', 'Normalized');
-set(FO.eegWidthDisp, 'String', ['\bf\color{red}\fontsize{11}', num2str(FO.eegDisplaySeconds), ' sec'], 'Position', position.eegWidth, 'EdgeColor', 'none');
-
-%%%% Other stuff?
-
-%set(FO.actionDisplay, 'String', {'\fontsize{12}\bfCurrent Action:', ' ', '\fontsize{20}Browse'});
-
-FO.Events = [];
-FO.CurrEventLines = {};
-FO.Transitions = [];
-FO.TransHistoryTracker = [];
-FO.saxYLim = [min(FO.fo), max(FO.fo)];
-FO.mpYLim = get(FO.max, 'YLim');
-a = [];
-for i = 1:length(nCh)
-    a = [a; min(FO.eeg{i}), max(FO.eeg{i})];
+%Plain numbers on the time axes (no x10^4)
+try %#ok<TRYNC>
+    FO.max.XAxis.Exponent = 0;
+    for i = 1:nCh
+        FO.eax{i}.XAxis.Exponent = 0;
+    end
 end
-FO.eegYLim = [min(a(:, 1)), max(a(:, 2))];
+FO = applyLayout(FO);
 
-
-%% speeding things up... didn't change anything above to be safe
+%The spectrograms and the LFP are kept with the window, not in every copy of FO
 setappdata(FO.fig,'unsmoothedSpec',FO.unsmoothedSpec)
 setappdata(FO.fig,'spec',FO.spec)
 setappdata(FO.fig,'eeg',FO.eeg)
+FO = rmfield(FO,{'spec','unsmoothedSpec','eeg'});
 
-FO = rmfield(FO,'spec');
-FO = rmfield(FO,'unsmoothedSpec');%access only when needed using appdata now
-FO = rmfield(FO,'eeg');%access only when needed using appdata now
-% FO = rmfield(FO,'eegX');%recalculate on the fly using:   eegX = (1:length(FO.eeg{i}))/(FO.eegFS/FO.downsample);
-%%
-guidata(FO.fig, FO); 
+%% Controls: in the panel on the left
+FO = buildControls(FO);
 
-
+FO = setView(FO,FO.lims);
 if FO.EegUpdateBoolean
     FO = updateEEG(FO);
 end
+FO = updateEventLines(FO);
 FO = UpdateGUI(FO);
-% set(FO.sax{1}, 'XLim', FO.lims);
-set(FO.max,'xticklabel',num2str(get(FO.max,'xtick')'));
-% set(FO.sax{end},'xticklabel',num2str(get(FO.sax{end},'xtick')'));
+guidata(FO.fig, FO);
 
-%set(FO.eax{end},'xticklabel',num2str(get(FO.eax{end},'xtick')'));
+end
 
 
+function position = plotPositions(nShown,nTraces)
+% Places of the plots in their panel (0 to 1), for a number of spectrograms
+% shown and a number of traces under the motion signal
+left = 0.06; width = 0.915;
+position.lax = [left 0.945 width 0.045];
+% LFP panels at the bottom
+gap = 0.004; top = 0.185; bottom = 0.04;
+height = (top - bottom - gap*(nShown-1))/nShown;
+for q = 1:nShown
+    position.eax{q} = [left, top - q*height - (q-1)*gap, width, height];
+end
+% Above them the traces, and above those the motion signal
+gap = 0.006; bottom = 0.215;
+height = min(0.07, (0.36 - gap*nTraces)/(nTraces+1));
+for q = 1:nTraces
+    position.traces{q} = [left, bottom + (nTraces-q)*(height+gap), width, height];
+end
+if nTraces == 0
+    position.traces = {};
+end
+position.MP = [left, bottom + nTraces*(height+gap), width, height];
+% The spectrograms take the rest
+gap = 0.006; top = 0.935; bottom = position.MP(2) + height + 0.015;
+height = (top - bottom - gap*(nShown-1))/nShown;
+for q = 1:nShown
+    position.sax{q} = [left, top - q*height - (q-1)*gap, width, height];
+end
+end
 
+
+function FO = applyLayout(FO)
+% Places the plots. The spectrograms and LFP panels that are shown share the
+% room; those that are hidden are moved out of sight.
+shown = find(FO.viewShown);
+nTraces = numel(FO.traceAxes);
+position = plotPositions(numel(shown),nTraces);
+set(FO.lax, 'Position', position.lax);
+set(FO.max, 'Position', position.MP);
+for i = 1:FO.nCh
+    k = find(shown == i);
+    if isempty(k)
+        set(FO.sax{i}, 'Position', [2 2 0.1 0.1]);
+        set(FO.eax{i}, 'Position', [2 2 0.1 0.1]);
+        continue
+    end
+    set(FO.sax{i}, 'Position', position.sax{k});
+    set(FO.eax{i}, 'Position', position.eax{k});
+    if k == numel(shown) %the time is written under the lowest LFP panel
+        set(FO.eax{i}, 'XTickLabelMode', 'auto');
+    else
+        set(FO.eax{i}, 'XTickLabel', []);
+    end
+end
+for q = 1:nTraces
+    set(FO.traceAxes{q}, 'Position', position.traces{q});
+    if q == nTraces
+        set(FO.traceAxes{q}, 'XTickMode', 'auto', 'XTickLabelMode', 'auto');
+    else
+        set(FO.traceAxes{q}, 'XTickLabel', []);
+    end
+end
+if nTraces == 0 %the time of the view is written under the lowest of these panels
+    set(FO.max, 'XTickLabelMode', 'auto');
+else
+    set(FO.max, 'XTickLabel', []);
+end
+set(FO.eegWidthDisp, 'Parent', FO.eax{shown(1)});
+% Where the mouse acts: from left to right, and the heights of the panels
+FO.xplotLims = [position.lax(1), position.lax(1) + position.lax(3)];
+edges = @(p) [p(2), p(2) + p(4)];
+main = [position.sax(:); position.traces(:)];
+FO.yplotLims = [cell2mat(cellfun(edges,main,'UniformOutput',false)); edges(position.lax); edges(position.MP)];
+FO.yplotLFPLims = cell2mat(cellfun(edges,position.eax(:),'UniformOutput',false));
+end
+
+
+function names = availableTraces(FO)
+% What can be shown as a trace: the theta/delta ratio of the spectrograms, and
+% the other data of the session that CellExplorer keeps in its folder (found
+% as NeuroScope2 finds it)
+names = {'Theta/delta ratio'};
+found = struct();
+try %#ok<TRYNC>  a folder that cannot be listed has no traces
+    found = detectCellExplorerFiles(FO.basePath,FO.baseName);
+end
+if ~isstruct(found)
+    found = struct();
+end
+kinds = {'timeseries','events','states','manipulation'};
+for k = 1:numel(kinds)
+    if isfield(found,kinds{k})
+        list = cellstr(found.(kinds{k}));
+        list = setdiff(list(:)',{'SleepState','SleepStateEpisodes'},'stable'); %shown in the state bar
+        names = [names, strcat(kinds{k},{': '},list)]; %#ok<AGROW>
+    end
+end
+if exist(sessionFile(FO,'.spikes.cellinfo.mat'),'file')
+    names{end+1} = 'Population firing rate';
+end
+end
+
+
+function trace = loadTrace(FO,name)
+% The data of a trace, at the seconds of the spectrograms.
+%   .label      text beside its panel
+%   .y          [seconds x lines] values, for lines
+%   .marks      times to mark with a tick (events)
+%   .intervals  for states: a struct array with .name and .times [n x 2]
+edges = [FO.to(:); FO.to(end)+1];
+trace = struct('name',name,'label',name,'y',[],'marks',[],'intervals',[],'lineNames',{{}});
+parts = strsplit(name,': ');
+switch parts{1}
+    case 'Theta/delta ratio'
+        unsmoothed = getappdata(FO.fig,'unsmoothedSpec');
+        for view = 1:FO.nCh
+            ratio = mean(unsmoothed{view}(:, FO.fo >= 5 & FO.fo <= 10), 2)./mean(unsmoothed{view}(:, FO.fo >= 0.5 & FO.fo <= 4), 2);
+            if FO.hanningW > 0 && numel(ratio) > FO.hanningW
+                ratio = convtrimIn(ratio, hanning(FO.hanningW))/sum(hanning(FO.hanningW));
+            end
+            trace.y(:,view) = log10(double(ratio));
+            trace.lineNames{view} = sprintf('Ch %d',FO.Chs(view));
+        end
+        trace.label = {'Theta/delta','(log10)'};
+    case 'timeseries'
+        data = loadStruct(parts{2},'timeseries','session',FO.session);
+        values = double(data.data);
+        if size(values,1) ~= numel(data.timestamps)
+            values = values';
+        end
+        trace.y = perSecond(double(data.timestamps(:)),values(:,1:min(end,4)),edges);
+        trace.label = parts{2};
+    case 'events'
+        data = loadStruct(parts{2},'events','session',FO.session);
+        if isfield(data,'peaks') && ~isempty(data.peaks)
+            times = double(data.peaks(:));
+        else
+            times = double(data.timestamps(:,1));
+        end
+        counts = histcounts(times,edges)';
+        trace.y = movmean(counts,max(FO.hanningW,1));
+        trace.marks = times;
+        trace.label = {parts{2},'(per s)'};
+    case {'states','manipulation'}
+        data = loadStruct(parts{2},parts{1},'session',FO.session);
+        if isfield(data,'ints') && isstruct(data.ints)
+            sets = fieldnames(data.ints);
+            for k = 1:numel(sets)
+                trace.intervals(end+1).name = sets{k}; %#ok<AGROW>
+                trace.intervals(end).times = double(data.ints.(sets{k}));
+            end
+        elseif isfield(data,'timestamps') && size(data.timestamps,2) == 2
+            trace.intervals = struct('name',parts{2},'times',double(data.timestamps));
+        else
+            error('SleepScope:trace','%s has no intervals (.ints, or .timestamps with two columns).',parts{2})
+        end
+        trace.label = parts{2};
+    case 'Population firing rate'
+        spikes = loadStruct('spikes','cellinfo','session',FO.session);
+        times = cellfun(@(cell) double(cell(:)),spikes.times(:),'UniformOutput',false);
+        trace.y = histcounts(vertcat(times{:}),edges)'/numel(times);
+        trace.label = {'Population','rate (Hz)'};
+    otherwise
+        error('SleepScope:trace','Unknown trace %s.',name)
+end
+end
+
+
+function values = perSecond(timestamps,data,edges)
+% Mean of the samples in each second; NaN where a second has none
+bin = discretize(timestamps,edges);
+inside = ~isnan(bin);
+values = nan(numel(edges)-1,size(data,2));
+for column = 1:size(data,2)
+    values(:,column) = accumarray(bin(inside),data(inside,column),[numel(edges)-1 1],@mean,NaN);
+end
+end
+
+
+function selectTraces(list)
+% The list of traces: those selected are shown, each in a panel of its own
+FO = guidata(list);
+names = get(list,'String');
+wanted = names(get(list,'Value'));
+cache = getappdata(FO.fig,'traceData');
+if isempty(cache)
+    cache = struct('name',{},'trace',{});
+end
+kept = {};
+for k = 1:numel(wanted)
+    if ~strcmp(wanted{k},'Theta/delta ratio') && ~any(strcmp({cache.name},wanted{k}))
+        FO = setStatus(FO,['Loading ',wanted{k},'...']);
+        set(FO.fig,'Pointer','watch');
+        drawnow
+        try
+            cache(end+1) = struct('name',wanted{k},'trace',loadTrace(FO,wanted{k})); %#ok<AGROW>
+        catch problem
+            FO = setStatus(FO,['Not shown: ',problem.message]);
+            continue
+        end
+        FO = setStatus(FO,'');
+    end
+    kept{end+1} = wanted{k}; %#ok<AGROW>
+end
+setappdata(FO.fig,'traceData',cache);
+set(list,'Value',find(ismember(names,kept)));
+FO.tracesShown = names(ismember(names,kept))'; %in the order of the list
+FO = drawTraces(FO);
+FO = UpdateGUI(FO);
+guidata(FO.fig, FO);
+end
+
+
+function FO = drawTraces(FO)
+% Draws the panels of the traces that are shown, anew
+view = get(FO.sax{1}, 'XLim');
+for q = 1:numel(FO.traceAxes)
+    FO.timeLines(ismember(FO.timeLines,findall(FO.traceAxes{q}))) = [];
+    delete(FO.traceAxes{q});
+end
+FO.traceAxes = {};
+cache = getappdata(FO.fig,'traceData');
+colours = lines(7);
+for q = 1:numel(FO.tracesShown)
+    name = FO.tracesShown{q};
+    if strcmp(name,'Theta/delta ratio')
+        trace = loadTrace(FO,name); %follows the channels and the smoothing
+    else
+        trace = cache(strcmp({cache.name},name)).trace;
+    end
+    ax = axes('Parent', FO.plotPanel, 'XTick', []);
+    hold(ax,'on');
+    if ~isempty(trace.intervals) %bars, one row for each kind of interval
+        for k = 1:numel(trace.intervals)
+            times = trace.intervals(k).times;
+            x = [times, nan(size(times,1),1)]';
+            plot(ax, x(:), k*ones(numel(x),1), '-', 'Color', colours(mod(k-1,7)+1,:), 'LineWidth', 5, 'HitTest', 'off');
+        end
+        set(ax, 'YLim', [0.4 numel(trace.intervals)+0.6], 'YDir', 'reverse', 'YTick', 1:numel(trace.intervals), ...
+            'YTickLabel', strrep({trace.intervals.name},'_',' '));
+    else
+        for k = 1:size(trace.y,2)
+            plot(ax, FO.to(:), trace.y(:,k), '-', 'Color', colours(mod(k-1,7)+1,:), 'HitTest', 'off');
+            if numel(trace.lineNames) >= k
+                text(ax, 0.005+0.05*(k-1), 0.93, trace.lineNames{k}, 'Units', 'normalized', 'Color', colours(mod(k-1,7)+1,:), ...
+                    'FontWeight', 'bold', 'VerticalAlignment', 'top', 'HitTest', 'off');
+            end
+        end
+        limits = [min(trace.y(:)), max(trace.y(:))];
+        if all(isfinite(limits)) && limits(2) > limits(1)
+            if ~isempty(trace.marks) %a tick above the rate for each event
+                top = limits(2) + 0.12*diff(limits);
+                plot(ax, trace.marks, top*ones(size(trace.marks)), '|', 'Color', [0.85 0.1 0.85], 'MarkerSize', 5, 'HitTest', 'off');
+                limits(2) = limits(2) + 0.2*diff(limits);
+            end
+            set(ax, 'YLim', limits, 'YTick', limits(1) + [0.2 0.8]*diff(limits)); %two numbers, clear of the panels above and below
+            try %#ok<TRYNC>
+                ytickformat(ax,'%.3g');
+            end
+        end
+    end
+    ylabel(ax, strrep(trace.label,'_',' '));
+    set(ax, 'Box', 'on', 'XLim', view);
+    try %#ok<TRYNC>  not in MATLAB versions before R2018b
+        disableDefaultInteractivity(ax);
+        ax.Toolbar.Visible = 'off';
+        ax.XAxis.Exponent = 0;
+    end
+    FO.timeLines(end+1) = xline(ax, FO.lims(1), '-', 'Color', [1 1 1], 'LineWidth', 3.5, 'HitTest', 'off', 'Tag', 'activeTime');
+    FO.timeLines(end+1) = xline(ax, FO.lims(1), '-', 'Color', [0 0 0], 'LineWidth', 1.5, 'HitTest', 'off', 'Tag', 'activeTime');
+    FO.traceAxes{q} = ax;
+end
+linkaxes([FO.sax{:}, FO.max, FO.lax, FO.traceAxes{:}], 'x');
+FO = applyLayout(FO);
+FO = setView(FO,view);
+if isfield(FO,'activeTime')
+    FO = markTime(FO,FO.activeTime);
+end
+end
+
+
+function [binned,fo] = binSpectrogram(FO,fspec)
+% Averages neighbouring frequencies of a spectrogram: FO.specBin of them a bin
+binned = [];
+fo = [];
+for i = 1:FO.specBin:(size(fspec.spec, 2) - FO.specBin)
+    binned = [binned, mean(fspec.spec(:, i:(i + FO.specBin - 1), :), 2)]; %#ok<AGROW>
+    fo = [fo; mean(fspec.fo(i:(i + FO.specBin - 1)))]; %#ok<AGROW>
+end
+end
+
+
+function spec = smoothSpectrogram(FO,unsmoothed)
+% Logarithm of the power, smoothed over FO.hanningW seconds
+if FO.hanningW == 0
+    spec = log10(unsmoothed);
+else
+    spec = log10(convWithIn(unsmoothed, hanning(FO.hanningW)));
+end
+end
+
+
+function spec = matchRange(FO,spec,reference)
+% Scales a spectrogram to the range of another, up to the highest frequency shown
+shown = FO.fo <= FO.maxFreq;
+min1 = min(min(reference(:, shown)));
+max1 = max(max(reference(:, shown)));
+spec = spec - min(min(spec(:, shown)));
+spec = spec./max(max(spec(:, shown)));
+spec = spec.*(max1 - min1) + min1;
+end
+
+
+function fspec = channelSpectrogram(FO,eeg,eegFS,channel)
+% The whitened multitaper spectrogram of one channel, one row per second, in
+% the form that is kept in basename.eegstates.mat
+weeg = ce.lfp.whiten(eeg,eegFS*2000,1);
+[fspec.spec, fspec.fo, fspec.to] = ce.lfp.multitaperSpectrogram(weeg, 3072, eegFS, eegFS, 0, [], [], [], [0 200]);
+fspec.spec = single(fspec.spec);
+fspec.info.Ch = channel-1; %numbered from 0, as Buzcode stores it
+fspec.info.channel = channel;
+fspec.info.FileInfo.name = FO.baseName;
+end
+
+
+function toggleView(box,view)
+% 'Show' of a spectrogram: hides or shows it and its LFP panel
+FO = guidata(box);
+want = logical(get(box,'Value'));
+if ~want && nnz(FO.viewShown) == 1
+    set(box,'Value',1);
+    setStatus(FO,'One spectrogram stays shown');
+    return
+end
+FO.viewShown(view) = want;
+FO = applyLayout(FO);
+guidata(FO.fig, FO);
+end
+
+
+function brightenView(fig,view,delta)
+% Colour scale of one spectrogram
+FO = guidata(fig);
+caxis(FO.sax{view}, caxis(FO.sax{view}) + delta);
+end
+
+
+function changeChannel(box,view)
+% The channel box of a spectrogram: shows another channel there and in its LFP
+% panel. The spectrogram is computed and kept in basename.eegstates.mat.
+FO = guidata(box);
+channel = str2double(get(box,'String'));
+nChannels = FO.session.extracellular.nChannels;
+if isnan(channel) || mod(channel,1) ~= 0 || channel < 1 || channel > nChannels
+    set(box,'String',int2str(FO.Chs(view)));
+    setStatus(FO,sprintf('Channels are 1 to %d',nChannels));
+    return
+end
+if channel == FO.Chs(view)
+    return
+end
+FO = setStatus(FO,sprintf('Computing the spectrogram of channel %d...',channel));
+set(FO.fig,'Pointer','watch');
+drawnow
+try
+    [eeg,eegFS] = loadEeg(FO,channel,FO.lfpInput);
+    fspec = channelSpectrogram(FO,eeg,eegFS,channel);
+catch problem
+    set(box,'String',int2str(FO.Chs(view)));
+    FO = setStatus(FO,['Channel not changed: ',problem.message]);
+    FO = UpdateGUI(FO);
+    guidata(FO.fig, FO);
+    return
+end
+
+% For the next time the session is opened
+file = sessionFile(FO,'.eegstates.mat');
+if exist(file,'file')
+    stored = load(file);
+    StateInfo = stored.StateInfo;
+    if ~isfield(StateInfo,'channels')
+        StateInfo.channels = StateInfo.Chs(:)'+1;
+    end
+    StateInfo.fspec{view} = fspec;
+    StateInfo.Chs(view) = channel-1;
+    StateInfo.channels(view) = channel;
+    if isfield(StateInfo,'rawEeg')
+        StateInfo.rawEeg{view} = eeg;
+    end
+    save(file,'StateInfo');
+end
+
+% In the window
+spec = getappdata(FO.fig,'spec');
+unsmoothed = getappdata(FO.fig,'unsmoothedSpec');
+shownEeg = getappdata(FO.fig,'eeg');
+unsmoothed{view} = binSpectrogram(FO,fspec);
+spec{view} = smoothSpectrogram(FO,unsmoothed{view});
+if view > 1
+    spec{view} = matchRange(FO,spec{view},spec{1});
+end
+shownEeg{view} = eeg(1:FO.downsample:end);
+setappdata(FO.fig,'spec',spec);
+setappdata(FO.fig,'unsmoothedSpec',unsmoothed);
+setappdata(FO.fig,'eeg',shownEeg);
+set(FO.iSpec{view}, 'CData', spec{view}(:, FO.fo <= FO.maxFreq)');
+caxis(FO.sax{view},'auto');
+if numel(FO.overlayLines) >= view && isgraphics(FO.overlayLines{view})
+    delete(FO.overlayLines{view}); %it belonged to the channel that was shown
+end
+FO.Chs(view) = channel;
+set(FO.eegChLabel{view},'String',sprintf('Ch %d',channel));
+if any(strcmp(FO.tracesShown,'Theta/delta ratio'))
+    FO = drawTraces(FO);
+end
+if FO.EegUpdateBoolean
+    FO = updateEEG(FO,mean(get(FO.eax{1}, 'XLim')));
+end
+FO = setStatus(FO,sprintf('Spectrogram %d shows channel %d',view,channel));
+FO = UpdateGUI(FO);
+guidata(FO.fig, FO);
+end
+
+
+function channelOverview(fig,view)
+% 'Pick' of a spectrogram: delta power, theta power and the slope of the power
+% spectrum of every channel, to choose a channel from. A click on a channel
+% shows it in that spectrogram.
+FO = guidata(fig);
+spectra = getappdata(fig,'channelSpectra');
+if isempty(spectra)
+    FO = setStatus(FO,'Reading a sample of every channel...');
+    set(fig,'Pointer','watch');
+    drawnow
+    try
+        spectra = ce.lfp.channelSpectra(FO.session);
+    catch problem
+        FO = setStatus(FO,['No overview of the channels: ',problem.message]);
+        FO = UpdateGUI(FO);
+        guidata(fig,FO);
+        return
+    end
+    setappdata(fig,'channelSpectra',spectra);
+    FO = setStatus(FO,'');
+    FO = UpdateGUI(FO);
+    guidata(fig,FO);
+end
+
+% Channels in the order of their electrode groups
+nChannels = numel(spectra.channels);
+order = [];
+groupEnds = [];
+try %#ok<TRYNC>  a session without electrode groups: in the order of the file
+    groups = FO.session.extracellular.electrodeGroups.channels;
+    for g = 1:numel(groups)
+        order = [order, groups{g}(:)']; %#ok<AGROW>
+        groupEnds(end+1) = numel(order); %#ok<AGROW>
+    end
+end
+order = order(ismember(order,spectra.channels));
+[~,first] = unique(order,'stable');
+order = order(sort(first));
+order = [order, setdiff(spectra.channels,order,'stable')];
+[~,column] = ismember(order,spectra.channels);
+bad = ismember(order,get_bad_channels(FO.session));
+
+window = findall(groot,'Type','figure','Tag','SleepScopeChannels');
+if isempty(window)
+    window = figure('Tag','SleepScopeChannels','NumberTitle','off','MenuBar','none','ToolBar','none', ...
+        'Position',[120 120 900 620]);
+else
+    window = window(1);
+    clf(window);
+    figure(window);
+end
+set(window,'Name',['Channels: ', FO.baseName]);
+setappdata(window,'SleepScopeEditor',fig);
+
+values = {10*log10(spectra.delta(column)), 10*log10(spectra.theta(column)), spectra.slope(column)};
+labels = {'Delta power, 1-4 Hz (dB)','Theta power, 5-10 Hz (dB)','Slope of the spectrum, 4-90 Hz'};
+step = max(1,round(nChannels/32));
+for row = 1:3
+    ax = subplot(3,1,row,'Parent',window);
+    hold(ax,'on');
+    plot(ax,1:nChannels,values{row},'.-k','MarkerSize',10,'HitTest','off');
+    if any(bad)
+        plot(ax,find(bad),values{row}(bad),'x','Color',[0.6 0.6 0.6],'MarkerSize',9,'LineWidth',1.5,'HitTest','off');
+    end
+    for g = 1:numel(groupEnds)-1 %between electrode groups
+        xline(ax,groupEnds(g)+0.5,':','Color',[0.6 0.6 0.6],'HitTest','off');
+    end
+    for shown = 1:FO.nCh %the channels of the spectrograms
+        at = find(order == FO.Chs(shown),1);
+        if ~isempty(at)
+            ink = [0.8 0.1 0.1];
+            if shown ~= view
+                ink = [0.2 0.4 0.8];
+            end
+            xline(ax,at,'-',sprintf('%d',shown),'Color',ink,'LineWidth',1.5,'HitTest','off','LabelOrientation','horizontal');
+        end
+    end
+    set(ax,'XLim',[0.5 nChannels+0.5],'XTick',1:step:nChannels,'XTickLabel',order(1:step:nChannels),'Box','off', ...
+        'ButtonDownFcn',@(~,~) pickFromOverview(ax,fig,view,order));
+    ylabel(ax,labels{row});
+    if row == 1
+        title(ax,sprintf('Click a channel to show it in spectrogram %d (red). Channels in the order of their electrode groups',view),'FontWeight','normal');
+    elseif row == 3
+        xlabel(ax,'Channel');
+    end
+end
+end
+
+
+function pickFromOverview(ax,fig,view,order)
+% A click in the overview of the channels
+point = get(ax,'CurrentPoint');
+index = min(max(round(point(1,1)),1),numel(order));
+showChannel(fig,view,order(index));
+if isgraphics(ax)
+    channelOverview(fig,view); %marks the new channel
+end
+end
+
+
+function showChannel(fig,view,channel)
+% Shows a channel in a spectrogram, as when typed into its box
+FO = guidata(fig);
+set(FO.channelBox{view},'String',int2str(channel));
+changeChannel(FO.channelBox{view},view);
+end
+
+
+function FO = markTime(FO,time)
+% Marks the active time in every panel and says it in the motion panel
+set(FO.timeLines, 'Value', time);
+set(FO.timeLabelLine, 'Label', timeText(time));
+FO.activeTime = time;
+end
+
+
+function text = timeText(seconds)
+% A time as seconds and as h:mm:ss
+whole = floor(seconds);
+text = sprintf('%s s  (%s)',num2str(seconds,7),clockText(whole));
 end
 
 
 function DefKey(fig, e)
-% obj = editorFigure;  FO = guidata(obj); 
+% Keys of the editor. The toolbar buttons come here too, with the key they
+% stand for.
 FO = guidata(fig);
+key = e.Key;
+modifiers = {};
+try %#ok<TRYNC>  a struct from the toolbar has no Modifier
+    modifiers = e.Modifier;
+end
+if any(ismember(modifiers,{'control','command','alt'}))
+    return %shortcuts of the system, such as Cmd+S, are not for the editor
+end
 
-switch e.Key
+% An epoch was selected in the state bar: the next key gives it its state
+if strcmp(FO.currAction,'ResetState')
+    if any(strcmp(key,{'0','1','2','3','4','5'})) && ~isempty(FO.spanToReset)
+        span = FO.spanToReset;
+        FO = changeStates(FO,span(1),str2double(key)*ones(1,diff(span)+1));
+    end
+    FO.spanToReset = [];
+    FO.currAction = 'Browse';
+    FO = setStatus(FO,'');
+    FO = UpdateGUI(FO);
+    guidata(fig,FO);
+    return
+end
+
+switch key
     case 'uparrow'
         if strcmpi(FO.currAction, 'FreqResize')
-            ResizeFreqY(1);
-            obj = editorFigure;  FO = guidata(obj); 
+            FO = ResizeFreqY(FO,1);
         else
-            for i = 1:FO.nCh
-                v = caxis(gca); caxis(gca, v - 0.1);
-            end
+            FO = shiftColorLimits(FO,-0.1);
         end
     case 'downarrow'
         if strcmpi(FO.currAction, 'FreqResize')
-            ResizeFreqY(-1);
-            obj = editorFigure;  FO = guidata(obj); 
+            FO = ResizeFreqY(FO,-1);
         else
-            for i = 1:FO.nCh
-                v = caxis(gca); caxis(gca, v + 0.1);
-            end
-        end
-    case 'z'
-        if strcmpi(FO.currAction, 'Browse');
-            for i = 1:FO.nCh
-                axes(FO.sax{i});
-            end
-            %zoom;
-            FO.currAction = 'Zoom';
-            
-        else
-            for i = 1:FO.nCh
-                axes(FO.sax{i});
-            end
-            
-            if isempty(FO.startLocation)
-                FO.currAction = 'Browse';
-            else
-                FO.currAction = 'Add';
-            end
+            FO = shiftColorLimits(FO,0.1);
         end
     case 'rightarrow'
-        l = get(FO.sax{1}, 'XLim');
-        l = l + 0.15*diff(l);
-        if l(1) < FO.lims(1)
-            l(1) = FO.lims(1);
-        end
-        if l(2) > FO.lims(2)
-            l(2) = FO.lims(2);
-        end
-        set(FO.sax{1}, 'XLim', l);
-%         guidata(FO.fig, FO); 
-        if FO.EegUpdateBoolean
-            FO = updateEEG(FO);
-        end
-%         obj = editorFigure;  FO = guidata(obj); 
-        % updateMidline([]);
+        FO = moveView(FO,0.15);
     case 'leftarrow'
-        l = get(FO.sax{1}, 'XLim');
-        l = l - 0.15*diff(l);
-        if l(1) < FO.lims(1)
-            l(1) = FO.lims(1);
-        end
-        if l(2) > FO.lims(2)
-            l(2) = FO.lims(2);
-        end
-        set(FO.sax{1}, 'XLim', l);
-%         guidata(FO.fig, FO); 
-        if FO.EegUpdateBoolean
-            FO = updateEEG(FO,nextE);
-        end        
-%         obj = editorFigure;  FO = guidata(obj); 
-        %    updateMidline([]);
-    case '1'
-        FO.currentState = 1;
-        FO.currAction = 'Add';
-        FO.stateAxisToggleModeBool = logical(0);
-        
-        set(FO.fig,'Pointer','arrow');
-        FO.zoomState = 0;
-        set(FO.fig, 'Name', ['States: ', FO.baseName, ' - Add State 1']);
-    case '2'
-        FO.currentState = 2;
-        FO.currAction = 'Add';
-        FO.stateAxisToggleModeBool = logical(0);
-        
-        set(FO.fig,'Pointer','arrow');
-        set(FO.fig, 'Name', ['States: ', FO.baseName, ' - Add State 2']);
-    case '3'
-        FO.currentState = 3;
-        FO.currAction = 'Add';
-        FO.stateAxisToggleModeBool = logical(0);
-        
-        set(FO.fig,'Pointer','arrow');
-        FO.zoomState = 0;
-        set(FO.fig, 'Name', ['States: ', FO.baseName, ' - Add State 3']);
-    case '4'
-        FO.currentState = 4;
-        FO.currAction = 'Add';
-        FO.stateAxisToggleModeBool = logical(0);
-        
-        set(FO.fig,'Pointer','arrow');
-        FO.zoomState = 0;
-        set(FO.fig, 'Name', ['States: ', FO.baseName, ' - Add State 4']);
-    case '5'
-        FO.currentState = 5;
-        FO.currAction = 'Add';
-        FO.stateAxisToggleModeBool = logical(0);
-        
-        set(FO.fig,'Pointer','arrow');
-        FO.zoomState = 0;
-        set(FO.fig, 'Name', ['States: ', FO.baseName, ' - Add State 5']);
-    case '0'
-        FO.currentState = 0;
-        FO.currAction = 'Add';
-        
-        set(FO.fig,'Pointer','arrow');
-        FO.zoomState = 0;
-        set(FO.fig, 'Name', ['States: ', FO.baseName, ' - Add State 0']);
-    case 'e'
-        FO.currentState = 0;
-        if strcmp(FO.currAction, 'AddEvent')
-            if isempty(FO.startLocation)
-                FO.currAction = 'Browse';
-            else
-                FO.currAction = 'Add';
-            end
-            
+        FO = moveView(FO,-0.15);
+    case 'r'
+        FO = setView(FO,FO.lims);
+    case 'z'
+        if strcmpi(FO.currAction, 'Zoom')
+            FO = leaveMode(FO);
         else
-            if length(FO.eventNum) == 1
-                FO.currAction = 'AddEvent';
-                set(gcf, 'Pointer', 'crosshair');
-            else
-                warndlg('No event # selected');
-            end
+            FO.currAction = 'Zoom';
         end
-        FO = ResetStateAxisClicabilityByCheckboxStatus(FO);
-    case 'd'
-        if strcmp(FO.currAction, 'DeleteEvent')
-            if isempty(FO.startLocation)
-                FO.currAction = 'Browse';
-            else
-                FO.currAction = 'Add';
-            end
-        else
-            if ~isempty(FO.Events)
-                if sum(FO.Events(:, 1) == FO.eventNum) > 0
-                    skullCursor;
-                    FO.currAction = 'DeleteEvent';
-                else
-                    warndlg('There are currently no events displayed for you to delete');
-                end
-            else
-                warndlg('There are currently no events displayed for you to delete');
-            end
-        end
-        FO = ResetStateAxisClicabilityByCheckboxStatus(FO);
-
-    case {'c', 'escape'}
-        FO.currAction = 'Browse';
-        if ~isempty(FO.startLine)
-            for i = 1:length(FO.startLine)
-                delete(FO.startLine{i});
-            end
-            FO.startLine = {};
-            
-        end
-        FO = ResetStateAxisClicabilityByCheckboxStatus(FO);
-    case 'a'
-        FO = ViewAutoScoreThresholds(gcf);
     case 'f'
         if strcmpi(FO.currAction, 'FreqResize')
-            FO.currAction = 'Browse';
+            FO = leaveMode(FO);
         else
             FO.currAction = 'FreqResize';
         end
+    case {'0','1','2','3','4','5'}
+        FO.currentState = str2double(key);
+        FO.currAction = 'Add';
+        FO = setStatus(FO,['Add State ',key]);
+    case 'e'
+        if strcmp(FO.currAction, 'AddEvent')
+            FO = leaveMode(FO);
+        elseif FO.eventNum > 0
+            FO.currAction = 'AddEvent';
+        else
+            FO = setStatus(FO,'Choose an event number on the right first');
+        end
+    case 'd'
+        if strcmp(FO.currAction, 'DeleteEvent')
+            FO = leaveMode(FO);
+        elseif ~isempty(FO.Events) && any(FO.Events(:, 1) == FO.eventNum)
+            FO.currAction = 'DeleteEvent';
+        else
+            FO = setStatus(FO,'No events are shown to delete');
+        end
+    case {'c', 'escape'}
+        FO.currAction = 'Browse';
+        FO = removeStartLine(FO);
+        FO = setStatus(FO,'');
+    case 'a'
+        FO = ViewAutoScoreThresholds(fig);
     case 'u'
-        undoChange;
-        obj = editorFigure;  FO = guidata(obj); 
-        FO = ResetStateAxisClicabilityByCheckboxStatus(FO);
-    case 'r'
-        for q = 1:length(FO.sax)
-            set(FO.sax{q}, 'XLim', FO.lims);
-        end
-%         set(FO.sax{1}, 'XLim', FO.lims);      
+        FO = undoChange(FO);
+    case 'y'
+        FO = redoChange(FO);
     case 's'
+        guidata(fig,FO);
         saveStates;
-        obj = editorFigure;  FO = guidata(obj); 
+        FO = guidata(fig);
     case 'l'
+        guidata(fig,FO);
         LoadStates;
-        obj = editorFigure;  FO = guidata(obj); 
-        FO = ResetStateAxisClicabilityByCheckboxStatus(FO);
+        FO = guidata(fig);
     case 'n'
-        nextEvent;
+        FO = gotoEvent(FO,1);
     case 'p'
-        previousEvent;
+        FO = gotoEvent(FO,-1);
     case 'hyphen'
-        f = find(histc(FO.eegDisplaySeconds, [0, 0.26, 2.1, 5.1, 15.1, 30.1,  60.1]) == 1);
-        switch f
-            case 1
-                delta = 0;
-            case 2
-                delta = 0.25;
-            case 3
-                delta = 0.5;
-            case 4
-                delta = 1;
-            case 5
-                delta = 2.5;
-            case 6
-                delta = 5;
-        end
-        
-        FO.eegDisplaySeconds = FO.eegDisplaySeconds - delta;
-        guidata(FO.fig, FO); 
-        if FO.EegUpdateBoolean
-            FO = updateEEG(FO,mean(get(FO.eax{1}, 'XLim')));
-        end
-        FO = UpdateGUI(FO);
-        return;
-        
+        FO = stepEegWidth(FO,-1);
     case 'equal'
-        f = find(histc(FO.eegDisplaySeconds, [0, 0.24, 1.99, 4.99, 14.99, 29.9,  60]) == 1);
-        switch f
-            case 2
-                delta = 0.25;
-            case 3
-                delta = 0.5;
-            case 4
-                delta = 1;
-            case 5
-                delta = 2.5;
-            case 6
-                delta = 5;
-            case 7
-                delta = 0;
-        end 
-        
-        FO.eegDisplaySeconds = FO.eegDisplaySeconds + delta;
-        guidata(FO.fig, FO); 
-        
-        if FO.EegUpdateBoolean
-            FO = updateEEG(FO,mean(get(FO.eax{1}, 'XLim')));
-        end
-        FO = UpdateGUI(FO);;
-        return;
-        
+        FO = stepEegWidth(FO,1);
+    case 'frequp' %toolbar
+        FO = ResizeFreqY(FO,1);
+    case 'freqdown' %toolbar
+        FO = ResizeFreqY(FO,-1);
     case 'h'
-        helpFig = figure('Position', [300    50   520   750], 'MenuBar', 'none');
-        a = annotation('textbox', 'Units', 'normalized');
-        set(a, 'Position', [0.025 0.05 0.95 0.95], 'EdgeColor', 'none');
-        set(a, 'String', {'\fontsize{14}\bfWelcome to StateEditor!\fontsize{10}\rm'...
-            ' '...
-            '''\bfSingle-Click\rm''-- Center view on click point'...
-            ' ',...
-            '''\bfClick-and-Hold\rm''-- Drag currently visible ''xlim'' extent(applied to either spectral'...
-            '        or lfp windows depending on mouse position).'...
-            ' '...
-            '''\bfScroll-Wheel\rm''-- Zoom in or out (applied to either spectral or lfp windows depending'...
-            '        on click position).'...
-            ' '...
-            '''\bfLeftArrow\rm''-- Move view left'...
-            '''\bfRightArrow\rm''-- Move view right'...
-            ' '...
-            '''\bfUpArrow\rm''-- Increase color limits'...
-            '''\bfDownArrow\rm''-- Decrease color limits'...
-            ' '...
-            '\bf''1'', ''2'', ''3'', ''4'' or ''5''\rm',...
-            '       Add State - First click adds first bound, second click adds second bound.'...
-            '       Press ''\bfC'' \rmto cancel addition.'...
-            ' '...
-            '\bf''0''\rm--Delete state labels (add state 0)'...
-            ' '...
-            '''\bfZ''\rm-- Toggle Zoom ON/OFF',...
-            '       Left click zoom in. Right click zoom out. Hold and drag to select zoom area.'...
-            '       Double left click: fast zoom in. Double right click: reset full X extent.'... 
-            ' '...
-            '''\bfR''\rm-- Reset X limits to full extent',...
-            ' '...
-            '''\bfF\rm''-- Toggle frequency edit mode. ''UpArrow''- Increase Freq. extent'...
-            '       ''DownArrow''- Decrease Freq. extent'...
-            ' '...
-            '''\bf- or =\rm''-- Increase/decrease the extent of LFP display(s).'...
-            ' '...
-            '''\bfE\rm''-- Add event (the number is determined by the Event # list on the right'...
-            '       panel.'...
-            ' '...
-            '''\bfD\rm''-- Delete event from currently selected event number.'...
-            ' '...
-            '''\bfN or P\rm''-- View next/Previous event (of currently selected event #)'...
-            ' '...
-            '''\bfS''\rm-- Save state vector/events/transitions to file',...
-            ' '...
-            '''\bfL''\rm-- Load state vector/events/transitions from file',...
-            ' '...
-            '''\bfA''\rm-- Autoscoring parameters: View and manipulate',...
-            ' '...
-            'Also note the editable fields and lists on the right hand panel!'
-                
-            });
-        uiwait(helpFig);
-        obj = editorFigure;  FO = guidata(obj); 
-end
-guidata(FO.fig, FO);
-FO = UpdateGUI(FO);
+        showHelp(FO);
+    otherwise
+        return
 end
 
+FO = UpdateGUI(FO);
+guidata(fig, FO);
+end
+
+
+function FO = leaveMode(FO)
+% Back from zooming, frequency scaling or an event mode: to adding a state
+% when its first bound is set, otherwise to browsing
+if isempty(FO.startLocation)
+    FO.currAction = 'Browse';
+else
+    FO.currAction = 'Add';
+end
+end
+
+
+function FO = setStatus(FO,text)
+% A short message in the title of the window; it does not have to be answered
+name = ['States: ', FO.baseName];
+if ~isempty(text)
+    name = [name, ' - ', text];
+end
+set(FO.fig, 'Name', name);
+end
+
+
+function FO = shiftColorLimits(FO,delta)
+% Colour scale of every spectrogram
+for i = 1:FO.nCh
+    caxis(FO.sax{i}, caxis(FO.sax{i}) + delta);
+end
+end
+
+
+function FO = setView(FO,xl)
+% Shows the time from xl(1) to xl(2) in the spectrograms, the motion signal and
+% the state bar. A view that would leave the recording is moved back into it
+% and keeps its width.
+width = min(diff(xl), diff(FO.lims));
+if ~(width > 0) || any(isnan(xl))
+    return
+end
+first = max(FO.lims(1), min(xl(1), FO.lims(2) - width));
+xl = [first, first + width];
+for i = 1:length(FO.sax)
+    set(FO.sax{i}, 'XLim', xl);
+end
+set(FO.max, 'XLim', xl);
+set(FO.lax, 'XLim', xl);
+for i = 1:length(FO.traceAxes)
+    set(FO.traceAxes{i}, 'XLim', xl);
+end
+end
+
+
+function FO = moveView(FO,fraction)
+% Moves the view by a fraction of its width, with the LFP when that is shown
+xl = get(FO.sax{1}, 'XLim');
+FO = setView(FO,xl + fraction*diff(xl));
+if FO.EegUpdateBoolean
+    FO = updateEEG(FO);
+end
+end
+
+
+function FO = stepEegWidth(FO,direction)
+% Widens (1) or narrows (-1) the time shown in the LFP panels
+width = FO.eegDisplaySeconds;
+if direction > 0
+    steps = [0.25 0.5 1 2.5 5];
+    step = steps(find(width >= [0 2 5 15 30],1,'last'));
+    width = min(width + step, 60);
+else
+    steps = [0.25 0.5 1 2.5 5];
+    step = steps(find(width > [0 2 5 15 30],1,'last'));
+    width = max(width - step, 0.25);
+end
+FO.eegDisplaySeconds = width;
+if FO.EegUpdateBoolean
+    FO = updateEEG(FO,mean(get(FO.eax{1}, 'XLim')));
+end
+set(FO.eegDisplayWidthBox,'String',num2str(FO.eegDisplaySeconds));
+end
 
 
 function FO = updateEEG(FO,varargin)
-% obj = editorFigure;  FO = guidata(obj); 
-% try
-    eeg = getappdata(FO.fig,'eeg');
-    eegX = (1:length(eeg{1}))/(FO.eegFS/FO.downsample);
-% catch
-%     eeg = FO.eeg;
-%     eegX = FO
-% end
-
+% Draws the LFP around a time (default: the middle of the view)
+eeg = getappdata(FO.fig,'eeg');
+eegX = (1:length(eeg{1}))/(FO.eegFS/FO.downsample);
 if isempty(varargin)
     pos = mean(get(FO.sax{1}, 'XLim'));
 else
     pos = varargin{1};
 end
+
 low = pos - FO.eegDisplaySeconds/2;
 high = pos + FO.eegDisplaySeconds/2;
 if low < FO.lims(1)
-    high = high + (FO.lims(1) + low);
+    high = high + (FO.lims(1) - low);
     low = FO.lims(1);
-else
-    if high > FO.lims(2)
-        low = low + (FO.lims(2) - high);
-        high = FO.lims(2);
-    end
+elseif high > FO.lims(2)
+    low = low + (FO.lims(2) - high);
+    high = FO.lims(2);
 end
-
 lowMargin = low - 60;
 highMargin = high + 60;
+
 for i = 1:FO.nCh
-    set(FO.Eplot{i}, 'XData', eegX(eegX >= lowMargin & eegX <= highMargin), 'YData', eeg{i}(eegX >= lowMargin & eegX <= highMargin));
-    l1 = [min(eeg{i}(eegX >= low & eegX <= high)), max(eeg{i}(eegX >= low & eegX <= high))];
-    set(FO.eax{i}, 'YLim', l1);
+    shown = eegX >= lowMargin & eegX <= highMargin;
+    set(FO.Eplot{i}, 'XData', eegX(shown), 'YData', eeg{i}(shown));
+    inView = eeg{i}(eegX >= low & eegX <= high);
+    l1 = double([min(inView), max(inView)]);
+    if numel(l1) == 2 && l1(2) > l1(1)
+        set(FO.eax{i}, 'YLim', l1);
+    end
     set(FO.eax{i}, 'XLim', [pos - FO.eegDisplaySeconds/2, pos + FO.eegDisplaySeconds/2]);
 end
 
-% set(FO.max,'xticklabel',num2str(get(FO.max,'xtick')'));
-% set(FO.sax{end},'xticklabel',num2str(get(FO.sax{end},'xtick')'));
-set(FO.eax{end},'xticklabel',num2str(get(FO.eax{end},'xtick')'));
+FO = markTime(FO,pos);
 
-lims1 = get(FO.sax{1}, 'XLim');
-perc = (pos - lims1(1))/diff(lims1);
-newL = (diff(FO.xplotLims)*perc) + FO.xplotLims(1);
-
-for i = 1:length(FO.sMidline)
-    set(FO.sMidline{i}, 'X', [newL, newL]);
-end
-set(FO.mMidline, 'X', [newL, newL]);
-
-
-h = get(gcf, 'Children');
-try
-    h = [FO.lineParent; h(h ~= FO.lineParent)];
-    warning('off', 'MATLAB:hg:default_child_strategy:IllegalPermutation')
-    set(gcf, 'Children', h);
-catch
-end
-set(FO.eegDisplayWidthBox,'String',FO.eegDisplaySeconds);%update display
-
-
-
-% for i = 1:FO.nCh
-%     set(FO.Eplot{i}, 'XData', eegX(eegX >= low & eegX <= high));
-%     set(FO.Eplot{i}, 'YData', eeg{i}(eegX >= low & eegX <= high));
-%     l1 = [min(eeg{i}(eegX >= low & eegX <= high)), max(eeg{i}(eegX >= low & eegX <= high))];
-%     set(FO.eax{i}, 'YLim', l1);
-%     set(FO.eax{i}, 'XLim', [pos - FO.eegDisplaySeconds/2, pos + FO.eegDisplaySeconds/2]);
-% end
-
-% guidata(FO.fig, FO); 
+set(FO.eegDisplayWidthBox,'String',num2str(FO.eegDisplaySeconds));%update display
 end
 
 
-function MouseClick(obj, ev)
-st = dbstack;%make sure not overloading thestateeditor
-if length(st)>1
-    for idx = 2:length(st)
-        if strcmp(st(idx).file,[mfilename,'.m'])%if state editor is already running
-            disp('You clicked while SleepScope was still busy, click later')
-            return
-        end
-    end
+function region = pointerRegion(FO,c)
+% What is under a point of the window: 'states' (the state bar, when epochs can
+% be selected there), 'main' (spectrograms, motion, state bar), 'lfp' or ''
+region = '';
+if c(1) < FO.xplotLims(1) || c(1) > FO.xplotLims(2)
+    return
+end
+bar = get(FO.lax,'Position');
+selecting = get(FO.stateAxisActiveCheckbox,'Value') && any(strcmp(FO.currAction,{'Browse','FreqResize','ResetState'}));
+if selecting && c(2) >= bar(2) && c(2) <= bar(2)+bar(4)
+    region = 'states';
+elseif any(c(2) >= FO.yplotLims(:, 1) & c(2) <= FO.yplotLims(:, 2))
+    region = 'main';
+elseif any(c(2) >= FO.yplotLFPLims(:, 1) & c(2) <= FO.yplotLFPLims(:, 2))
+    region = 'lfp';
+end
 end
 
-% obj = editorFigure;  
-FO = guidata(obj); 
-global isClicking
-persistent chk lastButton
 
-if ~strcmpi(get(FO.fig, 'SelectionType'), 'open')
-    lastButton = get(FO.fig, 'SelectionType');
+function busy = alreadyHandling()
+% True when a mouse action of the editor is still being handled: a click that
+% arrives while the previous one is followed is left out
+st = dbstack;
+busy = nnz(strcmp({st.name},'MouseClick') | strcmp({st.name},'MouseScroll')) > 1;
 end
-% updateEegToClick = 1;
-isClicking = 1;
 
-clickType = [];
-holdC = get(FO.fig, 'CurrentPoint');
-if isempty(chk)
-    chk = 1;
-    pause(0.25);
-    if chk == 1
-        if isClicking == 0
-            
-            clickType = 'Single';
-            
+
+function MouseClick(obj, ~)
+% A click (shorter than a quarter of a second) acts at the time under the
+% pointer; a longer press drags the view.
+if alreadyHandling()
+    return
+end
+FO = guidata(obj);
+button = get(FO.fig, 'SelectionType');
+pressed = pointerInPlots(FO);
+setappdata(FO.fig,'isClicking',true);
+pause(0.25);
+if ~isgraphics(obj)
+    return
+end
+held = getappdata(FO.fig,'isClicking');
+FO = guidata(obj); %a key may have been handled meanwhile
+
+region = pointerRegion(FO,pressed);
+if isempty(region)
+    return
+end
+fraction = (pressed(1) - FO.xplotLims(1))./diff(FO.xplotLims);
+mainView = get(FO.sax{1}, 'XLim');
+
+switch region
+    case 'states'
+        xl = get(FO.lax, 'XLim');
+        pointTo = xl(1) + diff(xl)*fraction;
+        FO = ChangeThisStateAssigmnent_Setup(FO,pointTo);
+        
+    case 'main'
+        pointTo = mainView(1) + diff(mainView)*fraction;
+        if held
+            FO = dragView(FO,pressed,'main');
+            pointTo = mean(get(FO.sax{1}, 'XLim'));
         else
-            clickType = 'Hold';
+            switch FO.currAction
+                case 'Add'
+                    FO = addStateLine(FO,pointTo);
+                case 'AddEvent'
+                    FO = addEvent(FO,pointTo);
+                case 'DeleteEvent'
+                    FO = deleteEvent(FO,pointTo,diff(mainView));
+                case 'Zoom'
+                    if strcmp(button,'alt') %right click: out
+                        FO = setView(FO,pointTo + 1.25*diff(mainView)*[-0.5 0.5]);
+                    else
+                        FO = setView(FO,pointTo + 0.75*diff(mainView)*[-0.5 0.5]);
+                    end
+                otherwise %center the view on the click
+                    FO = setView(FO,pointTo + diff(mainView)*[-0.5 0.5]);
+            end
         end
-        
-        chk = [];
-    end
-else
-    chk = [];
-    clickType = 'Double';
-end
-if strcmpi(clickType, 'Double')
-    return;
-end
-
-if isempty(clickType)
-    clickType = 'Double';
-end
-
-
-c = get(FO.fig, 'CurrentPoint');
-
-clickloc = [];
-if FO.stateAxisToggleModeBool
-    xy = FO.lax.Position;
-    xs = [xy(1) xy(1) xy(1)+xy(3) xy(1)+xy(3)];
-    ys = [xy(2) xy(2)+xy(4) xy(2)+xy(4) xy(2)];
-    inp = inpolygon(c(1),c(2),xs,ys);%if in top axes
-    if inp
-        clickloc = 'activestateaxes';
-    end
-end
-    %get coordinate in that axes
-if isempty(clickloc)
-    xG = (c(1) >= FO.xplotLims(1)) & (c(1) <=  FO.xplotLims(2));
-    yG = sum((c(2) >= FO.yplotLims(:, 1)) & c(2) <= FO.yplotLims(:, 2)) == 1;
-    clickloc = 'outside';
-    if ~(xG && yG)
-
-        yG = sum((c(2) >= FO.yplotLFPLims(:, 1)) & c(2) <= FO.yplotLFPLims(:, 2)) ~= 0;
-        if ~(xG && yG)
-            return;
-        else
-            clickloc = 'timeaxes';
-        end
-    end
-end
-
-% %taking care of weird error I can't figure out -BW
-% if strcmp('browse',lower(FO.currAction))
-% %     if ~isempty(strfind(get(FO.fig,'name'),'Add State'))
-%     if ~isempty(FO.startLine)
-%         FO.startLine = {};
-%     end
-% end
-
-
-switch(clickloc)
-    case 'outside'
-        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-        xl = get(FO.sax{1}, 'XLim');
-        pointTo = xl(1) + (diff(xl)*d);
-        button = lastButton;
-        
-        
-        switch(FO.currAction);
-            case 'Add'
-                switch(clickType)
-                    case 'Single'
-                        FO = addStateLine(FO,pointTo);
-                    case 'Double'
-                        FO = addStateLine(FO,pointTo);
-                    case 'Hold'
-                        c = holdC;
-                        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                        xl = get(FO.sax{1}, 'XLim');
-                        pointTo = xl(1) + (diff(xl)*d);
-                        origin = xl;
-                        while isClicking == 1
-                            set(gcf, 'Pointer', 'fleur');
-                            c = get(gcf, 'CurrentPoint');
-                            d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                            newPoint = xl(1) + (diff(xl)*d);
-                            delta = pointTo - newPoint;
-                            
-                            if ((origin(1) + delta) >= FO.lims(1)) & ((origin(2) + delta) <= FO.lims(2))
-                                set(FO.sax{1}, 'XLim', [origin(1) + delta, origin(2) + delta]);
-                            end
-                            set(FO.max,'xticklabel',num2str(get(FO.max,'xtick')'));
-%                             set(FO.sax{end},'xticklabel',num2str(get(FO.sax{end},'xtick')'));
-                            pause(0.025);
-                        end
-                        set(gcf, 'Pointer', 'arrow');
-                        if FO.EegUpdateBoolean
-                            FO = updateEEG(FO,mean(get(FO.sax{1}, 'XLim')));
-                        end
-%                         updateEegToClick = 0;
-                end
-            case 'AddEvent'
-                switch(clickType)
-                    case 'Single'
-                        FO = addEvent(FO,pointTo);
-                    case 'Double'
-                        FO = addEvent(FO,pointTo);
-                    case 'Hold'
-                        c = holdC;
-                        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                        xl = get(FO.sax{1}, 'XLim');
-                        pointTo = xl(1) + (diff(xl)*d);
-                        origin = xl;
-                        while isClicking == 1
-                            set(gcf, 'Pointer', 'fleur');
-                            c = get(gcf, 'CurrentPoint');
-                            d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                            newPoint = xl(1) + (diff(xl)*d);
-                            delta = pointTo - newPoint;
-                            
-                            if ((origin(1) + delta) >= FO.lims(1)) & ((origin(2) + delta) <= FO.lims(2))
-                                set(FO.sax{1}, 'XLim', [origin(1) + delta, origin(2) + delta]);
-                            end
-                            set(FO.max,'xticklabel',num2str(get(FO.max,'xtick')'));
-%                             set(FO.sax{end},'xticklabel',num2str(get(FO.sax{end},'xtick')'));
-                            pause(0.025);
-                        end
-                        set(gcf, 'Pointer', 'crosshair');
-                        if FO.EegUpdateBoolean
-                            FO = updateEEG(FO,mean(get(FO.sax{1}, 'XLim')));
-                        end
-%                         updateEegToClick = 0;
-                end
-            case 'DeleteEvent'
-                switch(clickType)
-                    case 'Single'
-                        FO = deleteEvent(FO,pointTo);
-                    case 'Double'
-                        FO = deleteEvent(FO,pointTo);
-                    case 'Hold'
-                        c = holdC;
-                        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                        xl = get(FO.sax{1}, 'XLim');
-                        pointTo = xl(1) + (diff(xl)*d);
-                        origin = xl;
-                        while isClicking == 1
-                            set(gcf, 'Pointer', 'fleur');
-                            c = get(gcf, 'CurrentPoint');
-                            d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                            newPoint = xl(1) + (diff(xl)*d);
-                            delta = pointTo - newPoint;
-                            
-                            if ((origin(1) + delta) >= FO.lims(1)) & ((origin(2) + delta) <= FO.lims(2))
-                                set(FO.sax{1}, 'XLim', [origin(1) + delta, origin(2) + delta]);
-                            end
-                            set(FO.max,'xticklabel',num2str(get(FO.max,'xtick')'));
-%                             set(FO.sax{end},'xticklabel',num2str(get(FO.sax{end},'xtick')'));
-                            pause(0.025);
-                        end
-                        set(gcf, 'Pointer', 'crosshair');
-                        if FO.EegUpdateBoolean
-                            FO = updateEEG(FO,mean(get(FO.sax{1}, 'XLim')));
-                        end
-%                         updateEegToClick = 0;
-                end
-            case 'Zoom'
-                switch(clickType)
-                    case 'Single'
-                        switch(button)
-                            case 'alt'
-                                xl = xl*1.25;
-                                X1 = ((pointTo) - diff(xl)/2);
-                                X2 = ((pointTo) + diff(xl)/2);
-                                if X1 < FO.lims(1)
-                                    X2 = X2 + (FO.lims(1) - X1);
-                                    X1 = FO.lims(1);
-                                end
-                                
-                                if X2 > FO.lims(2)
-                                    X1 = X1 - (X2 - FO.lims(2));
-                                    X2 = FO.lims(2);
-                                end
-                                if X1 < FO.lims(1)
-                                    X1 = FO.lims(1);
-                                end
-                                set(FO.sax{1}, 'XLim', [X1, X2]);
-                            case 'normal'
-                                xl = xl*0.75;
-                                X1 = ((pointTo) - diff(xl)/2);
-                                X2 = ((pointTo) + diff(xl)/2);
-                                if X1 < FO.lims(1)
-                                    X2 = X2 + (FO.lims(1) - X1);
-                                    X1 = FO.lims(1);
-                                end
-                                
-                                if X2 > FO.lims(2)
-                                    X1 = X1 - (X2 - FO.lims(2));
-                                    X2 = FO.lims(2);
-                                end
-                                
-                                if X1 < FO.lims(1)
-                                    X1 = FO.lims(1);
-                                end
-                                
-                            newrange = [X1, X2];
-                            for idx = 1:length(FO.sax)
-                                set(FO.sax{idx}, 'XLim', newrange);  %action step: set axis1, if there are other axes, updateEEG will set any other axes to match it
-                            end
-                            set(FO.max, 'XLim', newrange);
-                            set(FO.lax, 'XLim', newrange);
-
-                        end
-                    case 'Double'
-                        switch(button)
-                            case 'alt'
-                                set(FO.sax{1}, 'XLim', FO.lims);
-                            case 'normal'
-                                xl = xl*0.25;
-                                X1 = ((pointTo) - diff(xl)/2);
-                                X2 = ((pointTo) + diff(xl)/2);
-                                if X1 < FO.lims(1)
-                                    X2 = X2 + (FO.lims(1) - X1);
-                                    X1 = FO.lims(1);
-                                end
-                                
-                                if X2 > FO.lims(2)
-                                    X1 = X1 - (X2 - FO.lims(2));
-                                    X2 = FO.lims(2);
-                                end
-                                
-                                if X1 < FO.lims(1)
-                                    X1 = FO.lims(1);
-                                end
-                                newrange = [X1, X2];
-                                for idx = 1:length(FO.sax)
-                                    set(FO.sax{idx}, 'XLim', newrange);  %action step: set axis1, if there are other axes, updateEEG will set any other axes to match it
-                                end
-                                set(FO.max, 'XLim', newrange);
-                                set(FO.lax, 'XLim', newrange);
-
-                        end
-%                     case 'Hold'
-%                         switch(button)
-%                             case 'normal'
-%                                 if FO.EegUpdateBoolean
-%                                     FO = updateEEG(FO);
-%                                 end
-%                                 set(gcf, 'Pointer', 'circle');
-%                                 point1 = get(gcf,'CurrentPoint');    % button down detected
-% %                                 finalRect = rbbox;                   % return figure units
-%                                 point2 = get(gcf,'CurrentPoint');    % button up detected
-%                                 point1 = point1(1,1);
-%                                 point2 = point2(1,1);
-%                                 d1 = (point1 - FO.xplotLims(1))./diff(FO.xplotLims);
-%                                 d2 = (point2 - FO.xplotLims(1))./diff(FO.xplotLims);
-%                                 xl = get(FO.sax{1}, 'XLim');
-%                                 pointTo1 = xl(1) + (diff(xl)*d1);
-%                                 pointTo2 = xl(1) + (diff(xl)*d2);
-%                                 if pointTo1 > pointTo2
-%                                     p = pointTo2;
-%                                     pointTo2 = pointTo1;
-%                                     pointTo1 = p;
-%                                 end
-%                                 if pointTo1 < FO.lims(1)
-%                                     pointTo1 = FO.lims(1);
-%                                 end
-%                                 if pointTo2 > FO.lims(2)
-%                                     pointTo2 = FO.lims(2);
-%                                 end
-%                                 set(gcf, 'Pointer', 'crosshair');
-%                                 
-%                                 newrange = [pointTo1, pointTo2];
-%                                 for idx = 1:length(FO.sax)
-%                                     set(FO.sax{idx}, 'XLim', newrange);  %action step: set axis1, if there are other axes, updateEEG will set any other axes to match it
-%                                 end
-%                                 set(FO.max, 'XLim', newrange);
-% %                                 set(FO.sax{1}, 'XLim', [pointTo1, pointTo2]);
-%                         end
-                end
-                
-            case 'Browse'
-                if strcmp(clickType, 'Double')
-                    clickType = 'Single';
-                end
-                switch(clickType)
-                    case 'Single'
-                        if (((pointTo) - diff(xl)/2) >= FO.lims(1)) & (((pointTo) + diff(xl)/2) <= FO.lims(2))
-                            newx = [((pointTo) - diff(xl)/2), ((pointTo) + diff(xl)/2)];
-%                             set(FO.sax{1}, 'XLim', newx);
-
-                            for idx = 1:length(FO.sax)
-                                set(FO.sax{idx}, 'XLim', newx);  
-                            end
-                            set(FO.max, 'XLim', newx);
-                            set(FO.lax, 'XLim', newx);
-
-                        end
-                    case 'Hold'
-                        if FO.EegUpdateBoolean
-                            FO = updateEEG(FO);
-                        end
-                        c = holdC;
-                        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                        thisax = gca;
-                        xl = get(thisax, 'XLim');
-                        pointTo = xl(1) + (diff(xl)*d);
-                        origin = xl;
-                        while isClicking == 1
-                            set(gcf, 'Pointer', 'fleur');
-                            c = get(gcf, 'CurrentPoint');
-                            d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                            newPoint = xl(1) + (diff(xl)*d);
-                            delta = pointTo - newPoint;
-%                             set(FO.max,'xticklabel',num2str(get(FO.max,'xtick')'));
-%                             set(FO.sax{end},'xticklabel',num2str(get(FO.sax{end},'xtick')'));
-                            if ((origin(1) + delta) >= FO.lims(1)) & ((origin(2) + delta) <= FO.lims(2))
-                                set(thisax, 'XLim', [origin(1) + delta, origin(2) + delta]);
-                            end
-%                             set(FO.max,'xticklabel',num2str(get(FO.max,'xtick')'));
-%                             set(FO.sax{end},'xticklabel',num2str(get(FO.sax{end},'xtick')'));
-                            
-                            pause(0.01);
-                        end
-                        set(gcf, 'Pointer', 'hand');
-                        newx = get(thisax,'XLim');
-                        for idx = 1:length(FO.sax)
-                            set(FO.sax{idx}, 'XLim', newx);  
-                        end
-                        set(FO.max, 'XLim', newx);
-                        set(FO.lax, 'XLim', newx);
-
-                        if FO.EegUpdateBoolean
-                            FO = updateEEG(FO,mean(get(FO.sax{1}, 'XLim')));
-                        end
-%                         updateEegToClick = 0;
-                end
-        end
-    case 'timeaxes'
-        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-        xl = get(FO.eax{1}, 'XLim');
-        pointTo = xl(1) + (diff(xl)*d);
-        button = lastButton;
-        switch(FO.currAction);
-            case 'Add'
-                switch(clickType)
-                    case 'Single'
-                        FO = addStateLine(FO,pointTo);
-                    case 'Hold'
-                        c = holdC;
-                        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                        xl = get(FO.eax{1}, 'XLim');
-                        pointTo = xl(1) + (diff(xl)*d);
-                        origin = xl;
-                        while isClicking == 1
-                            set(gcf, 'Pointer', 'fleur');
-                            c = get(gcf, 'CurrentPoint');
-                            d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                            newPoint = xl(1) + (diff(xl)*d);
-                            delta = pointTo - newPoint;
-                            
-                            if ((origin(1) + delta) >= FO.lims(1)) & ((origin(2) + delta) <= FO.lims(2))
-                                set(FO.eax{1}, 'XLim', [origin(1) + delta, origin(2) + delta]);
-                            end
-                            pause(0.025);
-                        end
-                        set(gcf, 'Pointer', 'arrow');
-                end
-            case 'AddEvent'
-                switch(clickType)
-                    case 'Single'
-                        FO = addEvent(FO,pointTo);
-                    case 'Double'
-                        FO = addEvent(FO,pointTo);
-                    case 'Hold'
-                        c = holdC;
-                        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                        xl = get(FO.eax{1}, 'XLim');
-                        pointTo = xl(1) + (diff(xl)*d);
-                        origin = xl;
-                        while isClicking == 1
-                            set(gcf, 'Pointer', 'fleur');
-                            c = get(gcf, 'CurrentPoint');
-                            d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                            newPoint = xl(1) + (diff(xl)*d);
-                            %    updateEEG(newPoint);
-                            delta = pointTo - newPoint;
-                            
-                            if ((origin(1) + delta) >= FO.lims(1)) & ((origin(2) + delta) <= FO.lims(2))
-                                set(FO.eax{1}, 'XLim', [origin(1) + delta, origin(2) + delta]);
-                            end
-                            set(FO.eax{end},'xticklabel',num2str(get(FO.eax{end},'xtick')'));
-                            pause(0.025);
-                        end
-                        
-                        set(gcf, 'Pointer', 'crosshair');
-                end
-            case 'DeleteEvent'
-                switch(clickType)
-                    case 'Single'
-                        FO = deleteEvent(pointTo);
-                    case 'Double'
-                        FO = deleteEvent(pointTo);
-                    case 'Hold'
-                        c = holdC;
-                        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                        xl = get(FO.eax{1}, 'XLim');
-                        pointTo = xl(1) + (diff(xl)*d);
-                        origin = xl;
-                        while isClicking == 1
-                            set(gcf, 'Pointer', 'fleur');
-                            c = get(gcf, 'CurrentPoint');
-                            d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                            newPoint = xl(1) + (diff(xl)*d);
-                            %    updateEEG(newPoint);
-                            delta = pointTo - newPoint;
-                            
-                            if ((origin(1) + delta) >= FO.lims(1)) & ((origin(2) + delta) <= FO.lims(2))
-                                set(FO.eax{1}, 'XLim', [origin(1) + delta, origin(2) + delta]);
-                            end
-                            set(FO.eax{end},'xticklabel',num2str(get(FO.eax{end},'xtick')'));
-                            pause(0.025);
-                        end
-                        
-                        skullCursor;
-                end
-            case 'Browse'
-                if strcmp(clickType, 'Double')
-                    clickType = 'Single';
-                end
-                switch(clickType)
-                    case 'Single'
-                        if (((pointTo) - diff(xl)/2) >= FO.lims(1)) & (((pointTo) + diff(xl)/2) <= FO.lims(2))
-                            newx = [((pointTo) - diff(xl)/2), ((pointTo) + diff(xl)/2)];
-%                             set(FO.eax{1}, 'XLim', [((pointTo) - diff(xl)/2), ((pointTo) + diff(xl)/2)]);
-                            
-                            for idx = 1:length(FO.sax)
-                                set(FO.sax{idx}, 'XLim', newx);  
-                            end
-                            set(FO.max, 'XLim', newx);
-                            set(FO.lax, 'XLim', newx);
-                            
-                        end
-                    case 'Hold'
-                        c = holdC;
-                        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                        xl = get(FO.eax{1}, 'XLim');
-                        pointTo = xl(1) + (diff(xl)*d);
-                        origin = xl;
-                        while isClicking == 1
-                            set(gcf, 'Pointer', 'fleur');
-                            c = get(gcf, 'CurrentPoint');
-                            d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-                            newPoint = xl(1) + (diff(xl)*d);
-                            %    updateEEG(newPoint);
-                            delta = pointTo - newPoint;
-                            
-                            if ((origin(1) + delta) >= FO.lims(1)) & ((origin(2) + delta) <= FO.lims(2))
-                                newx = [origin(1) + delta, origin(2) + delta];
-%                                 set(FO.eax{1}, 'XLim', [origin(1) + delta, origin(2) + delta]);
-                                for idx = 1:length(FO.sax)
-                                    set(FO.sax{idx}, 'XLim', newx);  
-                                end
-                                set(FO.max, 'XLim', newx);
-                                set(FO.lax, 'XLim', newx);
-                            
-                            
-                            end
-                            pause(0.025);
-                        end
-                        
-                        set(FO.eax{end},'xticklabel',num2str(get(FO.eax{end},'xtick')'));
-                        set(gcf, 'Pointer', 'hand');
-                        
-                end
-        end
-        pointTo = mean(get(FO.eax{1}, 'XLim'));
         if FO.EegUpdateBoolean
             FO = updateEEG(FO,pointTo);
         end
-        xl = (get(FO.sax{1}, 'XLim'));
-        if (((pointTo) - diff(xl)/2) >= FO.lims(1)) & (((pointTo) + diff(xl)/2) <= FO.lims(2))
-            set(FO.sax{1}, 'XLim', [((pointTo) - diff(xl)/2), ((pointTo) + diff(xl)/2)]);
-        end
-    case 'activestateaxes'
-        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
-        xl = get(FO.lax, 'XLim');
-        pointTo = xl(1) + (diff(xl)*d);
-        pointTo = round(pointTo);
         
-        FO = ChangeThisStateAssigmnent_Setup(FO,pointTo);
+    case 'lfp'
+        xl = get(FO.eax{1}, 'XLim');
+        pointTo = xl(1) + diff(xl)*fraction;
+        if held
+            FO = dragView(FO,pressed,'lfp');
+            pointTo = mean(get(FO.eax{1}, 'XLim'));
+            FO = setView(FO,pointTo + diff(mainView)*[-0.5 0.5]);
+        else
+            switch FO.currAction
+                case 'Add'
+                    FO = addStateLine(FO,pointTo);
+                case 'AddEvent'
+                    FO = addEvent(FO,pointTo);
+                case 'DeleteEvent'
+                    FO = deleteEvent(FO,pointTo,diff(xl));
+                otherwise %center the LFP and the view on the click
+                    FO = setView(FO,pointTo + diff(mainView)*[-0.5 0.5]);
+                    if FO.EegUpdateBoolean
+                        FO = updateEEG(FO,pointTo);
+                    end
+            end
+        end
 end
-% obj = editorFigure;  FO = guidata(obj); ;
-% disp('after obj')    
-
 
 FO.clickPoint = pointTo;
-if FO.EegUpdateBoolean
-%     disp('before updateEEG')
-    FO = updateEEG(FO,pointTo);
-%     disp('after updateEEG')    
-end
-
-
-%Set GUI
-% disp('before FO = UpdateText(FO);')
 FO = UpdateGUI(FO);
-guidata(obj, FO);
-% dbstack
-% disp('END')
+guidata(FO.fig, FO);
 end
+
+
+function FO = dragView(FO,pressed,panel)
+% Moves the view ('main') or the LFP ('lfp') with the pointer until the button
+% is released
+set(FO.fig, 'Pointer', 'fleur');
+if strcmp(panel,'lfp')
+    origin = get(FO.eax{1}, 'XLim');
+else
+    origin = get(FO.sax{1}, 'XLim');
+end
+while isgraphics(FO.fig) && getappdata(FO.fig,'isClicking')
+    c = pointerInPlots(FO);
+    delta = (pressed(1) - c(1))./diff(FO.xplotLims)*diff(origin);
+    if strcmp(panel,'lfp')
+        first = max(FO.lims(1), min(origin(1) + delta, FO.lims(2) - diff(origin)));
+        for i = 1:FO.nCh
+            set(FO.eax{i}, 'XLim', [first, first + diff(origin)]);
+        end
+    else
+        FO = setView(FO,origin + delta);
+    end
+    pause(0.025);
+end
+end
+
+
+function unMouseClick(obj, ~)
+setappdata(obj,'isClicking',false);
+end
+
 
 function MouseScroll(obj, src)
-st = dbstack;%make sure not overloading thestateeditor
-if length(st)>1
-    for idx = 2:length(st)
-        if strcmp(st(idx).file,[mfilename,'.m'])%if state editor is already running
-            disp('You scrolled while SleepScope was still busy, click later')
-            return
-        end
-    end
+% The wheel zooms the view around the pointer; over the LFP it changes the time
+% shown there
+if alreadyHandling()
+    return
 end
-
-% obj = editorFigure;  
 FO = guidata(obj);
-
-c = get(FO.fig, 'CurrentPoint');
-xG = (c(1) >= FO.xplotLims(1)) & (c(1) <=  FO.xplotLims(2));
-yG = sum((c(2) >= FO.yplotLims(:, 1)) & c(2) <= FO.yplotLims(:, 2)) == 1;
-scrollLoc = 0;
-if ~(xG && yG)
-    yG = sum((c(2) >= FO.yplotLFPLims(:, 1)) & c(2) <= FO.yplotLFPLims(:, 2)) ~= 0;
-    if ~(xG && yG)
-        return;
-    else
-        scrollLoc = 1;
-    end
-end
-switch scrollLoc
-    case 0
-        d = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
+c = pointerInPlots(FO);
+region = pointerRegion(FO,c);
+switch region
+    case {'main','states'}
+        fraction = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
         xl = get(FO.sax{1}, 'XLim');
-        pointTo = xl(1) + (diff(xl)*d);
-        
+        pointTo = xl(1) + diff(xl)*fraction;
         if src.VerticalScrollCount > 0
-            xl = xl*1.25;
-            X1 = ((pointTo) - diff(xl)/2);
-            X2 = ((pointTo) + diff(xl)/2);
-            if X1 < FO.lims(1)
-                X2 = X2 + (FO.lims(1) - X1);
-                X1 = FO.lims(1);
-            end
-            
-            if X2 > FO.lims(2)
-                X1 = X1 - (X2 - FO.lims(2));
-                X2 = FO.lims(2);
-            end
-            if X1 < FO.lims(1)
-                X1 = FO.lims(1);
-            end
-            
-            
-            newx = [X1, X2];           
-            for idx = 1:length(FO.sax)
-                set(FO.sax{idx}, 'XLim', newx);  
-            end
-            set(FO.max, 'XLim', newx);
-            set(FO.lax, 'XLim', newx);
-%             set(FO.sax{1}, 'XLim', [X1, X2]);
-            
+            factor = 1.25;
         else
-            xl = xl*0.75;
-            X1 = ((pointTo) - diff(xl)/2);
-            X2 = ((pointTo) + diff(xl)/2);
-            if X1 < FO.lims(1)
-                X2 = X2 + (FO.lims(1) - X1);
-                X1 = FO.lims(1);
-            end
-            if X2 > FO.lims(2)
-                X1 = X1 - (X2 - FO.lims(2));
-                X2 = FO.lims(2);
-            end
-            newx = [X1, X2];           
-            for idx = 1:length(FO.sax)
-                set(FO.sax{idx}, 'XLim', newx);  
-            end
-            set(FO.max, 'XLim', newx);
-            set(FO.lax, 'XLim', newx);
-%             set(FO.sax{1}, 'XLim', [X1, X2]);
+            factor = 0.75;
         end
-    case 1
-        if src.VerticalScrollCount > 0
-            f = find(histc(FO.eegDisplaySeconds, [0, 0.24, 1.99, 4.99, 14.99, 29.9,  60]) == 1);
-            switch f
-                case 2
-                    delta = 0.25;
-                case 3
-                    delta = 0.5;
-                case 4
-                    delta = 1;
-                case 5
-                    delta = 2.5;
-                case 6
-                    delta = 5;
-                case 7
-                    delta = 0;
-            end
-            FO.eegDisplaySeconds = FO.eegDisplaySeconds + delta;
-%             guidata(FO.fig, FO);
-            
-            if FO.EegUpdateBoolean
-                FO = updateEEG(FO,mean(get(FO.sax{1}, 'XLim')));
-            end
-            FO = UpdateGUI(FO);
-            return;
-        else
-            f = find(histc(FO.eegDisplaySeconds, [0, 0.26, 2.1, 5.1, 15.1, 30.1,  60.1]) == 1);
-            switch f
-                case 1
-                    delta = 0;
-                case 2
-                    delta = 0.25;
-                case 3
-                    delta = 0.5;
-                case 4
-                    delta = 1;
-                case 5
-                    delta = 2.5;
-                case 6
-                    delta = 5;
-            end
-            
-            FO.eegDisplaySeconds = FO.eegDisplaySeconds - delta;
-%             guidata(FO.fig, FO); 
-            if FO.EegUpdateBoolean
-                FO = updateEEG(FO,mean(get(FO.sax{1}, 'XLim')));
-            end
-            FO = UpdateGUI(FO);
-            return;
+        FO = setView(FO,pointTo + factor*diff(xl)*[-0.5 0.5]);
+        FO.clickPoint = pointTo;
+        if FO.EegUpdateBoolean
+            FO = updateEEG(FO,pointTo);
         end
-end
-
-
-% obj = editorFigure;  FO = guidata(obj); ;
-FO.clickPoint = pointTo;
-
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO,pointTo);
+    case 'lfp'
+        FO = stepEegWidth(FO,sign(src.VerticalScrollCount));
+    otherwise
+        return
 end
 FO = UpdateGUI(FO);
-guidata(FO.fig, FO); 
-
+guidata(FO.fig, FO);
 end
 
-
-
-function unMouseClick(e, src)
-global isClicking
-isClicking = 0;
-end
-
-function Nothing(e, src)
-a = 0;
-end
 
 function FO = addStateLine(FO,location)
-% obj = editorFigure;  FO = guidata(obj);
-if isempty(FO.startLine) 
-    ax = FO.lax;
-    yl = get(ax, 'YLim');
-    axes(ax);
-    hold on;
-    FO.startLine{end + 1} = plot([location, location], [yl(1), yl(2)], '-k');
-    
-    for i = 1:FO.nCh
-        ax = FO.sax{i};
-        yl = get(ax, 'YLim');
-        axes(ax);
-        hold on;
-        FO.startLine{end + 1} = plot([location, location], [yl(1), yl(2)], '-k');
+% First click of a new state: marks its first bound. Second click: the state.
+if isempty(FO.startLine)
+    panels = [{FO.lax}, FO.sax(:)', {FO.max}, FO.eax(:)'];
+    for i = 1:numel(panels)
+        FO.startLine{end + 1} = xline(panels{i}, location, '-', 'Color', [0.9 0.3 0], 'LineWidth', 2, 'HitTest', 'off', 'Tag', 'stateBound');
     end
-    
-    ax = FO.max;
-    yl = get(ax, 'YLim');
-    axes(ax);
-    hold on;
-    FO.startLine{end + 1} = plot([location, location], [yl(1), yl(2)], '-k');
-    
-    for i = 1:FO.nCh
-        ax = FO.eax{i};
-        yl = get(ax, 'YLim');
-        axes(ax);
-        hold on;
-        FO.startLine{end + 1} = plot([location, location], [yl(1), yl(2)], '-k');
-    end
-    
     FO.startLocation = location;
-    
-else    
-    
-    for i = 1:length(FO.startLine)%delete graphical lines
-        delete(FO.startLine{i});
-    end    
-    FO = addState(location);
-
-    FO.currAction = 'Browse';
-    FO.startLocation = [];
-    FO.startLine = {};
-    set(gcf, 'Name', ['States: ', FO.baseName, ' - Default']);
-end
-% FO = UpdateText(FO);
-guidata(FO.fig, FO); 
-end
-
-function FO = addState(loc2)
-obj = editorFigure;  FO = guidata(obj); 
-s = FO.currentState;
-f1 = dsearchn(FO.to, FO.startLocation);
-f2 = dsearchn(FO.to, loc2);
-
-% f = [min([f1, f2]), max([f1, f2])];
-f = sort([f1 f2]);
-newState = zeros(1, diff(f) + 1) + s;
-oldState = FO.States(f(1):f(2));
-if length(FO.stateHistory) > FO.stateHistoryNum
-    FO.stateHistory = FO.stateHistory(1:FO.stateHistoryNum);
-    FO.newStates = FO.newStates(1:FO.stateHistoryNum);
-    b = msgbox('Losing a bit of history');
-    uiwait(b);
-end
-% if FO.startLocation > loc2
-%     FO.Transitions = [FO.Transitions; s, loc2, FO.startLocation];
-% else
-    FO.Transitions = [FO.Transitions; s, f(1), f(2)];
-% end
-FO.TransHistoryTracker = [FO.TransHistoryTracker, 1];
-FO.stateHistory{end + 1}.location = f(1);
-FO.stateHistory{end}.state = oldState;
-FO.stateHistoryNum = FO.stateHistoryNum + 1;
-FO.States(f(1):f(2)) = newState;
-FO.newStates{end + 1}.state = newState;
-FO.newStates{end}.location = f(1);
-FO.startLocation  = [];
-guidata(FO.fig, FO); 
-FO = modifyStates(f(1), newState);
-FO = guidata(FO.fig);
-% updateEEG;
-
-%Reset StateAxis ative click toggle based on checkbox status - since adding
-%state temporarily turns it off.
-% FO = ResetStateAxisClicabilityByCheckboxStatus(FO);
-FO = UpdateGUI(FO);
-
-end
-
-
-function FO = modifyStates(startLoc, newState, varargin)
-
-if isempty(varargin)
-    makeGrey = 1;
 else
-    makeGrey = varargin{1};
+    first = FO.startLocation;
+    FO = removeStartLine(FO);
+    f = sort([dsearchn(FO.to(:), first), dsearchn(FO.to(:), location)]);
+    FO = changeStates(FO,f(1),zeros(1, diff(f) + 1) + FO.currentState);
+    FO.currAction = 'Browse';
+    FO = setStatus(FO,'');
 end
-obj = editorFigure;  FO = guidata(obj); 
+end
+
+
+function FO = removeStartLine(FO)
+% Takes away the mark of the first bound of a state that is being added
+for i = 1:length(FO.startLine)
+    if isgraphics(FO.startLine{i})
+        delete(FO.startLine{i});
+    end
+end
+FO.startLine = {};
+FO.startLocation = [];
+end
+
+
+function FO = changeStates(FO,first,newState)
+% One edit: the states from bin 'first' on become newState. It can be undone;
+% what was undone before can then no longer be redone.
+last = first + numel(newState) - 1;
+FO.stateHistory = FO.stateHistory(1:FO.stateHistoryNum);
+FO.newStates = FO.newStates(1:FO.stateHistoryNum);
+FO.stateHistory{end + 1} = struct('location',first,'state',FO.States(first:last));
+FO.newStates{end + 1} = struct('location',first,'state',newState);
+FO.stateHistoryNum = FO.stateHistoryNum + 1;
+FO = showStates(FO,first,newState,true);
+end
+
+
+function FO = showStates(FO,first,newState,byHand)
+% Sets the states from bin 'first' on: in the state vector and in the state
+% bar. Bins set by hand get a grey background there.
+loc = first:(first + numel(newState) - 1);
+FO.States(loc) = newState;
 
 colors = FO.colors;
 rows = FO.rows;
-newC = ones(size(FO.SM, 1), length(newState), 3);
-if makeGrey == 1
-    newC = repmat(colors.grey, [size(FO.SM, 1), length(newState), 1]);
+newC = ones(size(FO.SM, 1), numel(newState), 3);
+if byHand
+    newC = repmat(colors.grey, [size(FO.SM, 1), numel(newState), 1]);
 end
-
 for i = 1:5
     f = find(newState == i);
     newC(rows{i}, f, :) = repmat(colors.states{i}, [length(rows{i}), length(f), 1]);
 end
-
-loc = startLoc:(startLoc + length(newState) - 1);
-
 FO.SM(:, loc, :) = newC;
 FO.madeChanges = 1;
 set(FO.ilab, 'CData', FO.SM);
-
-FO = ResetStateAxisClicabilityByCheckboxStatus(FO);
-
-guidata(FO.fig, FO); 
 end
 
 
-function undoChange(varargin)
-obj = editorFigure;  FO = guidata(obj); 
-
+function FO = undoChange(FO)
 if FO.stateHistoryNum >= 1
-    newState = FO.stateHistory{FO.stateHistoryNum}.state;
-    startLoc = FO.stateHistory{FO.stateHistoryNum}.location;
+    entry = FO.stateHistory{FO.stateHistoryNum};
     FO.stateHistoryNum = FO.stateHistoryNum - 1;
-    guidata(FO.fig, FO); 
-    modifyStates(startLoc, newState);
-    obj = editorFigure;  FO = guidata(obj); 
-    latestTrans = max(find(FO.TransHistoryTracker == 1));
-    FO.TransHistoryTracker(latestTrans) = 0;
-    set(gcf, 'Name', ['States: ', FO.baseName, '- History rewound to ', int2str(FO.stateHistoryNum), ' of ', int2str(length(FO.stateHistory))]);
-    
+    FO = showStates(FO,entry.location,entry.state,true);
+    FO = setStatus(FO,['History rewound to ', int2str(FO.stateHistoryNum), ' of ', int2str(length(FO.stateHistory))]);
 else
-    b = msgbox('Sorry pal, we are at the beginning of time, there are no changes to undo');
-    uiwait(b);
+    FO = setStatus(FO,'There are no changes to undo');
 end
-guidata(FO.fig, FO); 
 end
 
-function redoChange(varargin)
-obj = editorFigure;  FO = guidata(obj);
+
+function FO = redoChange(FO)
 if length(FO.newStates) > FO.stateHistoryNum
     FO.stateHistoryNum = FO.stateHistoryNum + 1;
-    newState = FO.newStates{FO.stateHistoryNum}.state;
-    startLoc = FO.newStates{FO.stateHistoryNum}.location;
-    
-    guidata(FO.fig, FO); 
-    modifyStates(startLoc, newState);
-    
-    latestTrans = max(find(FO.TransHistoryTracker == 0));
-    FO.TransHistoryTracker(latestTrans) = 1;
-    guidata(FO.fig, FO); 
-    set(gcf, 'Name', ['States: ', FO.baseName, '- History moved forward to ', int2str(FO.stateHistoryNum), ' of ', int2str(length(FO.stateHistory))]);
-    
+    entry = FO.newStates{FO.stateHistoryNum};
+    FO = showStates(FO,entry.location,entry.state,true);
+    FO = setStatus(FO,['History moved forward to ', int2str(FO.stateHistoryNum), ' of ', int2str(length(FO.stateHistory))]);
 else
-    b = msgbox('The management regretfully informs you there are no changes to redo.');
-    uiwait(b);
+    FO = setStatus(FO,'There are no changes to redo');
 end
-
-guidata(FO.fig, FO); 
 end
 
 
 function changeEEGDisplaySeconds(obj,~)
 FO = guidata(obj);
-sec = get(FO.eegDisplayWidthBox,'String');
-sec = str2double(sec);
-if sec>30
-    disp('Cannot exceed 30 seconds width')
-    sec = 30;
+sec = str2double(get(FO.eegDisplayWidthBox,'String'));
+if isnan(sec)
+    sec = FO.eegDisplaySeconds; %not a number: as it was
 end
-set(FO.eegDisplayWidthBox,'String',num2str(sec))
+sec = min(max(sec,0.25),60);
 FO.eegDisplaySeconds = sec;
-FO = updateEEG(FO);
-
-guidata(FO.fig, FO); 
+set(FO.eegDisplayWidthBox,'String',num2str(sec))
+if FO.EegUpdateBoolean
+    FO = updateEEG(FO);
+end
+FO = UpdateGUI(FO);
+guidata(FO.fig, FO);
 end
 
 
-
-function saveRawEEG(obj) %save eeg data to a file so you don't have to have the .lfp file
-% obj = editorFigure;  
+function saveRawEEG(obj,~)
+% Saves the LFP that is shown, so that the session can be opened without its
+% LFP file
 FO = guidata(obj);
-
-RawEegData.data = getappdata(obj,'eeg');
+RawEegData.data = getappdata(FO.fig,'eeg');
 for eix = 1:length(RawEegData.data)
     RawEegData.data{eix} = int16(RawEegData.data{eix});
 end
-
-RawEegData.channels = FO.Chs;
-save(fullfile(FO.basePath,[FO.baseName, '.RawEEG.eegstates.mat']), 'RawEegData');
-disp(['EEG/LFP saved to disk as ' FO.baseName, '.RawEEG.eegstates.mat'])
+RawEegData.channels = FO.Chs(:)-1; %numbered from 0, as in the eegstates file
+RawEegData.eegFS = FO.eegFS/FO.downsample;
+save(sessionFile(FO,'.RawEEG.eegstates.mat'), 'RawEegData');
+setStatus(FO,['LFP saved as ', FO.baseName, '.RawEEG.eegstates.mat']);
 end
+
 
 function ToggleUpdateEeg(obj,~)
-% obj = editorFigure;  
+% The LFP is drawn only while its box is checked
 FO = guidata(obj);
-
-for i = 1:FO.nCh%blank out plots
-    set(FO.Eplot{i}, 'XData', []);
+FO.EegUpdateBoolean = logical(get(FO.updateEegOnClickCheckbox,'Value'));
+if FO.EegUpdateBoolean
+    FO = updateEEG(FO);
+else
+    for i = 1:FO.nCh%blank out plots
+        set(FO.Eplot{i}, 'XData', [], 'YData', []);
+    end
 end
-FO.EegUpdateBoolean = ~FO.EegUpdateBoolean;
-guidata(FO.fig, FO); 
-end
-
-function ToggleStateAxisActive(obj,~)
-% obj = editorFigure;  
-FO = guidata(obj);
-FO.stateAxisToggleModeBool = ~FO.stateAxisToggleModeBool;
-guidata(FO.fig, FO); 
+guidata(FO.fig, FO);
 end
 
 
@@ -2316,10 +1762,10 @@ basePath = FO.basePath;
 if isempty(SleepState)
     STATESFILETYPE = 'new';
     SleepState.detectorinfo.detectorname = 'SleepScope';
-    SleepState.detectorinfo.detectiondate = datestr(now,'yyyy-mm-dd'); 
+    SleepState.detectorinfo.detectiondate = char(datetime('now','Format','yyyy-MM-dd'));
     SleepState.idx.statenames = {'WAKE','','NREM','','REM'};
     SleepState.idx.timestamps = FO.to;
-elseif isfield(FO,'AutoScore')
+elseif isfield(FO,'AutoScore') && isfield(FO.AutoScore,'histsandthreshs')
     STATESFILETYPE = 'auto';
 elseif isfield(SleepState,'detectorinfo')
         if isfield(SleepState.detectorinfo,'detectorname')
@@ -2355,7 +1801,15 @@ idx.states = interp1(FO.to,FO.States,idx.timestamps,'nearest','extrap');
 
 
 %Make a buzcode-style ints structure (should wrap this into IDXtoINT.mat)
-[ints,idx] = ce.sleep.idxToInts(idx,'nameStates',true);
+%States 2 and 4 get a name when they are used (the pipeline scores 1, 3 and 5 only)
+names = {'WAKE','DROWSY','NREM','INTERMEDIATE','REM'};
+idx.statenames(end+1:5) = {''};
+for state = 1:5
+    if any(idx.states == state) && isempty(idx.statenames{state})
+        idx.statenames{state} = names{state};
+    end
+end
+[ints,idx] = ce.sleep.idxToInts(idx);
 
 
 switch STATESFILETYPE
@@ -2403,7 +1857,13 @@ end
 SleepState.ints = ints;
 SleepState.idx = idx;
 SleepState = ce.sleep.addEpisodes(SleepState);
-SleepState.detectorinfo.LastManualUpdate = datestr(now,'yyyy-mm-dd');
+SleepState.detectorinfo.LastManualUpdate = char(datetime('now','Format','yyyy-MM-dd'));
+%Events marked in the editor: one row each, number and time (s)
+if ~isempty(FO.Events)
+    SleepState.events = FO.Events;
+elseif isfield(SleepState,'events')
+    SleepState = rmfield(SleepState,'events');
+end
 
 %Save the results!
 save(sleepstatefilename,'SleepState')
@@ -2422,140 +1882,89 @@ ce.sleep.updateEpisodesFile(SleepState,FO.session);
 
 
 
-b = msgbox(['Saved work to ', baseName, '.SleepState.states.mat']);
+FO.madeChanges = 0;
+FO = setStatus(FO,['Saved to ', baseName, '.SleepState.states.mat at ', char(datetime('now','Format','HH:mm'))]);
+guidata(FO.fig, FO);
 saved = 1;
-uiwait(b);
 
 end
 
 
 function LoadStates(filepath)
-obj = editorFigure;  FO = guidata(obj); 
-    if exist('filepath','var')
-        file = filepath;
-    else
-        [name, path] = uigetfile('*.mat', 'Choose a file to load:');
-        if isequal(name,0)
-            return;
-        end
-        file = fullfile(path,name);
-    end
-    
-    if endsWith(file,'.states.mat') %states of a session, such as basename.SleepState.states.mat
-        FO.States = statesFromFile(FO,FO.to,file);
-    else %Andres original TheStateEditor format
-        FO.loadFig = figure('Position', [382   353   438   200], 'Name', 'Load');
-        setappdata(FO.loadFig,'SleepScopeEditor',FO.fig);
-        setappdata(FO.loadFig,'accepted',false);
-        warn1 = {'\color{red}\fontsize{12}Warning: \color{black}Loading files will overwrite current work.'};
-        tx1 = annotation('textbox',  'Position', [0.02, 0.9, 0.9, 0.1], 'string', warn1 , 'EdgeColor', 'none');
-        loadStates = uicontrol('style', 'checkbox', 'string', 'Load State Vector (if ''.states'' field exists)');
-        set(loadStates, 'Units', 'normalized', 'Position', [0.1, 0.71, 0.72, 0.15], 'Value', 1, 'FontSize', 10);
-        loadEvents = uicontrol('style', 'checkbox', 'string', 'Load Event Matrix (if ''.events'' field exists)');
-        set(loadEvents, 'Units', 'normalized', 'Position', [0.1, 0.51, 0.72, 0.15], 'Value', 1, 'FontSize', 10);
-        loadTransitions =  uicontrol('style', 'checkbox', 'string', 'Load Transition Matrix (if ''.transitions'' field exists)');
-        set(loadTransitions, 'Units', 'normalized', 'Position', [0.1, 0.31, 0.72, 0.15], 'Value', 1, 'FontSize', 10);
-        loadFig = FO.loadFig;
-        loadb = uicontrol('style', 'pushbutton', 'string', 'Load ''.mat'' File', 'Callback', @(~,~) answer(loadFig,true));
-        set(loadb, 'Units', 'normalized', 'Position', [0.25, 0.06, 0.4, 0.2], 'FontSize', 12);
-        cancelb = uicontrol('style', 'pushbutton', 'string', 'Cancel', 'Callback', @(~,~) answer(loadFig,false));
-        set(cancelb, 'Units', 'normalized', 'Position', [0.7, 0.06, 0.25, 0.2], 'FontSize', 12);
-        uiwait(FO.loadFig);
-        if ~isgraphics(FO.loadFig) %closed with its close button
-            return
-        end
-        accepted = getappdata(FO.loadFig,'accepted');
-        loadStates = get(loadStates, 'Value');
-        loadEvents = get(loadEvents, 'Value');
-        loadTransitions = get(loadTransitions, 'Value');
-        close(FO.loadFig);
-        if ~accepted
-            return
-        end
-        newS = load(file);
-
-        if ~isstruct(newS)
-            warndlg('Input must be a structure with fields ''.states'', ''.events'' and/or ''.transitions''.')
-            return;
-        end
-
-        loaded = {};
-        if isfield(newS, 'States')
-            st = 'States';
-        else
-            st = 'states';
-        end
-
-        if loadStates == 1    
-            if isfield(newS, st)
-                if length(size(newS.states))==2 && sum(size(newS.states)==1) && numel(newS.states) == numel(FO.States)%make tolerant to vert or horiz vectors
-                    newS.states = newS.states(:)';
-                end
-
-                if sum(size(FO.States) == size(newS.(st))) ~= 2
-                    b = msgbox({'Error: states field must be a 1xN vector file', 'where N == the number of bins.'});
-                    uiwait(b);
-                    obj = editorFigure;  FO = guidata(obj); ;
-                    return;
-                end
-
-                FO.States = newS.(st);
-                loaded{end + 1} = 'states vector';
-            end
-        end
-
-        if loadEvents == 1    
-            if isfield(newS, 'events')
-                events = newS.events;
-                if size(events, 2) ~= 2 & ~isempty(events)
-                    b = msgbox({'Error: events field must be a Nx2 matrix file', 'where N == the number of events.'});
-                    uiwait(b);
-                    obj = editorFigure;  FO = guidata(obj); ;
-                    return;
-                end
-
-                FO.Events = events;
-                loaded{end + 1} = 'event matrix';
-            end
-        end
-
-
-        if loadTransitions == 1
-            if isfield(newS, 'transitions')
-                transitions = newS.transitions;
-                if size(transitions, 2) ~= 3 & ~isempty(transitions)
-                    b = msgbox({'Error: transitions field must be a Nx3 matrix file', 'where N == the number of transitions.'});
-                    uiwait(b);
-                    obj = editorFigure;  FO = guidata(obj); ;
-                    return;
-                end
-
-                FO.Transitions = transitions;
-                loaded{end + 1} = 'transition matrix';
-            end
-        end
-    end
-% end
-
-% successMsg = ['Found and loaded '];
-% 
-% for i = 1:length(loaded)
-%     successMsg = [successMsg, loaded{i}, ', '];
-% end
-% successMsg = [successMsg(1:(end - 2)), '.'];
-% 
-% guidata(FO.fig, FO); 
-% b = msgbox(successMsg);
-% uiwait(b);
-
-EN = FO.eventNum;
-if isempty(FO.Events)
-    FO = updateEventLines(FO,[]);
+% Loads states from another file, in place of those shown: a states file of a
+% session (name.SleepState.states.mat), or a .mat file with the variables
+% states (one number per second of the spectrogram) and/or events (one row
+% each: number and time).
+obj = editorFigure;  FO = guidata(obj);
+if exist('filepath','var')
+    file = filepath;
 else
-    FO = updateEventLines(FO,FO.Events(FO.Events(:, 1) == EN, 2));
+    [name, path] = uigetfile('*.mat', 'Choose a file with states: they replace the states shown');
+    if isequal(name,0)
+        return;
+    end
+    file = fullfile(path,name);
 end
-modifyStates(1, FO.States, 0);
-guidata(obj, FO); 
+
+newStates = [];
+newEvents = [];
+if endsWith(file,'.states.mat')
+    newStates = statesFromFile(FO,FO.to,file);
+    newEvents = eventsFromFile(FO,file);
+else
+    stored = load(file);
+    if isfield(stored,'States')
+        newStates = stored.States;
+    elseif isfield(stored,'states')
+        newStates = stored.states;
+    end
+    if isfield(stored,'events')
+        newEvents = stored.events;
+    end
+    problem = '';
+    if isempty(newStates) && isempty(newEvents)
+        problem = 'That file has no variable states or events';
+    elseif ~isempty(newStates) && (~isvector(newStates) || numel(newStates) ~= numel(FO.States))
+        problem = sprintf('Not loaded: states must be a vector of %d numbers, one per second',numel(FO.States));
+    elseif ~isempty(newEvents) && size(newEvents, 2) ~= 2
+        problem = 'Not loaded: events must have two columns, number and time';
+    end
+    if ~isempty(problem)
+        setStatus(FO,problem);
+        return
+    end
+end
+
+if ~isempty(newEvents)
+    FO.Events = newEvents;
+    FO = updateEventLines(FO);
+end
+if ~isempty(newStates)
+    FO = showStates(FO,1,reshape(newStates,size(FO.States)),false);
+    %What could be undone belonged to the states that were replaced
+    FO.stateHistory = {};
+    FO.newStates = {};
+    FO.stateHistoryNum = 0;
+end
+FO.madeChanges = 1;
+[~,name,extension] = fileparts(file);
+FO = setStatus(FO,['Loaded ', name, extension]);
+FO = UpdateGUI(FO);
+guidata(FO.fig, FO);
+end
+
+
+function events = eventsFromFile(FO,filename)
+% Events saved with the states: one row each, number and time (s)
+if nargin < 2
+    SleepState = loadSleepState(FO);
+else
+    SleepState = loadSleepState(FO,filename);
+end
+events = zeros(0,2);
+if isstruct(SleepState) && isfield(SleepState,'events') && size(SleepState.events,2) == 2
+    events = SleepState.events;
+end
 end
 
 
@@ -2569,96 +1978,87 @@ for I = 1:size(sp, 2)
 end
 end
 
-function FO = UpdateGUI(FO);
+function FO = UpdateGUI(FO)
+% Shows the current action, the pointer that goes with it, and where the last
+% click was
 if ~exist('FO','var')
     obj = editorFigure;  FO = guidata(obj);
 end
-action = FO.currAction;
-
-%reset action of clicking state axes plot
-set(FO.actionDisp, 'color', 'k','backgroundcolor','none');%defaults to offset ResetState
-
-switch action
+ink = [0 0 0];
+switch FO.currAction
     case 'Browse'
-        set(FO.actionDisp, 'String', {'\fontsize{12}\bfCurrent Action:', ' ', '\fontsize{20}Browse'});
+        text = 'Browse';
         set(FO.fig,'Pointer','hand');
     case 'Add'
-        set(gcf,'Pointer','arrow');
-        colors = FO.colors;
-        s1 = FO.currentState;
-        if s1 == 0
-            s2 = 1;
+        if FO.currentState == 0
+            text = 'Remove states: click the two bounds';
         else
-            s2 = s1;
+            text = sprintf('Add state %d: click its two bounds',FO.currentState);
+            ink = reshape(FO.colors.states{FO.currentState},1,3)*0.8;
         end
-        h = ['\fontsize{42}\color[rgb]{', num2str(colors.states{s2}), '}',int2str(s1)];
-        set(FO.actionDisp, 'String', {'\fontsize{12}\bfCurrent Action:', 'Add state:', h});
+        set(FO.fig,'Pointer','arrow');
     case 'AddEvent'
-        h = ['\fontsize{42}', int2str(FO.eventNum)];
-        set(FO.actionDisp, 'String', {'\fontsize{12}\bfCurrent Action:', 'Add event:', h});
+        text = sprintf('Add event %d: click its time',FO.eventNum);
+        set(FO.fig,'Pointer','crosshair');
     case 'DeleteEvent'
-        h = ['\fontsize{42}', int2str(FO.eventNum)];
-        set(FO.actionDisp, 'String', {'\fontsize{12}\bfCurrent Action:', 'Delete event:', h});
+        text = sprintf('Delete event %d: click it',FO.eventNum);
+        skullCursor(FO.fig);
     case 'Zoom'
-        set(FO.actionDisp, 'String', {'\fontsize{12}\bfCurrent Action:', ' ', '\fontsize{20}', '\fontsize{20}about'});
-        set(gcf,'Pointer','cross');
+        text = 'Zoom: left click in, right click out';
+        set(FO.fig,'Pointer','cross');
     case 'FreqResize'
-        set(FO.actionDisp, 'String', {'\fontsize{12}\bfCurrent Action:', ' ', '\fontsize{20}Rescale Frequencies'});
-        set(gcf,'Pointer','hand');
+        text = 'Frequencies: up and down arrow';
+        set(FO.fig,'Pointer','hand');
     case 'ResetState'
-        set(FO.actionDisp, 'String', {'\fontsize{12}\bfCurrent Action:', ' ', '\fontsize{20}Choose New State (1-5)'});
-        set(FO.actionDisp, 'color', [1 0 0],'backgroundcolor',[0 0 1]);
-        set(gcf,'Pointer','arrow');
+        text = 'Epoch selected: choose its state (0-5)';
+        ink = [0.8 0 0];
+        set(FO.fig,'Pointer','arrow');
+    otherwise
+        text = FO.currAction;
 end
-
-set(FO.max,'xticklabel',num2str(get(FO.max,'xtick')'));
-
-drawnow
-set(FO.lastClickDisp, 'String', {'Last Click at sec:', num2str(FO.clickPoint, 7), ['(of ', num2str(FO.lims(2), 7), ')']});
-set(FO.eegWidthDisp, 'String', ['\bf\color{red}\fontsize{11}', num2str(FO.eegDisplaySeconds), ' sec']);
-% if isempty(FO.startLocation)
-%     set(FO.startLocDisp, 'Visible', 'off');
-% else
-% %     set(FO.startLocDisp, 'String', {'First bound at sec:', num2str(FO.startLocDisp, 7)});
-%     set(FO.startLocDisp, 'Visible', 'on');
-% end
-
+set(FO.actionDisp, 'String', text, 'ForegroundColor', ink);
+updateControls(FO);
+if ~FO.EegUpdateBoolean && ~isempty(FO.clickPoint) %without the LFP the marker follows the clicks
+    FO = markTime(FO,FO.clickPoint);
+end
+if isfield(FO,'activeTime')
+    set(FO.timeDisp, 'String', clockText(FO.activeTime));
+    set(FO.gotosecondbox, 'String', num2str(FO.activeTime,7));
+end
+% The scrollbar: where the view starts, of where it can start
+view = get(FO.sax{1}, 'XLim');
+room = diff(FO.lims) - diff(view);
+if room > 1e-6
+    set(FO.viewSlider, 'Enable', 'on', 'Min', FO.lims(1), 'Max', FO.lims(1)+room, ...
+        'Value', min(max(view(1),FO.lims(1)),FO.lims(1)+room), ...
+        'SliderStep', min([0.15 0.9]*diff(view)/room,1));
+else %the whole recording is shown
+    set(FO.viewSlider, 'Enable', 'off', 'Min', 0, 'Max', 1, 'Value', 0);
+end
+set(FO.eegWidthDisp, 'String', [num2str(FO.eegDisplaySeconds), ' sec']);
 set(FO.xlimbox, 'String', int2str(round(diff(get(FO.sax{1}, 'XLim')))));
-% guidata(FO.fig, FO); 
-figure(FO.fig)
+drawnow
 end
 
-function ResizeFreqY(direction)
-obj = editorFigure;  FO = guidata(obj);
-spec = getappdata(gcf,'spec');
 
-if direction == 1
-    m = FO.maxFreq + 10;
-    if m <= max(FO.fo);
-        FO.maxFreq = m;
-        for i = 1:FO.nCh
-            set(FO.iSpec{i}, 'CData', spec{i}(:, FO.fo <= m)', 'YData', FO.fo(FO.fo <= m));
-            set(FO.sax{i}, 'Ylim', [min(FO.fo), m]);
-        end
-    end
-else
-    m = FO.maxFreq - 10;
-    if m >= 10
-        FO.maxFreq = m;
-        for i = 1:FO.nCh
-            set(FO.iSpec{i}, 'CData', spec{i}(:, FO.fo <= m)', 'YData', FO.fo(FO.fo <= m));
-            set(FO.sax{i}, 'Ylim', [min(FO.fo), m]);
-        end
+function FO = ResizeFreqY(FO,direction)
+% Shows 10 Hz more (1) or less (-1) of the spectrograms
+spec = getappdata(FO.fig,'spec');
+m = FO.maxFreq + 10*direction;
+if m >= 10 && m <= max(FO.fo)
+    FO.maxFreq = m;
+    for i = 1:FO.nCh
+        set(FO.iSpec{i}, 'CData', spec{i}(:, FO.fo <= m)', 'YData', FO.fo(FO.fo <= m));
+        set(FO.sax{i}, 'Ylim', [min(FO.fo), m]);
     end
 end
-
-guidata(FO.fig, FO); 
 end
+
 
 function CloseDialog(e, src)
 FO = guidata(e);
 if isempty(FO)
-    delete(gcf);
+    delete(e);
     return;
 end
 if FO.madeChanges == 0
@@ -2688,8 +2088,8 @@ end
 
 function ChangeSmoothingWindow(e, src)
 FO = guidata(e);
-spec = getappdata(gcf,'spec');
-unsmoothedSpec = getappdata(gcf,'unsmoothedSpec');
+spec = getappdata(FO.fig,'spec');
+unsmoothedSpec = getappdata(FO.fig,'unsmoothedSpec');
 
 val = get(FO.hanningWDisp, 'Value');
 
@@ -2713,13 +2113,16 @@ else
     end
 end
 
-setappdata(gcf,'spec',spec)
+setappdata(FO.fig,'spec',spec)
+if any(strcmp(FO.tracesShown,'Theta/delta ratio'))
+    FO = drawTraces(FO); %smoothed as the spectrograms are
+end
 guidata(FO.fig, FO); 
 end
 
 function OverlayDisplay(e, src)
 FO = guidata(e);
-unsmoothedSpec = getappdata(gcf,'unsmoothedSpec');
+unsmoothedSpec = getappdata(FO.fig,'unsmoothedSpec');
 
 switch get(FO.overlayDisp, 'Value')
     case 1  %none
@@ -2752,9 +2155,7 @@ switch get(FO.overlayDisp, 'Value')
             base = maxF*(1/2);
             m  = m*range;
             m = m + base;
-            axes(FO.sax{i});
-            hold on;
-            FO.overlayLines{i} = plot(FO.to, m, '-w', 'LineWidth', 2.5);
+            FO.overlayLines{i} = line(FO.to, m, 'Parent', FO.sax{i}, 'Color', 'w', 'LineWidth', 2.5, 'HitTest', 'off');
         end
     case 3  %From SleepScoreMaster
         SleepState = loadSleepState(FO);
@@ -2777,7 +2178,7 @@ switch get(FO.overlayDisp, 'Value')
             setappdata(overlaychoicefig,'SleepScopeEditor',FO.fig);
             for cidx = 1:length(chans)
                    bg(cidx) = uibuttongroup(overlaychoicefig,...
-                      'Position',[(cidx-1)*.33 0 .3 1],...
+                      'Position',[(cidx-1)/length(chans) 0 0.9/length(chans) 1],...
                       'Title',['Overlay for Ch' num2str(chans(cidx))]);
 
                     % Create radio buttons in the button group.
@@ -2824,9 +2225,7 @@ switch get(FO.overlayDisp, 'Value')
                 t  = t*range;
                 t = t + base;
 
-                axes(FO.sax{cidx});
-                hold on;
-                FO.overlayLines{cidx} = plot(over_timestamps, t, '-w', 'LineWidth', 2.5);
+                FO.overlayLines{cidx} = line(over_timestamps, t, 'Parent', FO.sax{cidx}, 'Color', 'w', 'LineWidth', 2.5, 'HitTest', 'off');
             end
         end                        
   
@@ -2860,8 +2259,11 @@ switch get(FO.overlayDisp, 'Value')
                 maxF = FO.maxFreq;
                 
                 [ m ] = ce.sleep.normToRange(input1.data,[0.5*maxF maxF]);
-                hold on;
-                FO.overlayLines{1} = plot(input1.timestamps, m, '-w', 'LineWidth', 2.5);
+                for i = 1:length(FO.overlayLines)
+                    delete(FO.overlayLines{i})
+                end
+                FO.overlayLines = {};
+                FO.overlayLines{1} = line(input1.timestamps, m, 'Parent', FO.sax{1}, 'Color', 'w', 'LineWidth', 2.5, 'HitTest', 'off');
             else
 
 
@@ -2891,9 +2293,7 @@ switch get(FO.overlayDisp, 'Value')
                     base = maxF*(1/2);
                     m  = m*range;
                     m = m + base;
-                    axes(FO.sax{i});
-                    hold on;
-                    FO.overlayLines{i} = plot(FO.to, m, '-w', 'LineWidth', 2.5);
+                    FO.overlayLines{i} = line(FO.to, m, 'Parent', FO.sax{i}, 'Color', 'w', 'LineWidth', 2.5, 'HitTest', 'off');
                 end
             
             end
@@ -2951,534 +2351,184 @@ c = tempC(FrontTrim+1:end-BackTrim);
 end
 
 function changeXlim(obj,~)
+% 'Window Length (sec)': the width of the view, around its middle
 FO = guidata(obj);
-xmax = diff(FO.lims);
-n1 = get(FO.xlimbox, 'String');
-n2 = round(str2double(n1));
 oldx = get(FO.sax{1}, 'XLim');
-if (n2 <= xmax) && n2 > 0
-    m1 = mean(oldx);
-    newx = [m1 - n2/2, m1 + n2/2];
-    if min(newx) < 0
-        newx = newx - min(newx);
-    end
-    if max(newx) > FO.lims(2)
-        newx = [FO.lims(2) - diff(newx), FO.lims(2)];
-    end
-    
-    for idx = 1:length(FO.sax)
-        set(FO.sax{idx}, 'XLim', newx);  
-    end
-    set(FO.max, 'XLim', newx);
-    set(FO.lax, 'XLim', newx);
-
-%     set(FO.sax{1}, 'XLim', newx);
-%     axes(FO.sax{1});
-    
-    FO = UpdateGUI(FO);
+n2 = round(str2double(get(FO.xlimbox, 'String')));
+if n2 > 0 && n2 <= diff(FO.lims)
+    FO = setView(FO,mean(oldx) + n2*[-0.5 0.5]);
     if FO.EegUpdateBoolean
         FO = updateEEG(FO);
     end
-else
-    set(FO.xlimbox, 'String', int2str(round(diff(oldx))));
-    return;
 end
+FO = UpdateGUI(FO); %shows the width that is in effect
+guidata(FO.fig, FO);
 end
 
 
 function goToSecond(obj,~)
-% get xlims to generate range
-% get the string to get what the mean should be
-% make newx based on that
-% if less than 0, or greater than max possible, keep the range and set the
-%    one end at the boundary and the other
-% set FO.sax
-FO = guidata(obj);%get guidata
-% xmax = diff(FO.lims);%max x possible
+% 'Go To Second': centers the view on a time
+FO = guidata(obj);
 gotopoint = str2double(get(FO.gotosecondbox, 'String'));
-oldrange = get(FO.sax{1}, 'XLim');
-windowwidth = diff(oldrange);
-% if (n2 <= xmax) & n2 > 0
-
-newrange = [gotopoint - windowwidth/2, gotopoint + windowwidth/2];
-
-if min(newrange) < 0
-    newrange = [0 windowwidth-1];
+if isnan(gotopoint)
+    UpdateGUI(FO); %what is not a time: the time that is active is written again
+    return
 end
-if max(newrange) > FO.lims(2)
-    newrange = [(FO.lims(2)-windowwidth+1), FO.lims(2)];
-end
-
-% set(FO.sax{1}, 'XLim', newrange);  %action step: set axis1, if there are other axes, updateEEG will set any other axes to match it
-% axes(FO.sax{1});
-for idx = 1:length(FO.sax)
-    set(FO.sax{idx}, 'XLim', newrange);  %action step: set axis1, if there are other axes, updateEEG will set any other axes to match it
-%     axes(FO.sax{idx});
-end
-set(FO.max, 'XLim', newrange);
-set(FO.lax, 'XLim', newrange);
-
-set(FO.gotosecondbox, 'String', '');
-
-FO = UpdateGUI(FO);
+gotopoint = min(max(gotopoint,FO.lims(1)),FO.lims(2));
+FO = setView(FO,gotopoint + diff(get(FO.sax{1}, 'XLim'))*[-0.5 0.5]);
+FO.clickPoint = gotopoint;
 if FO.EegUpdateBoolean
-    if gotopoint > FO.lims(1) && gotopoint <= FO.lims(2)
-        FO = updateEEG(FO,gotopoint);
-    end
+    FO = updateEEG(FO,gotopoint);
 end
-% else
-%     set(FO.xlimbox, 'String', int2str(round(diff(oldx))));
-%     return;
-% end
+FO = UpdateGUI(FO);
+guidata(FO.fig, FO);
 end
 
 
 function rightScreenOver(obj,~)
-% move over with only 10% overlap from previous screen
-FO = guidata(obj);%get guidata
-oldrange = get(FO.sax{1}, 'XLim');
-windowwidth = diff(oldrange);
-
-newrange = oldrange+windowwidth*0.9;
-
-if min(newrange) < 0
-    newrange = [0 windowwidth-1];
-end
-if max(newrange) > FO.lims(2)
-    newrange = [(FO.lims(2)-windowwidth+1), FO.lims(2)];
-end
-
-for idx = 1:length(FO.sax)
-    set(FO.sax{idx}, 'XLim', newrange);  %action step: set axis1, if there are other axes, updateEEG will set any other axes to match it
-end
-set(FO.max, 'XLim', newrange);
-set(FO.lax, 'XLim', newrange);
-
-set(FO.gotosecondbox, 'String', '');
-
+% '>': nearly a screen later
+FO = guidata(obj);
+FO = moveView(FO,0.9);
 FO = UpdateGUI(FO);
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO);
-end
+guidata(FO.fig, FO);
 end
 
-function leftScreenOver(obj,event)
-% move over with only 10% overlap from previous screen
-FO = guidata(obj);%get guidata
-oldrange = get(FO.sax{1}, 'XLim');
-windowwidth = diff(oldrange);
 
-newrange = oldrange-windowwidth*0.9;
-
-if min(newrange) < 0
-    newrange = [0 windowwidth-1];
-end
-if max(newrange) > FO.lims(2)
-    newrange = [(FO.lims(2)-windowwidth+1), FO.lims(2)];
-end
-
-for idx = 1:length(FO.sax)
-    set(FO.sax{idx}, 'XLim', newrange);  %action step: set axis1, if there are other axes, updateEEG will set any other axes to match it
-end
-set(FO.max, 'XLim', newrange);
-set(FO.lax, 'XLim', newrange);
-
-set(FO.gotosecondbox, 'String', '');
-
+function leftScreenOver(obj,~)
+% '<': nearly a screen earlier
+FO = guidata(obj);
+FO = moveView(FO,-0.9);
 FO = UpdateGUI(FO);
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO);
+guidata(FO.fig, FO);
 end
-end
+
 
 function FO = ChangeThisStateAssigmnent_Setup(FO,pointTo)
-states = FO.States;
-ds = logical(abs(diff(states)));%find state switches with 1's
-ds = cat(2,ds(:)',0);%pad
-
-%find start
-spanstart = find(ds(1:pointTo)>0,1,'last')+1;
-if isempty(spanstart)
-    spanstart = 1;
+% A click in the state bar selects the epoch under it: the stretch of seconds
+% with the same state. The next key (0-5) gives it its state.
+states = FO.States(:)';
+index = dsearchn(FO.to(:), pointTo);
+first = index;
+while first > 1 && states(first-1) == states(index)
+    first = first - 1;
 end
-if spanstart<1
-    spanstart = 1;
+last = index;
+while last < numel(states) && states(last+1) == states(index)
+    last = last + 1;
 end
-%find end
-spanend = find(ds(pointTo:end)>0,1,'first') + pointTo-1;
-if isempty(spanend)
-    spanend = length(states);
-end
-if spanend>length(states)
-    spanend = length(states);
-end
-span = [spanstart spanend];
-FO.spanToReset = span;
-
+FO.spanToReset = [first last];
 FO.currAction = 'ResetState';
-% set(FO.actionDisp, 'String', {'\fontsize{12}\bfCurrent Action:', ' ', '\fontsize{20}Choose New State (1-5)'});
-set(FO.fig,'KeyReleaseFcn', {@ChangeThisStateAssigmnent_Key});
+FO = setStatus(FO,sprintf('Seconds %g to %g selected',FO.to(first),FO.to(last)+1));
 end
 
-function ChangeThisStateAssigmnent_Key(obj,ev)
+
+function EventNumber(obj,~)
+% 'Event #': the kind of event that is shown, added and deleted
 FO = guidata(obj);
-statetype = ev.Key;
-if sum(strcmp(statetype,{'1','2','3','4','5'}))%if key was 1:5
-    if ~isempty(FO.spanToReset)
-        statetype = str2double(statetype);        
-        span = FO.spanToReset;
-        newState = statetype * ones(1,diff(span)+1);
-        
-% s = FO.currentState;
-% f1 = dsearchn(FO.to, FO.startLocation);
-% f2 = dsearchn(FO.to, pointTo);
-% f = [min([f1, f2]), max([f1, f2])];
-% newState = zeros(1, diff(f) + 1) + s;
-
-        oldState = FO.States(span(1):span(2));
-        if length(FO.stateHistory) > FO.stateHistoryNum
-            FO.stateHistory = FO.stateHistory(1:FO.stateHistoryNum);
-            FO.newStates = FO.newStates(1:FO.stateHistoryNum);
-            b = msgbox('Losing a bit of history');
-            uiwait(b);
-        end
-        FO.States(span(1):span(2)) = newState;
-
-        FO.Transitions = [FO.Transitions; statetype, span(1), span(2)];
-        FO.TransHistoryTracker = [FO.TransHistoryTracker, 1];
-        FO.stateHistory{end + 1}.location = span(1);
-        FO.stateHistory{end}.state = oldState;
-        FO.stateHistoryNum = FO.stateHistoryNum + 1;
-        FO.newStates{end + 1}.state = newState;
-        FO.newStates{end}.location = span(1);
-        FO.startLocation  = [];
-% % guidata(FO.fig, FO); 
-% FO = modifyStates(f(1), newState);
-% FO = guidata(FO.fig);
-% % updateEEG;
-% 
-% %Reset StateAxis ative click toggle based on checkbox status - since adding
-% %state temporarily turns it off.
-% % FO = ResetStateAxisClicabilityByCheckboxStatus(FO);
-% FO = UpdateGUI(FO);        
-        
-        guidata(FO.fig, FO); 
-        modifyStates(span(1), newState);
-        FO = guidata(FO.fig);
-    end    
+FO.eventNum = get(FO.eventDisp, 'Value') - 1; %0: none
+FO = updateEventLines(FO);
+if FO.eventNum == 0 && any(strcmp(FO.currAction, {'AddEvent','DeleteEvent'}))
+    FO = leaveMode(FO);
 end
-
-FO.spanToReset = [];
-FO.currAction = 'Browse';
-set(FO.fig,'KeyReleaseFcn', {@DefKey});
-
 FO = UpdateGUI(FO);
-guidata(FO.fig,FO)
+guidata(FO.fig, FO);
 end
 
-function FO = ResetStateAxisClicabilityByCheckboxStatus(FO)
-%Reset StateAxis ative click toggle based on checkbox status - since adding
-%state temporarily turns it off.
 
-% if strmatch(FO.currAction,'Add')
-    SAACBool = get(FO.stateAxisActiveCheckbox,'value');
-    if SAACBool
-        FO.stateAxisToggleModeBool = logical(1);
-    elseif ~SAACBool 
-        FO.stateAxisToggleModeBool = logical(0);
-    end
-% end
-
-end
-
-function a = clip(b, min, max)
-% clip(b, min, max)
-% takes a matrix and replaces any elements below min
-% with min and any above max with max
-
-shape = size(b);
-b = b(:);
-b(find(b<min)) = min;
-b(find(b>max)) = max;
-a = reshape(b, shape);
-end
-
-function EventNumber(e, src)
-
-obj = editorFigure;  
-FO = guidata(obj); ;
-EN = get(FO.eventDisp, 'Value') - 1;
-
-oldNum = FO.eventNum;
-if EN > 0
-    FO.eventNum = EN;
+function times = shownEvents(FO)
+% Times of the events of the kind that is selected
+if isempty(FO.Events) || FO.eventNum == 0
+    times = zeros(0,1);
 else
-    FO.eventNum = 'none';
+    times = FO.Events(FO.Events(:, 1) == FO.eventNum, 2);
 end
-guidata(FO.fig, FO); 
-
-% if ~isempty(FO.Events)
-    FO = updateEventLines(FO,FO.Events(FO.Events(:, 1) == EN, 2));
-% else 
-% end
-
-guidata(FO.fig, FO); 
-if strcmp(FO.currAction, 'AddEvent')
-    if EN == 0
-        FO.currAction = 'Browse';
-        set(gcf, 'Pointer', 'hand');
-        guidata(FO.fig, FO); 
-    end
-    FO = UpdateGUI(FO);
 end
 
-end
 
 function FO = addEvent(FO,location)
-% obj = editorFigure;  FO = guidata(obj); ;
-EN = FO.eventNum;
-FO.Events = [FO.Events; EN, location];
-% guidata(FO.fig, FO); 
-FO = updateEventLines(FO,FO.Events(FO.Events(:, 1) == EN, 2));
-% obj = editorFigure;  FO = guidata(obj); ;
-% FO.CurrEventLines{end + 1} = [];
-% 
-% for i = 1:FO.nCh
-%     ax = FO.sax{i};
-%     yl = [0 300];
-%     axes(ax);
-%     hold on;
-%     FO.CurrEventLines{end}{panelN} = plot([location, location], [yl(1), yl(2)], ':m', 'LineWidth', 2);
-%     panelN = panelN + 1;
-%     ax = FO.eax{i};
-%     yl = [-10000 10000];
-%     axes(ax);
-%     hold on;
-%     FO.CurrEventLines{end}{panelN} = plot([location, location], [yl(1), yl(2)], ':m', 'LineWidth', 2);
-%     panelN = panelN + 1;
-% end
-% 
-% ax = FO.max;
-% yl = get(FO.max, 'YLim');
-% axes(ax);
-% hold on;
-% FO.CurrEventLines{end}{panelN} = plot([location, location], [yl(1), yl(2)], ':m', 'LineWidth', 2);
-% FO.madeChanges = 1;
+FO.Events = [FO.Events; FO.eventNum, location];
+FO.madeChanges = 1;
+FO = updateEventLines(FO);
+FO = leaveMode(FO);
+end
 
-FO.currAction = 'Browse';
-set(FO.fig, 'Pointer', 'hand');
-% guidata(FO.fig, FO); 
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO,location);
+
+function FO = deleteEvent(FO,location,width)
+% Deletes the shown event nearest to a click, if it is within 1 % of the width
+% of the panel that was clicked
+rows = find(FO.Events(:, 1) == FO.eventNum);
+if isempty(rows)
+    return
+end
+[distance,nearest] = min(abs(FO.Events(rows, 2) - location));
+if distance/width < 0.01
+    FO.Events(rows(nearest), :) = [];
+    FO.madeChanges = 1;
+    FO = updateEventLines(FO);
+    FO = leaveMode(FO);
 end
 end
 
-function FO = deleteEvent(FO,location)
-% obj = editorFigure;  FO = guidata(obj); ;
-x1 = get(gca, 'XLim');
-EN = FO.eventNum;
-events = FO.Events;
-ind1 = find(events(:, 1) == EN);
-id = dsearchn(events(events(:, 1) == EN, 2), location);
-if (abs(location - events(ind1(id), 2))/diff(x1)) < 0.01;
-   
-    events = events((1:size(events, 1)) ~= ind1(id), :);
-    FO.Events = events;
-%     guidata(FO.fig, FO); 
-    FO = updateEventLines(FO,events(events(:, 1) == EN, 2));
-%     obj = editorFigure;  FO = guidata(obj); ;
-    
-    FO.currAction = 'Browse';
-    set(FO.fig, 'Pointer', 'hand');
-end
 
-% guidata(FO.fig, FO); 
-
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO,location);
-end
-% FO = UpdateText(FO);;
-end
-
-function FO = updateEventLines(FO,newTimes)
-% obj = editorFigure;  FO = guidata(obj); ;
-if isempty(newTimes)
-    for i = 1:length(FO.CurrEventLines)
-        set(FO.CurrEventLines{i}, 'XData', [], 'YData', []);
+function FO = updateEventLines(FO,~)
+% Draws the events of the selected kind in every panel, and their counts in
+% the 'Event #' list
+for i = 1:length(FO.CurrEventLines)
+    if isgraphics(FO.CurrEventLines{i})
+        delete(FO.CurrEventLines{i});
     end
-    FO.CurrEventLines = {};
-else
-    panelN = 1;
-    
-    
-    
-    z = zeros(length(newTimes)*2, 1);
-    z(mod(1:(length(newTimes)*2), 2) == 0) = newTimes;
-    z(mod(1:(length(newTimes)*2), 2) == 1) = newTimes;
-    if mod(length(newTimes), 2) == 1
-        y = repmat([0; 1; 1; 0], (length(newTimes) - 1)/2, 1);
-        y = [y; 0; 1];
-    else
-        y = repmat([0; 1; 1; 0], (length(newTimes))/2, 1);
-    end
-    
-    linesExist = length(FO.CurrEventLines) > 0;
-    for i = 1:FO.nCh
-        
-        axes(FO.sax{i});
-        hold on;
-        yl = y;
-        yl(yl == 0) = FO.saxYLim(1) - 10;
-        yl(yl == 1) = FO.saxYLim(2) + 10;
-        if linesExist == 0
-            FO.CurrEventLines{panelN} = plot(z, yl , ':m', 'LineWidth', 2);
-        else
-            set(FO.CurrEventLines{panelN}, 'XData', z, 'YData', yl);
-        end
-        panelN = panelN + 1;
-        axes(FO.eax{i});
-        hold on;
-        yl = y;
-        yl(yl == 0) = FO.eegYLim(1) - 10;
-        yl(yl == 1) = FO.eegYLim(2) + 10;
-        if linesExist == 0
-            FO.CurrEventLines{panelN} = plot(z, yl , ':m', 'LineWidth', 2);
-        else
-            set(FO.CurrEventLines{panelN}, 'XData', z, 'YData', yl);
-        end
-        panelN = panelN + 1;
-    end
-    axes(FO.max);
-    hold on;
-    yl = y;
-    yl(yl == 0) = FO.mpYLim(1) - 10;
-    yl(yl == 1) = FO.mpYLim(2) + 10;
-    if linesExist == 0
-        FO.CurrEventLines{panelN} = plot(z, yl , ':m', 'LineWidth', 2);
-    else
-        set(FO.CurrEventLines{panelN}, 'XData', z, 'YData', yl);
-    end
-    panelN = panelN + 1;
 end
-newString = 'none';
+FO.CurrEventLines = {};
+times = shownEvents(FO);
+panels = [FO.sax(:)', {FO.max}, FO.eax(:)'];
+for i = 1:numel(panels)
+    for k = 1:numel(times)
+        FO.CurrEventLines{end + 1} = xline(panels{i}, times(k), ':m', 'LineWidth', 2, 'HitTest', 'off', 'Tag', 'event');
+    end
+end
 
-events = FO.Events;
-if isempty(events)
+entries = {'none'};
 for i = 1:10
-        newString = [newString, '|', int2str(i), ' (0 events)'];
+    if isempty(FO.Events)
+        count = 0;
+    else
+        count = sum(FO.Events(:, 1) == i);
     end
+    entries{end + 1} = sprintf('%d (%d events)',i,count); %#ok<AGROW>
+end
+set(FO.eventDisp, 'String', entries, 'Value', FO.eventNum + 1);
+end
+
+
+function FO = gotoEvent(FO,direction)
+% Centers the view on the next (1) or the previous (-1) shown event
+times = sort(shownEvents(FO));
+if isempty(times)
+    FO = setStatus(FO,'No events of the selected kind');
+    return
+end
+view = get(FO.sax{1}, 'XLim');
+middle = mean(view);
+tolerance = diff(view)*1e-6;
+if direction > 0
+    target = times(find(times > middle + tolerance, 1, 'first'));
 else
-    for i = 1:10
-        newString = [newString, '|', int2str(i), ' (', int2str(sum(events(:, 1) == i)), ' events)'];
-    end
+    target = times(find(times < middle - tolerance, 1, 'last'));
 end
-set(FO.eventDisp, 'String', newString);
-
-
-% guidata(FO.fig, FO); 
-
+if isempty(target)
+    FO = setStatus(FO,'No further events in that direction');
+    return
 end
-
-function nextEvent
-obj = editorFigure;  FO = guidata(obj); ;
-events = FO.Events;
-EN = FO.eventNum;
-if isempty(events)
-    warndlg('No events currently selected.');
-    return;
-end
-
-ev = events(events(:, 1) == EN, 2);
-if length(ev) == 0
-    warndlg('No events currently selected.');
-    return;
-end
-
-
-ev = sort(ev);
-currPoint = mean(get(FO.eax{1}, 'XLim'));
-nextE = ev(find(ev > currPoint, 1, 'first'));
-if isempty(nextE)
-    warndlg('No further events to jump to.');
-    return;
-end
-
-saxLim = diff(get(FO.sax{1}, 'XLim'));
-
-newLims = [nextE - saxLim/2, nextE + saxLim/2];
-if newLims(1) < FO.lims(1)
-    newLims(2) = newLims(2) + (FO.lims(1) - newLims(1)); 
-    newLims(1) = FO.lims(1);
-end
-
-if newLims(2) > FO.lims(2)
-    newLims(1) = newLims(1) + (FO.lims(2) - newLims(2));
-    newLims(2) = FO.lims(2);
-end
-
-if newLims(1) < FO.lims(1)
-    newLims(2) = newLims(2) + (FO.lims(1) - newLims(1)); 
-    newLims(1) = FO.lims(1);
-end
-
-set(FO.sax{1}, 'XLim', newLims);
+FO = setView(FO,target + diff(view)*[-0.5 0.5]);
+FO.clickPoint = target;
 if FO.EegUpdateBoolean
-    FO = updateEEG(FO,nextE);
+    FO = updateEEG(FO,target);
 end
-end
-
-
-
-function previousEvent
-obj = editorFigure;  FO = guidata(obj); ;
-events = FO.Events;
-EN = FO.eventNum;
-if isempty(events)
-    warndlg('No events currently selected.');
-    return;
-end
-
-ev = events(events(:, 1) == EN, 2);
-if length(ev) == 0
-    warndlg('No events currently selected.');
-    return;
+FO = setStatus(FO,sprintf('Event at %g s',target));
 end
 
 
-ev = sort(ev);
-currPoint = mean(get(FO.eax{1}, 'XLim'));
-nextE = ev(find(ev < currPoint, 1, 'last'));
-if isempty(nextE)
-    warndlg('No previous events to jump to.');
-    return;
-end
-
-saxLim = diff(get(FO.sax{1}, 'XLim'));
-
-newLims = [nextE - saxLim/2, nextE + saxLim/2];
-if newLims(1) < FO.lims(1)
-    newLims(2) = newLims(2) + (FO.lims(1) - newLims(1)); 
-    newLims(1) = FO.lims(1);
-end
-
-if newLims(2) > FO.lims(2)
-    newLims(1) = newLims(1) + (FO.lims(2) - newLims(2));
-    newLims(2) = FO.lims(2);
-end
-
-if newLims(1) < FO.lims(1)
-    newLims(2) = newLims(2) + (FO.lims(1) - newLims(1)); 
-    newLims(1) = FO.lims(1);
-end
-
-set(FO.sax{1}, 'XLim', newLims);
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO,nextE);
-end
-end
-
-function skullCursor
-
+function skullCursor(fig)
 skull = [NaN   NaN   NaN     2     1     1     1     1     1     1     1     2   NaN   NaN   NaN   NaN
     NaN     2     1     1     1     1   NaN     1     1     1     1     1     1     2   NaN   NaN
     2     1     1     1     1   NaN   NaN   NaN     1     1     1     1     1     1     2   NaN
@@ -3495,17 +2545,18 @@ skull = [NaN   NaN   NaN     2     1     1     1     1     1     1     1     2  
     NaN   NaN   NaN     2     1     1     2     2     2     1     1     2   NaN   NaN   NaN   NaN
     NaN   NaN   NaN   NaN     2     1     1     1     1     1     2   NaN   NaN   NaN   NaN   NaN
     NaN   NaN   NaN   NaN   NaN     2     1     1     1     2   NaN   NaN   NaN   NaN   NaN   NaN];
-
-set(gcf, 'PointerShapeCData', skull );
-set(gcf, 'Pointer', 'custom');
+set(fig, 'PointerShapeCData', skull );
+set(fig, 'Pointer', 'custom');
 end
+
 
 function FO = ViewAutoScoreThresholds(obj,event)
 %Pull up window for user to look at where auto-scoring thresholds were and 
 %also allow them to change them
 FO = guidata(obj);
-if ~isfield(FO,'AutoScore')
-    FO.AutoScore = [];
+if isfield(FO,'AutoClusterFig') && isgraphics(FO.AutoClusterFig.fig)
+    figure(FO.AutoClusterFig.fig); %already open
+    return
 end
 
 % auto-load DetectionParameters, if they exist.  Save for later
@@ -3521,6 +2572,7 @@ if isempty(SleepState)
             %answer = questdlg('Use Loaded Channels?','Yes','No, Auto select channgels for scoring');
             scoreSleepStates(FO.session,'ignoreManual',true);
             SleepState = loadSleepState(FO);
+            FO = showStates(FO,1,reshape(statesFromFile(FO,FO.to),size(FO.States)),false); %the new scoring
         case {'No','Cancel'}
             return
     end
@@ -3552,6 +2604,7 @@ if detectnameAvailBool
                 case 'Yes'
                     scoreSleepStates(FO.session,'ignoreManual',true);
                     SleepState = loadSleepState(FO);
+                    FO = showStates(FO,1,reshape(statesFromFile(FO,FO.to),size(FO.States)),false); %the new scoring
                 case {'No','Cancel'}
                     return
             end
@@ -3611,15 +2664,17 @@ FO.AutoScore.histsandthreshs_orig = histsandthreshs_orig;
 
 
 % start figure
-h = figure('position',[940 5 960 720]);
+screen = get(groot,'ScreenSize');
+windowSize = [min(960,screen(3)-80), min(720,screen(4)-140)];
+h = figure('position',[screen(3)-windowSize(1)-40, 70, windowSize], 'NumberTitle', 'off', 'Name', ['Thresholds: ', FO.baseName]);
 setappdata(h,'SleepScopeEditor',FO.fig);
 set(h, 'MenuBar', 'none');
 set(h, 'ToolBar', 'none');
 
 %top plot: Slow wave power
 ax1 = subplot(3,2,2,'ButtonDownFcn',@ClickSetsLineXIn);hold on;
-bar(histsandthreshs.swhistbins,histsandthreshs.swhist)
-swline = plot(ax1,[histsandthreshs.swthresh histsandthreshs.swthresh],ylim(ax1),'r','tag','bw');
+bar(histsandthreshs.swhistbins,histsandthreshs.swhist,'HitTest','off') %a click on a bar reaches the axes
+swline = plot(ax1,[histsandthreshs.swthresh histsandthreshs.swthresh],ylim(ax1),'r','tag','bw','HitTest','off');
 xlabel('SWS Band Power (NREM vs other)')
 ylabel('Counts (sec)')
 ResetToInitButton_sw = uicontrol('style', 'pushbutton', 'String', 'Init', 'Units', 'normalized', 'Position',  [0.92, 0.87, 0.08, 0.05]);
@@ -3640,8 +2695,8 @@ title({'Click in plots to reset X value of thresholds',...
 
 %middle plot: EMG amplitude
 ax2 = subplot(3,2,4,'ButtonDownFcn',@ClickSetsLineXIn);hold on;
-bar(histsandthreshs.MotionHistBins,histsandthreshs.MotionHist)
-EMGline = plot(ax2,[histsandthreshs.MotionThresh histsandthreshs.MotionThresh],ylim(ax2),'r','tag','bw');
+bar(histsandthreshs.MotionHistBins,histsandthreshs.MotionHist,'HitTest','off')
+EMGline = plot(ax2,[histsandthreshs.MotionThresh histsandthreshs.MotionThresh],ylim(ax2),'r','tag','bw','HitTest','off');
 xlabel('EMG/Accel/Motion, active WAKE vs REM/inactive)')
 ylabel('Counts (sec)')
 ResetToInitButton_EMG = uicontrol('style', 'pushbutton', 'String', 'Init', 'Units', 'normalized', 'Position',  [0.92, 0.58, 0.08, 0.05]);
@@ -3659,8 +2714,8 @@ StickyThreshCheck_EMG = uicontrol('style', 'checkbox', 'String', 'Sticky', 'Unit
 
 %bottom plot: Theta power
 ax3 = subplot(3,2,6,'ButtonDownFcn',@ClickSetsLineXIn);hold on;
-bar(histsandthreshs.THhistbins,histsandthreshs.THhist)
-THline = plot(ax3,[histsandthreshs.THthresh histsandthreshs.THthresh],ylim(ax3),'r','tag','bw');
+bar(histsandthreshs.THhistbins,histsandthreshs.THhist,'HitTest','off')
+THline = plot(ax3,[histsandthreshs.THthresh histsandthreshs.THthresh],ylim(ax3),'r','tag','bw','HitTest','off');
 xlabel('Theta ratio (5-10Hz/2-15Hz, REM vs inactive WAKE)')
 ylabel('Counts (sec)')
 ResetToInitButton_TH = uicontrol('style', 'pushbutton', 'String', 'Init', 'Units', 'normalized', 'Position',  [0.92, 0.28, 0.08, 0.05]);
@@ -3851,7 +2906,7 @@ FO.AutoScore.histsandthreshs.stickyMotion = FO.AutoClusterFig.stickyEMGbox.Value
 
 
 if ~isfield(dp,'MinTimeWindowParms')
-    display('No MinTimeWindowParms found... using defaults')
+    disp('No MinTimeWindowParms found... using defaults')
     dp.MinTimeWindowParms = [];
 end
 
@@ -3881,9 +2936,12 @@ cla(FO.AutoClusterFig.ax5)
 states = interp1(stateidx.timestamps,stateidx.states,FO.to,'nearest');
 states(isnan(states)) = 0; %Bug fix DL - FO.to starts at time 0....    
     
-FO.States = states;
+FO = showStates(FO,1,reshape(states,size(FO.States)),false);
+%What could be undone belonged to the scoring that was replaced
+FO.stateHistory = {};
+FO.newStates = {};
+FO.stateHistoryNum = 0;
 guidata(FO.fig,FO);
-modifyStates(1, states, 0);
 
 end
 
@@ -3943,27 +3001,33 @@ set(FO.AutoClusterFig.THline,'XData',x);
 end
 
 function TextEditSw(obj,ev)
-%lets editbox input determine SW thresh
-newx = str2num(get(obj,'string'));
+newx = str2double(get(obj,'string'));
+set(obj,'String','')
+if isnan(newx)
+    return %not a number: the threshold stays
+end
 g = guidata(obj);
 set(g.swline,'XData',[newx newx])
-set(obj,'String',[])
 end
 
 function TextEditEMG(obj,ev)
-%lets editbox input determine EMG thresh
-newx = str2num(get(obj,'string'));
+newx = str2double(get(obj,'string'));
+set(obj,'String','')
+if isnan(newx)
+    return %not a number: the threshold stays
+end
 g = guidata(obj);
 set(g.EMGline,'XData',[newx newx])
-set(obj,'String',[])
 end
 
 function TextEditTH(obj,ev)
-%lets editbox input determine Theta ratio thresh
-newx = str2num(get(obj,'string'));
+newx = str2double(get(obj,'string'));
+set(obj,'String','')
+if isnan(newx)
+    return %not a number: the threshold stays
+end
 g = guidata(obj);
 set(g.THline,'XData',[newx newx])
-set(obj,'String',[])
 end
 
 % function SetStickySw(obj,ev)
@@ -4014,6 +3078,313 @@ else
 end
 
 end
+
+function FO = buildControls(FO)
+% The panel on the left, as in NeuroScope2: two tabs with groups of buttons,
+% boxes and lists. A button does what its key does (see DefKey); the buttons
+% of a mode stay pressed while the mode is on. Under the plots a bar has the
+% time, the lengths of the two views and a scrollbar.
+fig = FO.fig;
+key = @(k) @(~,~) DefKey(fig,struct('Key',k));
+nViews = FO.nCh;
+width = FO.controlWidth;
+
+tabs = uitabgroup('Parent',FO.leftPanel,'Units','pixels','Position',[1 1 width 100]);
+scoringTab = uitab(tabs,'Title','Scoring');
+displayTab = uitab(tabs,'Title','Display');
+
+% A column of groups in a tab: heights in pixels, from the top
+    function [column,group] = columnOf(tab,heights)
+        column = uipanel('Parent',tab,'Units','pixels','BorderType','none','Position',[1 1 width-6 sum(heights)]);
+        tops = sum(heights) - cumsum(heights);
+        group = @(index,title) uipanel('Parent',column,'Title',title,'Units','pixels', ...
+            'Position',[2 tops(index)+1 width-10 heights(index)-2]);
+    end
+% A place in a group: row 'r' of 'rows' from the top, from x to x+w (0 to 1)
+place = @(r,rows,x,w) [x+0.01, 1-r/rows+0.06/rows, w-0.02, 0.88/rows];
+button = @(parent,position,text,tip,k) uicontrol('Parent',parent,'Style','pushbutton','Units','normalized', ...
+    'Position',position,'String',text,'Tooltip',tip,'Callback',key(k),'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+toggle = @(parent,position,text,tip,k) uicontrol('Parent',parent,'Style','togglebutton','Units','normalized', ...
+    'Position',position,'String',text,'Tooltip',tip,'Callback',key(k),'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+label = @(parent,position,text) uicontrol('Parent',parent,'Style','text','Units','normalized', ...
+    'Position',position-[0 0.03 0 0],'String',text,'HorizontalAlignment','left');
+
+%% Tab 'Scoring': Navigation, File, States, Events
+[scoringColumn,group] = columnOf(scoringTab,[56 48 176 84]);
+
+panel = group(1,'Navigation');
+FO.leftScreenOver = uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,1,0,1/6), ...
+    'String','<<','Tooltip','A screen earlier','Callback',{@leftScreenOver},'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+button(panel,place(1,1,1/6,1/6),'<','Move the view left (left arrow)','leftarrow');
+button(panel,place(1,1,2/6,1/6),'>','Move the view right (right arrow)','rightarrow');
+FO.rightScreenOver = uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,1,3/6,1/6), ...
+    'String','>>','Tooltip','A screen later','Callback',{@rightScreenOver},'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+button(panel,place(1,1,4/6,1/6),'All','Show the whole recording (R)','r');
+controls.zoom = toggle(panel,place(1,1,5/6,1/6),'Zoom','Zoom: a left click zooms in, a right click zooms out (Z)','z');
+
+panel = group(2,'File');
+button(panel,place(1,1,0.00,0.22),'Save','Save the states and events (S)','s');
+button(panel,place(1,1,0.22,0.22),'Load','Load states from another file (L)','l');
+button(panel,place(1,1,0.44,0.34),'Thresholds','Thresholds of the automatic scoring (A)','a');
+button(panel,place(1,1,0.78,0.22),'Help','Mouse and keys (H)','h');
+
+panel = group(3,'States');
+names = {'1 Wake','2 Drowsy','3 NREM','4 Interm.','5 REM','0 Erase'};
+tips = {'Add state 1, Wake: click its two bounds (1)','Add state 2, Drowsy/Light: click its two bounds (2)', ...
+    'Add state 3, NREM: click its two bounds (3)','Add state 4, Intermediate: click its two bounds (4)', ...
+    'Add state 5, REM: click its two bounds (5)','Remove states: click the two bounds (0)'};
+webFigure = false;
+try %#ok<TRYNC>  not in older MATLAB versions, which have no web figures
+    webFigure = matlab.ui.internal.isUIFigure(fig);
+end
+for index = 1:6
+    state = mod(index,6); %1 to 5, then 0
+    controls.states(index) = toggle(panel,place(ceil(index/3),5,mod(index-1,3)/3,1/3),names{index},tips{index},int2str(state));
+    if state > 0
+        color = reshape(FO.colors.states{state},1,3);
+        ink = [1 1 1];
+        if mean(color) > 0.6
+            ink = [0 0 0];
+        end
+        if webFigure %a button in the colour of its state
+            set(controls.states(index),'BackgroundColor',color,'ForegroundColor',ink,'FontWeight','bold');
+        else %here buttons keep the look of the system: the colour is a picture under the name
+            set(controls.states(index),'CData',repmat(reshape(color,1,1,3),20,74),'ForegroundColor',ink,'FontWeight','bold');
+        end
+    end
+end
+button(panel,place(3,5,0,1/3),'Undo','Undo the last change of states (U)','u');
+button(panel,place(3,5,1/3,1/3),'Redo','Redo (Y)','y');
+button(panel,place(3,5,2/3,1/3),'Cancel','Cancel the current action (C or Esc)','c');
+FO.stateAxisActiveCheckbox = uicontrol('Parent',panel,'Style','checkbox','Units','normalized','Position',place(4,5,0,1), ...
+    'String','Clickable State Display','Value',FO.stateAxisToggleModeBool, ...
+    'Tooltip','A click in the state bar selects the epoch under it; a key or button 0-5 then gives it its state', ...
+    'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+FO.actionDisp = uicontrol('Parent',panel,'Style','text','Units','normalized','Position',place(5,5,0,1)-[0 0.03 0 0], ...
+    'String','','HorizontalAlignment','left','FontWeight','bold');
+
+panel = group(4,'Events');
+label(panel,place(1,2,0,0.32),'Event #');
+FO.eventDisp = uicontrol('Parent',panel,'Style','popupmenu','Units','normalized','Position',place(1,2,0.32,0.68), ...
+    'String',{'none'},'Callback',{@EventNumber},'Value',1);
+FO.eventNum = 1;
+controls.eventAdd = toggle(panel,place(2,2,0.00,0.22),'Add','Add an event of the selected number: click its time (E)','e');
+controls.eventDelete = toggle(panel,place(2,2,0.22,0.26),'Delete','Delete an event of the selected number: click it (D)','d');
+button(panel,place(2,2,0.48,0.30),'Previous','Go to the previous event (P)','p');
+button(panel,place(2,2,0.78,0.22),'Next','Go to the next event (N)','n');
+
+%% Tab 'Display': Spectrograms, one group per spectrogram, Traces, LFP
+[displayColumn,group] = columnOf(displayTab,[108 50*ones(1,nViews) 130 56]);
+
+panel = group(1,'Spectrograms');
+Woptions =  [0, 5, 10, 15, 20, 30, 45, 60];
+FO.Woptions = Woptions;
+label(panel,place(1,3,0,0.32),'Smoothing');
+FO.hanningWDisp = uicontrol('Parent',panel,'Style','popupmenu','Units','normalized','Position',place(1,3,0.32,0.68), ...
+    'String',arrayfun(@(seconds) sprintf('%d secs',seconds),Woptions,'UniformOutput',false), ...
+    'Callback',{@ChangeSmoothingWindow},'Value',find(Woptions == FO.hanningW));
+label(panel,place(2,3,0,0.32),'Overlay');
+FO.overlayDisp = uicontrol('Parent',panel,'Style','popupmenu','Units','normalized','Position',place(2,3,0.32,0.68), ...
+    'String',{'none','(5-10Hz)/(0.5-4Hz)','From scoreSleepStates','Choose from file'},'Callback',{@OverlayDisplay},'Value',1);
+label(panel,place(3,3,0.00,0.32),'Frequencies');
+button(panel,place(3,3,0.32,0.12),'-','Show fewer frequencies (F, then down arrow)','freqdown');
+button(panel,place(3,3,0.44,0.12),'+','Show higher frequencies (F, then up arrow)','frequp');
+
+% One group for each spectrogram: whether it is shown, its channel, its colours
+for view = 1:nViews
+    panel = group(1+view,sprintf('Spectrogram %d',view));
+    FO.viewBox{view} = uicontrol('Parent',panel,'Style','checkbox','Units','normalized','Position',place(1,1,0.00,0.21), ...
+        'String','Show','Value',1,'Tooltip','Show this spectrogram and its LFP','Callback',@(box,~) toggleView(box,view), ...
+        'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+    label(panel,place(1,1,0.21,0.09),'Ch');
+    FO.channelBox{view} = uicontrol('Parent',panel,'Style','edit','Units','normalized','Position',place(1,1,0.29,0.16), ...
+        'String',int2str(FO.Chs(view)),'Tooltip','The channel shown: type another to change it', ...
+        'Callback',@(box,~) changeChannel(box,view));
+    uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,1,0.45,0.17),'String','Pick', ...
+        'Tooltip','Delta power, theta power and spectrum slope of every channel, to pick a channel from', ...
+        'Callback',@(~,~) channelOverview(fig,view),'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+    label(panel,place(1,1,0.63,0.17),'Colour');
+    uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,1,0.80,0.10),'String','-', ...
+        'Tooltip',sprintf('Darker spectrogram %d',view),'Callback',@(~,~) brightenView(fig,view,0.1),'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+    uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,1,0.90,0.10),'String','+', ...
+        'Tooltip',sprintf('Brighter spectrogram %d',view),'Callback',@(~,~) brightenView(fig,view,-0.1),'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+end
+
+% Traces: more signals of the session, each in a panel of its own under the motion
+panel = group(2+nViews,'Traces');
+FO.traceNames = availableTraces(FO);
+FO.traceList = uicontrol('Parent',panel,'Style','listbox','Units','normalized','Position',[0.02 0.03 0.96 0.94], ...
+    'String',FO.traceNames,'Min',0,'Max',2,'Value',[], ...
+    'Tooltip','Select the traces to show (several with Cmd or Ctrl): each gets a panel under the motion signal', ...
+    'Callback',@(list,~) selectTraces(list));
+
+panel = group(3+nViews,'LFP');
+FO.updateEegOnClickCheckbox = uicontrol('Parent',panel,'Style','checkbox','Units','normalized','Position',place(1,1,0,0.42), ...
+    'String','Show LFP','Value',FO.EegUpdateBoolean,'Tooltip','Show the LFP around the last click (- and = change the time shown)', ...
+    'Callback',{@ToggleUpdateEeg},'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+FO.saveEEGButton = uicontrol('Parent',panel,'Style','pushbutton','Units','normalized','Position',place(1,1,0.42,0.58), ...
+    'String','Export Raw EEG','Tooltip','Save the LFP shown, to open the session without its LFP file', ...
+    'Callback',{@saveRawEEG},'KeyReleaseFcn',@(~,e) DefKey(fig,e));
+
+%% The bar under the plots: the time, the lengths of the two views, and a scrollbar
+bar = FO.bottomBar;
+barText = @(x,w,string,varargin) uicontrol('Parent',bar,'Style','text','Units','pixels','Position',[x 3 w 17], ...
+    'String',string,'HorizontalAlignment','left',varargin{:});
+barText(8,32,'Time');
+FO.timeDisp = barText(42,68,'','FontWeight','bold','Tooltip','The active time: the last click, where the LFP is shown');
+FO.gotosecondbox = uicontrol('Parent',bar,'Style','edit','Units','pixels','Position',[112 2 76 22], ...
+    'Tooltip','The active time in seconds: type a time to go there','Callback',@goToSecond);
+barText(200,66,'Window (s)');
+FO.xlimbox = uicontrol('Parent',bar,'Style','edit','Units','pixels','Position',[266 2 60 22], ...
+    'Tooltip','Seconds shown in the spectrograms','Callback',{@changeXlim},'String',int2str(round(diff(FO.lims))));
+barText(338,46,'LFP (s)');
+FO.eegDisplayWidthBox = uicontrol('Parent',bar,'Style','edit','Units','pixels','Position',[384 2 46 22], ...
+    'Tooltip','Seconds shown in the LFP panels (- and =)','String',num2str(FO.eegDisplaySeconds),'Callback',{@changeEEGDisplaySeconds});
+FO.viewSlider = uicontrol('Parent',bar,'Style','slider','Units','pixels','Position',[444 3 200 20], ...
+    'Min',0,'Max',1,'Value',0,'Enable','off','Tooltip','Where the view is in the recording: drag to move it', ...
+    'Callback',@(slider,~) moveSlider(slider));
+
+FO.controls = controls;
+panels = getappdata(fig,'SleepScopePanels');
+panels.slider = FO.viewSlider;
+panels.tabs = tabs;
+panels.columns = [scoringColumn displayColumn];
+setappdata(fig,'SleepScopePanels',panels);
+placePanels(fig);
+end
+
+
+function placePanels(fig,~)
+% The panel of controls keeps its width on the left: the time at its top, the
+% tabs below, and in each tab its controls at the top. The plots take the rest
+% of the window.
+panels = getappdata(fig,'SleepScopePanels');
+if isempty(panels) || ~isgraphics(panels.left)
+    return
+end
+window = getpixelposition(fig);
+barHeight = 26;
+plotsWidth = max(window(3)-panels.width,10);
+set(panels.left,'Position',[1 1 panels.width window(4)]);
+set(panels.plots,'Position',[panels.width+1 barHeight+1 plotsWidth max(window(4)-barHeight,10)]);
+set(panels.bar,'Position',[panels.width+1 1 plotsWidth barHeight]);
+if isfield(panels,'tabs') && isgraphics(panels.tabs)
+    set(panels.slider,'Position',[444 3 max(plotsWidth-464,20) 20]); %the scrollbar takes the rest of the bar
+    tabsHeight = window(4);
+    set(panels.tabs,'Position',[1 1 panels.width tabsHeight]);
+    drawnow limitrate nocallbacks
+    for column = panels.columns
+        % The height of a tab below its title: MATLAB versions differ in whether
+        % the size of a tab includes the strip of titles
+        inner = getpixelposition(get(column,'Parent'));
+        innerHeight = min(inner(4),tabsHeight-30);
+        size = get(column,'Position');
+        set(column,'Position',[1 innerHeight-size(4)-2 size(3) size(4)]);
+    end
+end
+end
+
+
+function moveSlider(slider)
+% The scrollbar under the plots: its value is the start of the view
+FO = guidata(slider);
+view = get(FO.sax{1}, 'XLim');
+FO = setView(FO,get(slider,'Value') + [0 diff(view)]);
+if FO.EegUpdateBoolean
+    FO = updateEEG(FO);
+end
+FO = UpdateGUI(FO);
+guidata(FO.fig, FO);
+end
+
+
+function clock = clockText(seconds)
+% A time as h:mm:ss
+whole = floor(seconds);
+clock = sprintf('%d:%02d:%02d',floor(whole/3600),floor(mod(whole,3600)/60),mod(whole,60));
+end
+
+
+function c = pointerInPlots(FO)
+% Where the pointer is in the panel of the plots: 0 to 1 from left to right and
+% from bottom to top
+window = getpixelposition(FO.fig);
+plots = getpixelposition(FO.plotPanel);
+c = get(FO.fig, 'CurrentPoint').*window(3:4); %the window has normalized units
+c = (c - plots(1:2))./plots(3:4);
+end
+
+
+function updateControls(FO)
+% The buttons of a mode are pressed while their mode is on
+if ~isfield(FO,'controls')
+    return
+end
+adding = strcmp(FO.currAction,'Add');
+for index = 1:6
+    set(FO.controls.states(index),'Value',adding && FO.currentState == mod(index,6));
+end
+set(FO.controls.zoom,'Value',strcmp(FO.currAction,'Zoom'));
+set(FO.controls.eventAdd,'Value',strcmp(FO.currAction,'AddEvent'));
+set(FO.controls.eventDelete,'Value',strcmp(FO.currAction,'DeleteEvent'));
+end
+
+
+
+function showHelp(FO)
+% The help window. It stays open beside the editor.
+helpFig = findall(groot,'Type','figure','Tag','SleepScopeHelp');
+if ~isempty(helpFig)
+    figure(helpFig(1));
+    return
+end
+helpFig = figure('Position', [300    50   560   760], 'MenuBar', 'none', 'ToolBar', 'none', 'NumberTitle', 'off', ...
+    'Name', 'SleepScope help', 'Tag', 'SleepScopeHelp');
+setappdata(helpFig,'SleepScopeEditor',FO.fig);
+a = annotation(helpFig,'textbox', 'Units', 'normalized');
+set(a, 'Position', [0.025 0.02 0.95 0.97], 'EdgeColor', 'none');
+set(a, 'String', {'\fontsize{14}\bfSleepScope\fontsize{10}\rm'...
+    ' '...
+    'Every key below also has a button in the panel on the left.'...
+    ' '...
+    '\bfMouse\rm'...
+    '''\bfClick\rm''-- Center the view on the click.'...
+    '''\bfClick-and-hold\rm''-- Drag the view (the spectrograms or the LFP, whichever is under the'...
+    '        pointer).'...
+    '''\bfScroll wheel\rm''-- Zoom in or out around the pointer. Over the LFP: show more or less time.'...
+    '''\bfClick in the state bar\rm''-- Select the epoch under the pointer; then press 0-5 to give it'...
+    '        that state (with ''Clickable State Display'' checked).'...
+    ' '...
+    '\bfStates\rm'...
+    '\bf''1'', ''2'', ''3'', ''4'' or ''5''\rm-- Add a state: the first click sets one bound, the second click'...
+    '        the other. 1 Wake, 2 Drowsy/Light, 3 NREM, 4 Intermediate, 5 REM.'...
+    '\bf''0''\rm-- Remove states in the same way.'...
+    '\bf''C''\rm or \bfEsc\rm-- Cancel what was started.'...
+    '\bf''U''\rm-- Undo.   \bf''Y''\rm-- Redo.'...
+    ' '...
+    '\bfView\rm'...
+    '\bfLeft\rm and \bfright arrow\rm-- Move the view.'...
+    '\bf''R''\rm-- Show the whole recording.'...
+    '\bf''Z''\rm-- Zoom on and off: a left click zooms in, a right click zooms out.'...
+    '\bfUp\rm and \bfdown arrow\rm-- Brighter and darker spectrograms.'...
+    '\bf''F''\rm-- Frequency range on and off: up and down arrow then show more or fewer frequencies.'...
+    '\bf''-''\rm and \bf''=''\rm-- Less and more time in the LFP panels.'...
+    ' '...
+    '\bfEvents\rm (of the number chosen under ''Event #'')'...
+    '\bf''E''\rm-- Add an event: click its time.'...
+    '\bf''D''\rm-- Delete an event: click it.'...
+    '\bf''N''\rm and \bf''P''\rm-- Go to the next and the previous event.'...
+    ' '...
+    '\bfFiles\rm'...
+    '\bf''S''\rm-- Save the states and the events to basename.SleepState.states.mat.'...
+    '\bf''L''\rm-- Load states from another file.'...
+    '\bf''A''\rm-- Thresholds of the automatic scoring: look at them, move them and score again.'...
+    ' '...
+    'The fields and lists on the right set the window length, a time to go to, the smoothing of the'...
+    'spectrograms, an overlay and the event number.'
+    });
+end
+
 
 
 function fig = editorFigure(newEditor)

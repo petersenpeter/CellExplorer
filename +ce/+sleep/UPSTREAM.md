@@ -103,8 +103,42 @@ The editor (`SleepScope`):
 - Removed: the included copies of `LoadBinary`, `LoadPar` and `findpeaks`, the 2016 `_SleepScore.mat`
   format, and global variables for the answers of its dialogs.
 - Each window finds its own data, so that two editors can be open.
-- Fixed: a save without a change left the last second of the recording without a state; the 'Sticky' box
-  for the motion threshold had no effect; a states file chosen in the load dialog was not the one loaded.
+- The controls are in a panel on the left, as in NeuroScope2, in two tabs (Scoring, Display), with a
+  button for every action that otherwise needs its key. They are standard controls, readable in MATLAB
+  R2025a and later as well; the plots take the rest of the window.
+- Each spectrogram has a group of its own there: its channel, which can be changed while the window is
+  open, whether it is shown, and its colour scale. 'Pick' shows delta power, theta power and the slope of
+  the power spectrum of every channel (`ce.lfp.channelSpectra`) to choose a channel from.
+- Traces: the theta/delta ratio, and other data of the session (time series, the rate of events,
+  intervals of states and manipulations, the population firing rate) can be shown in panels under the
+  motion signal. They are found and loaded as NeuroScope2 does (`detectCellExplorerFiles`, `loadStruct`).
+- The active time is marked in every panel. A bar under the plots, as in NeuroScope2, has the time, the
+  lengths of the two views and a scrollbar that shows and moves the view. The LFP is shown from the
+  start.
+- Keys, clicks, the scroll wheel and the navigation boxes go through a few shared functions (`setView`,
+  `changeStates`, `showStates`), in place of many copies of the same code.
+- Events marked in the editor are saved with the states (`SleepState.events`: number and time).
+- States 2 and 4 are named `DROWSY` and `INTERMEDIATE` when they are used; the editor no longer asks for
+  names when saving.
+- Messages are shown in the title of the window and do not have to be answered.
 
-Not yet done in the editor: the remaining known faults of its controls (undo, events, scrolling), and a
-toolbar.
+Faults of TheStateEditor that are fixed here:
+
+- Undo and redo changed the colours of the state bar but not the states that were saved.
+- A save without a change left the last second of the recording without a state.
+- After saving, closing still asked whether to save. Events were never saved.
+- A click in the state bar selected the epoch one second earlier, and gave an error in the first second.
+- Arrow keys and the paging buttons made the view narrower at either end of the recording.
+- The left arrow, the 'Export Raw EEG' button, deleting an event in the LFP panel, choosing an event number
+  before any event existed, and the zoom tool of the figure toolbar gave errors.
+- The up and down arrows changed the colour scale of whichever axes was current.
+- A click in the LFP panel narrowed the spectrograms to the width of the LFP view; the scroll wheel there
+  did not keep the new width.
+- With four to six channels only the first spectrogram followed the view, and only a thin strip of each
+  LFP panel answered to the mouse.
+- The 'Sticky' box of the motion threshold had no effect; in the threshold window a click on a bar did
+  nothing and an empty threshold box broke scoring again.
+- A states file chosen in the load dialog was not the one loaded.
+
+Known and left as it is: the spectrograms and the state bar are drawn half a second early relative to the
+LFP (a bin that covers second k-1 to k is centered on k-1).
