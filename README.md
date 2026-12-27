@@ -6,6 +6,8 @@ CellExplorer is a graphical user interface, a standardized processing module and
 ### Citing CellExplorer in research and publications
 Peter C. Petersen, Joshua H. Siegle, Nicholas A. Steinmetz, Sara Mahallati, György Buzsáki. CellExplorer: A framework for visualizing and characterizing single neurons. Neuron, September 29, 2021; doi: [https://doi.org/10.1016/j.neuron.2021.09.002](https://doi.org/10.1016/j.neuron.2021.09.002).
 
+If you use the sleep state scoring (`scoreSleepStates`, `SleepScope`), please also cite the paper that describes the method: Watson BO, Levenstein D, Greene JP, Gelinas JN, Buzsáki G. Network homeostasis and state dynamics of neocortical sleep. Neuron. 2016;90(4):839-852. [doi:10.1016/j.neuron.2016.03.036](https://doi.org/10.1016/j.neuron.2016.03.036)
+
 ### Video demonstration
 https://www.youtube.com/watch?v=GR1glNhcGIY
 

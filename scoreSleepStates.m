@@ -8,8 +8,13 @@ function SleepState = scoreSleepStates(session,varargin)
 %
 % States are scored from three signals: broadband slow wave power and theta from
 % two LFP channels that are picked automatically, and muscle tone estimated from
-% the correlation of the LFP across channels (EMG from LFP). The method is
-% described in Watson, Levenstein, Greene, Gelinas and Buzsaki, Neuron 2016.
+% the correlation of the LFP across channels (EMG from LFP).
+%
+% If you use this scoring in your research, please cite the paper that
+% describes the method:
+%   Watson BO, Levenstein D, Greene JP, Gelinas JN, Buzsaki G (2016). Network
+%   homeostasis and state dynamics of neocortical sleep. Neuron 90(4):839-852.
+%   https://doi.org/10.1016/j.neuron.2016.03.036
 %
 % It is strongly recommended that you
 %   1) mark bad (noisy) channels in the session metadata before scoring

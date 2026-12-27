@@ -311,7 +311,7 @@ verifyEqual(t,places(order(1),2)+places(order(1),4),window(4)-2,'AbsTol',2); ver
 verifyEqual(t,diff(places(order,2)+places(order,4))',-places(order(1:end-1),4)'-2,'AbsTol',1e-6); %each under the one before
 verifyEqual(t,ancestor(FO.xlimbox,'uipanel','toplevel'),FO.bottomBar); verifyEqual(t,ancestor(FO.eegDisplayWidthBox,'uipanel','toplevel'),FO.bottomBar);
 buttons = findall(fig,'Type','uicontrol','Style','pushbutton'); toggles = findall(fig,'Type','uicontrol','Style','togglebutton');
-verifyEqual(t,[numel(buttons) numel(toggles)],[26 8]);
+verifyEqual(t,[numel(buttons) numel(toggles)],[27 8]);
 verifyTrue(t,all(arrayfun(@(control) ~isempty(get(control,'Tooltip')),[buttons;toggles])));
 % What the mouse does is written above the plots, as wide as they are; messages in the bar under them
 verifyEqual(t,ancestor(FO.modeDisp,'uipanel','toplevel'),FO.topBar); verifyEqual(t,ancestor(FO.actionDisp,'uipanel','toplevel'),FO.bottomBar);
@@ -351,12 +351,12 @@ button(fig,'Save'); FO = guidata(fig); verifyEqual(t,FO.madeChanges,0);
 button(fig,'Help'); verifyNotEmpty(t,findall(groot,'Type','figure','Tag','SleepScopeHelp'));
 button(fig,'Help'); verifySize(t,findall(groot,'Type','figure','Tag','SleepScopeHelp'),[1 1]);
 % When the window changes its size the panel keeps its width, and the tables of traces take what height is left
-set(fig,'Units','pixels','Position',[40 40 1100 820]); drawnow; set(fig,'Units','normalized');
+set(fig,'Units','pixels','Position',[40 40 1100 860]); drawnow; set(fig,'Units','normalized');
 resize = get(fig,'SizeChangedFcn'); resize(fig,[]);
 left = getpixelposition(FO.leftPanel); plots = getpixelposition(FO.plotPanel);
 verifyEqual(t,[left(3) plots(1) plots(3)],[300 306 795]);
 places = cell2mat(arrayfun(@(group) getpixelposition(group),groups,'UniformOutput',false));
-verifyEqual(t,max(places(:,2)+places(:,4)),818,'AbsTol',2); verifyGreaterThanOrEqual(t,min(places(:,2)),0);
+verifyEqual(t,max(places(:,2)+places(:,4)),858,'AbsTol',2); verifyGreaterThanOrEqual(t,min(places(:,2)),0);
 click(fig,300,'main'); FO = guidata(fig); verifyEqual(t,FO.clickPoint,300,'AbsTol',1e-6);
 end
 
@@ -802,6 +802,90 @@ end
 
 function restoreFile(file,contents) %#ok<INUSD>
 save(file,'-struct','contents');
+end
+
+function testStatesAreGivenWithAPolygonAndByClusteringInTheStateSpace(t)
+fig = t.TestData.fig;
+% Key K (and a button) opens the state space: a point for each second, in the plane of two signals
+button(fig,'State space');
+FO = guidata(fig);
+window = FO.stateSpaceFig; S = getappdata(window,'space');
+verifyEqual(t,get(window,'Name'),'State space: night');
+verifyEqual(t,S.features.names,{'Delta power, ch 1','Theta/delta ratio, ch 1','Spectrogram component 1, ch 1', ...
+    'Spectrogram component 2, ch 1','Spectrogram component 3, ch 1','Spectrogram component 4, ch 1'});
+verifySize(t,S.features.values,[599 6]); verifyEqual(t,{S.features.sets.name},{'Spectrogram components and motion','The two signals shown'});
+x = S.features.values(:,get(S.xList,'Value')); y = S.features.values(:,get(S.yList,'Value'));
+there = isfinite(x) & isfinite(y);
+verifyGreaterThan(t,nnz(there),590);
+points = @() arrayfun(@(h) numel(get(h,'XData')),S.points);
+before = FO.States(:);
+verifyEqual(t,points(),arrayfun(@(state) nnz(there & before == state),0:5)); %no state, then the five states
+key(fig,'k'); verifySize(t,findall(groot,'Type','figure','Tag','SleepScopeStateSpace'),[1 1]); %it is there already
+% A polygon: a state is chosen, its corners are clicked, Enter closes it. The seconds inside get the state.
+place = get(S.axes,'Position'); across = get(S.axes,'XLim');
+at = @(a,u) set(window,'CurrentPoint',[place(1) + a*place(3), place(2) + u*place(4)]);
+clicked = get(window,'WindowButtonDownFcn'); typed = get(window,'KeyPressFcn');
+arm = @(index) armState(S.stateButtons(index));
+at(0.2,0.2); clicked(window,[]); verifyEmpty(t,getfield(getappdata(window,'space'),'vertices')); %without a state a click does nothing
+arm(5); %REM
+verifySubstring(t,get(S.message,'String'),'REM: click the corners of a polygon');
+at(0,0); clicked(window,[]); at(0.5,0); clicked(window,[]); at(0.5,1); clicked(window,[]); at(0,1); clicked(window,[]);
+verifySize(t,getfield(getappdata(window,'space'),'vertices'),[4 2]); verifyEqual(t,numel(get(S.outline,'XData')),5);
+typed(window,struct('Key','return'));
+FO = guidata(fig);
+inside = there & x < mean(across);
+verifyGreaterThan(t,nnz(inside),0); verifyLessThan(t,nnz(inside),nnz(there));
+verifyEqual(t,FO.States(inside)',repmat(5,1,nnz(inside))); verifyEqual(t,FO.States(~inside)',before(~inside)');
+verifySubstring(t,get(FO.actionDisp,'String'),sprintf('Polygon, REM (%d s inside): %d s changed state',nnz(inside),nnz(inside & before ~= 5)));
+verifyEqual(t,get(S.message,'String'),get(FO.actionDisp,'String'));
+verifyEqual(t,points(),arrayfun(@(state) nnz(there & FO.States(:) == state),0:5)); %the points have their new colours
+verifyEqual(t,get(S.stateButtons(5),'Value'),0); verifyTrue(t,all(isnan(get(S.outline,'XData'))));
+% It is one step that Undo takes back, in both windows
+key(fig,'u'); FO = guidata(fig);
+verifyEqual(t,FO.States(:),before); verifyEqual(t,points(),arrayfun(@(state) nnz(there & before == state),0:5));
+% Two corners are no polygon; Esc gives it up
+arm(3); at(0.1,0.1); clicked(window,[]); at(0.9,0.1); clicked(window,[]);
+typed(window,struct('Key','return')); verifySubstring(t,get(S.message,'String'),'three corners');
+typed(window,struct('Key','escape'));
+FO = guidata(fig); verifyEqual(t,FO.States(:),before); verifyEmpty(t,getfield(getappdata(window,'space'),'polygonState'));
+% A state that is set by hand in the main window shows here too
+key(fig,'4'); drag(fig,100,120,'main'); FO = guidata(fig);
+verifyEqual(t,points(),arrayfun(@(state) nnz(there & FO.States(:) == state),0:5));
+key(fig,'u'); FO = guidata(fig);
+% Density: how many seconds lie where
+choose(fig,S.showList,2);
+verifyEqual(t,char(get(S.density,'Visible')),'on'); verifyEqual(t,char(get(S.points(2),'Visible')),'off');
+verifyEqual(t,sum(sum(10.^get(S.density,'CData') - 1)),nnz(there),'AbsTol',1e-6);
+% Clustering: the seconds are grouped by the two signals shown; the clusters are those of ce.sleep.clusterStates
+set(S.setList,'Value',2); set(S.countBox,'String','2'); set(S.smoothBox,'String','0');
+find = findall(window,'Type','uicontrol','String','Find clusters'); press([],find);
+S = getappdata(window,'space');
+expected = ce.sleep.clusterStates([x y],2);
+verifyEqual(t,S.labels,expected); verifyEqual(t,get(S.showList,'Value'),3);
+rows = get(S.table,'Data');
+verifyEqual(t,rows(:,2:3),{'Cluster 1',nnz(expected == 1);'Cluster 2',nnz(expected == 2)});
+verifyTrue(t,all(ismember(rows(:,4),S.choices)));
+verifyEqual(t,arrayfun(@(h) numel(get(h,'XData')),S.clusterPoints(1:2)),[nnz(expected == 1) nnz(expected == 2)]);
+verifySubstring(t,get(S.message,'String'),'2 clusters by: The two signals shown');
+verifyEqual(t,{char(get(S.wakeFirstBox,'Enable')),get(S.wakeFirstBox,'Value')},{'off',0}); %this session has no motion signal
+% Each cluster is given a state in the table; one can be left as it is
+rows{1,4} = 'NREM'; rows{2,4} = 'Leave as is'; set(S.table,'Data',rows);
+edited = get(S.table,'CellEditCallback'); edited(S.table,struct('Indices',[1 4]));
+give = findall(window,'Type','uicontrol','String','Give these states to the recording'); press([],give);
+FO = guidata(fig);
+verifyEqual(t,FO.States(expected == 1)',repmat(3,1,nnz(expected == 1))); verifyEqual(t,FO.States(expected ~= 1)',before(expected ~= 1)');
+verifySubstring(t,get(FO.actionDisp,'String'),sprintf('Clusters: %d s changed state',nnz(expected == 1 & before ~= 3)));
+key(fig,'u'); FO = guidata(fig); verifyEqual(t,FO.States(:),before);
+% What cannot be clustered is said
+set(S.countBox,'String','12'); press([],find);
+verifySubstring(t,get(S.message,'String'),'from 2 to 8');
+end
+
+function armState(button)
+% A state button of the state space, pressed
+set(button,'Value',1);
+callback = get(button,'Callback');
+callback(button,[]);
 end
 
 function testFourChannelsMoveTogetherAndEveryLfpPanelTakesClicks(t)

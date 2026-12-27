@@ -1,4 +1,4 @@
-function [thresh,cross,bihist,diptest,overthresh] = bimodalThreshold(bimodaldata,varargin)
+function [thresh,cross,bihist,diptest,overthresh,levels] = bimodalThreshold(bimodaldata,varargin)
 %[thresh,cross,bihist,diptest,overthresh] = bimodalThreshold(bimodaldata) 
 %takes bimodal time series data, calculates the threshold between the modes
 %(i.e. UP vs DOWN states), and returns the crossing times (i.e. UP/DOWN onset/offset times)
@@ -26,6 +26,10 @@ function [thresh,cross,bihist,diptest,overthresh] = bimodalThreshold(bimodaldata
 %       .bins       bin centers
 %       .hist       counts
 %   diptest         empty (kept for the order of the outputs)
+%   overthresh      whether each sample is in the UP state
+%   levels          [down up] the two levels of the Schmidt trigger: the data
+%                   are UP from where they pass the upper level until they
+%                   fall under the lower. Without 'Schmidt' both are the threshold.
 %
 % From Buzcode (bz_BimodalThresh). The bootstrapped dip test of the original is
 % left out: the sleep scoring always switched it off.
@@ -66,6 +70,7 @@ for i = 1:length(varargin)
 end
 
 diptest = [];
+levels = [NaN NaN];
 
 %Remove data over the threshold... this is klugey
 %overmax = bimodaldata>=maxthresh;
@@ -112,6 +117,7 @@ end
 if Schmidt
     threshUP = thresh + 0.5.*(betweenpeaks(end)-thresh);
     threshDOWN = thresh + 0.5.*(betweenpeaks(1)-thresh);
+    levels = [threshDOWN threshUP];
     
     overUP = bimodaldata>threshUP;
     overDOWN = bimodaldata>threshDOWN;
@@ -132,6 +138,7 @@ if Schmidt
     crossdown = allcrossings(allcrossings(:,2)==0,1);
     
 else
+    levels = [thresh thresh];
     overind = bimodaldata>thresh;
     crossup = find(diff(overind)==1);
     crossdown = find(diff(overind)==-1);

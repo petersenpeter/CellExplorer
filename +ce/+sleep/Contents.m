@@ -13,6 +13,9 @@
 %   pickChannels       - Pick the slow wave and the theta channel
 %   stateMetrics       - Slow wave, theta and motion signals, and their thresholds
 %   determineStates    - Divide time into WAKE, NREM and REM
+%   stickyLevels       - The two levels of each sticky threshold
+%   clusterStates      - Group the seconds by clustering their features, without thresholds
+%   compareStates      - How well two scorings agree: accuracy, kappa and F1 per state
 %   episodesFromStates - Join states into episodes, packets and microarousals
 %   addEpisodes        - The same, stored in the states struct (SleepState.episodes)
 %   updateEpisodesFile - Keep a separate episodes file of a session in step, if it has one

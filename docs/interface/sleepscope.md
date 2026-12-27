@@ -9,7 +9,11 @@ nav_order: 5
 
 CellExplorer scores sleep states (wake, NREM and REM) from the LFP of a session with `scoreSleepStates`, and shows them in `SleepScope`, a graphical interface where the scoring is inspected and edited against spectrograms, a motion signal, the LFP and other data of the session.
 
-Both come from the [Buzcode toolbox](https://github.com/buzsakilab/buzcode), where they are `SleepScoreMaster` (Dan Levenstein and Brendon Watson) and `TheStateEditor` (Andres Grosmark, with improvements by Brendon Watson and Dan Levenstein). The method is described in Watson, Levenstein, Greene, Gelinas and Buzsáki, Neuron 2016. In CellExplorer they use the [session struct](https://cellexplorer.org/datastructure/data-structure-and-format/#session-metadata) for metadata and do not need Buzcode. Results are the same as those of Buzcode, and files written by Buzcode are read. Like Buzcode, these files are under the GNU General Public License v3; the rest of CellExplorer is under the BSD 3-Clause license.
+Both come from the [Buzcode toolbox](https://github.com/buzsakilab/buzcode), where they are `SleepScoreMaster` (Dan Levenstein and Brendon Watson) and `TheStateEditor` (Andres Grosmark, with improvements by Brendon Watson and Dan Levenstein). The method is described in [Watson, Levenstein et al., Neuron 2016](https://doi.org/10.1016/j.neuron.2016.03.036). In CellExplorer they use the [session struct](https://cellexplorer.org/datastructure/data-structure-and-format/#session-metadata) for metadata and do not need Buzcode. Results are the same as those of Buzcode, and files written by Buzcode are read. Like Buzcode, these files are under the GNU General Public License v3; the rest of CellExplorer is under the BSD 3-Clause license.
+
+{: .important }
+> If you use the state scoring in your research, please cite the paper that describes the method:
+> Watson BO, Levenstein D, Greene JP, Gelinas JN, Buzsáki G. Network homeostasis and state dynamics of neocortical sleep. Neuron. 2016;90(4):839-852. [doi:10.1016/j.neuron.2016.03.036](https://doi.org/10.1016/j.neuron.2016.03.036)
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -84,7 +88,7 @@ The window opens maximized, and as it was when the session was closed last: the 
 | Group | Description |
 |:------|:------------|
 | Navigation | Move the view by a step or by a whole screen, show the whole recording, go to the previous or the next change of state |
-| File | Save, load states from another file, the thresholds of the automatic scoring, help |
+| File | Save, load states from another file, help, the thresholds of the automatic scoring, the state space |
 | States | Add a state (1-5), erase states (0), undo, redo, cancel |
 | Events | Add and delete events (ten kinds, chosen under `Event #`), and step through them |
 | Spectrograms | Smoothing, an overlay, the range of frequencies, and the colour map |
@@ -109,7 +113,27 @@ The three tables at the bottom of the panel list what the session folder has, fo
 ## Editing states
 Press a state button (or the keys 1-5) and drag over the time that has this state, or click its two bounds. `0` erases states in the same way. With `Clickable State Display` ticked, a click in the state bar selects the epoch under the pointer, and the next state button gives it that state.
 
-`Thresholds` (A) shows the distributions of the three scoring signals with their thresholds. The thresholds can be moved and the recording scored again. With the scoring signals shown as traces, you see where in the recording each signal crosses its threshold.
+### Thresholds
+`scoreSleepStates` tells the states apart with a threshold on each of its three signals. To change them:
+
+* **In the main window**: show the scoring signals as traces (`Other traces`). The dashed red line of each is its threshold: drag it. This shows directly where in the recording a signal crosses its threshold.
+* **In the thresholds window** (`Thresholds`, key A): the histogram of each signal, and the two planes in which the states are told apart (slow wave against EMG, theta against EMG), with a point for each second in the colour of its state. Drag a red line, click in a histogram, or type a value.
+
+When a threshold is let go, the states are scored again at once, and the message says how many seconds changed their state. A scoring again is one step of the history: `Undo` (U) brings back the states and the threshold, including what was set by hand before.
+
+`Sticky` makes a threshold a pair of levels (dotted lines): the signal counts as high from where it passes the upper level until it falls under the lower one, which keeps a signal that hovers at the threshold from flickering between states. `Automatic` brings back the threshold that `scoreSleepStates` found, `Saved` the one that the file had when the session was opened.
+
+### State space: polygons and clustering
+`State space` (key K) shows every second of the recording as a point in the plane of two signals, in the colour of its state. The signals are chosen from two lists: the three signals of the scoring (with their thresholds as dashed lines), the motion signal, delta power and the theta/delta ratio of the first spectrogram, and the first four principal components of that spectrogram. `Show` changes the points to a density (darker where more seconds lie), which shows whether the states form separate clusters and whether a threshold runs through the gap between them.
+
+States are given there in two ways that need no thresholds:
+
+* **Polygon**: press a state, click the corners of a polygon around the points that have it, and close it with a double click or Enter (Esc cancels). The seconds inside get the state.
+* **Automatic clustering**: `Find clusters` groups the seconds by the signals chosen under `Of` (the three scoring signals, the spectrogram components with the motion signal, or the two signals shown), as a Gaussian mixture or with k-means. With `Set seconds with high motion aside as wake first` only the other seconds are clustered, which finds a state that takes little of the recording, such as REM, more easily. The clusters have no names: a state is suggested for each in the table, from where the cluster lies, and you correct it there. `Give these states to the recording` then gives each second the state of its cluster.
+
+Both are one step of the history that `Undo` (U) takes back. The clustering is also a function, `ce.sleep.clusterStates`, and `ce.sleep.compareStates` says how well two scorings of a recording agree (accuracy, Cohen's kappa, and precision, recall and F1 of each state).
+
+The clustering by spectrogram components, with wake set aside first and the states named afterwards, follows the approach of [Nyx (Signorelli et al., bioRxiv 2026)](https://doi.org/10.64898/2026.07.24.740558). It is not an implementation of Nyx, whose code was not available when this was written, and it has not been compared with it.
 
 `< State` and `State >` (the keys `,` and `.`) go to the previous and the next change of state, which makes it quick to check every transition.
 
@@ -143,4 +167,5 @@ The title of the window has a star while there are changes that are not saved.
 | `S` | Save |
 | `L` | Load states from another file |
 | `A` | Thresholds of the automatic scoring |
+| `K` | State space: polygons and clustering |
 | `H` | Help |

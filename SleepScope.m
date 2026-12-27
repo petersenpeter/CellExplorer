@@ -56,6 +56,10 @@ function SleepScope(varargin)
 % also keeps them numbered from 0 (field Chs), as Buzcode's TheStateEditor
 % wrote and reads them.
 %
+% If you use the states that scoreSleepStates scores, please cite Watson,
+% Levenstein, Greene, Gelinas and Buzsaki (2016), Neuron 90(4):839-852,
+% https://doi.org/10.1016/j.neuron.2016.03.036
+%
 % From Buzcode, where this is TheStateEditor: created by Andres Grosmark at
 % Gyuri Buzsaki's lab, 12/2012, with improvements by Brendon Watson and Dan
 % Levenstein. Adapted to CellExplorer and its session metadata.
@@ -529,10 +533,12 @@ posvar(1) = 20;
 posvar(2) = 20;
 posvar(3) = posvar(3)-100;
 posvar(4) = posvar(4)-100;
-FO.fig = figure('KeyReleaseFcn', @DefKey, 'Position', posvar, 'MenuBar', 'none', 'ToolBar', 'none');
-set(FO.fig, 'numbertitle', 'off', 'name', ['States: ', FO.baseName]);
-set(FO.fig,'WindowButtonDownFcn', {@MouseClick}, 'WindowButtonUpFcn', {@unMouseClick}, 'Units', 'normalized');
-set(FO.fig, 'WindowButtonMotionFcn', {@MouseMove}, 'WindowScrollWheelFcn', {@MouseScroll});
+%The window is built out of sight and shown when it is ready: until then it
+%has nothing for the mouse or the keys to act on
+FO.fig = figure('Position', posvar, 'MenuBar', 'none', 'ToolBar', 'none', 'Visible', 'off');
+window = FO.fig;
+reveal = onCleanup(@() revealWindow(window)); %also when something goes wrong on the way
+set(FO.fig, 'numbertitle', 'off', 'name', ['States: ', FO.baseName], 'Units', 'normalized');
 %One action of the mouse or the keys is finished before the next begins
 set(FO.fig, 'Interruptible', 'off', 'BusyAction', 'queue');
 setappdata(FO.fig,'press',[]);
@@ -682,14 +688,6 @@ FO = UpdateGUI(FO);
 FO.loadedView = [];
 guidata(FO.fig, FO);
 
-% The window fills the screen, as that of NeuroScope2 does
-if ~verLessThan('matlab','9.4')
-    try %#ok<TRYNC>  where a window cannot be maximized it keeps its size
-        set(FO.fig,'WindowState','maximized');
-        drawnow %the window has its size before anything else is placed in it
-    end
-end
-
 % As the window was when it was closed last
 if isstruct(FO.storedView)
     try
@@ -703,6 +701,26 @@ if isstruct(FO.storedView)
     guidata(FO.fig, FO);
 end
 
+% The window fills the screen, as that of NeuroScope2 does
+if ~verLessThan('matlab','9.4')
+    try %#ok<TRYNC>  where a window cannot be maximized it keeps its size
+        set(FO.fig,'WindowState','maximized');
+    end
+end
+
+% Ready: the mouse and the keys act from here on, and the window is shown
+set(FO.fig, 'KeyReleaseFcn', @DefKey, 'WindowButtonDownFcn', {@MouseClick}, 'WindowButtonUpFcn', {@unMouseClick}, ...
+    'WindowButtonMotionFcn', {@MouseMove}, 'WindowScrollWheelFcn', {@MouseScroll});
+delete(reveal);
+
+end
+
+
+function revealWindow(fig)
+% Shows the window once it is built
+if isgraphics(fig)
+    set(fig,'Visible','on');
+end
 end
 
 
@@ -981,7 +999,98 @@ if ~isstruct(metrics) || ~all(isfield(metrics,{'t_clus','broadbandSlowWave','thr
     return
 end
 scoring = struct('t',double(metrics.t_clus(:)),'slowWave',double(metrics.broadbandSlowWave(:)), ...
-    'theta',double(metrics.thratio(:)),'motion',double(metrics.motiondata(:)),'thresholds',metrics.histsandthreshs);
+    'theta',double(metrics.thratio(:)),'motion',double(metrics.motiondata(:)),'thresholds',metrics.histsandthreshs, ...
+    'metrics',metrics,'minTimes',[],'automatic',metrics.histsandthreshs);
+if isfield(metrics,'histsandthreshs_orig') && isstruct(metrics.histsandthreshs_orig)
+    scoring.automatic = metrics.histsandthreshs_orig; %as scoreSleepStates found them, before they were moved
+end
+if isfield(SleepState.detectorinfo.detectionparms,'MinTimeWindowParms')
+    scoring.minTimes = SleepState.detectorinfo.detectionparms.MinTimeWindowParms; %shortest states, for scoring again
+end
+end
+
+
+function thresholds = currentThresholds(FO)
+% The thresholds in use: as they were moved in this window, otherwise those
+% that the states were scored with
+if isfield(FO,'AutoScore') && isfield(FO.AutoScore,'histsandthreshs') && isstruct(FO.AutoScore.histsandthreshs)
+    thresholds = FO.AutoScore.histsandthreshs;
+else
+    thresholds = FO.scoring.thresholds;
+end
+for name = {'stickySW','stickyTH','stickyMotion'}
+    if ~isfield(thresholds,name{1})
+        thresholds.(name{1}) = false;
+    end
+end
+end
+
+
+function FO = setThreshold(FO,kind,value)
+% Gives one threshold (1 slow wave, 2 theta, 3 EMG) a value and scores the
+% states again
+names = {'swthresh','THthresh','MotionThresh'};
+labels = {'Slow wave','Theta','EMG'};
+thresholds = currentThresholds(FO);
+thresholds.(names{kind}) = value;
+FO = rescoreStates(FO,thresholds,sprintf('%s threshold %.3g',labels{kind},value));
+end
+
+
+function FO = rescoreStates(FO,thresholds,what)
+% Scores the states again from the signals of the scoring, with these
+% thresholds. It is one change that can be undone, thresholds included; the
+% message says how many seconds changed their state.
+before = currentThresholds(FO);
+[~,scored] = ce.sleep.determineStates(FO.scoring.metrics,FO.scoring.minTimes,thresholds);
+states = interp1(double(scored.timestamps(:)),double(scored.states(:)),double(FO.to(:)),'nearest');
+states(isnan(states)) = 0; %the spectrograms start before the scoring does
+states = reshape(states,size(FO.States));
+changed = nnz(states ~= FO.States);
+FO.stateHistory = FO.stateHistory(1:FO.stateHistoryNum);
+FO.newStates = FO.newStates(1:FO.stateHistoryNum);
+FO.stateHistory{end + 1} = struct('location',1,'state',FO.States,'thresholds',before,'image',FO.SM);
+FO = showStates(FO,1,states,false);
+FO.newStates{end + 1} = struct('location',1,'state',states,'thresholds',thresholds,'image',FO.SM);
+FO.stateHistoryNum = FO.stateHistoryNum + 1;
+FO = useThresholds(FO,thresholds);
+FO = setStatus(FO,sprintf('%s: %d s changed state (U undoes it)',what,changed));
+refreshThresholdsWindow(FO);
+end
+
+
+function FO = useThresholds(FO,thresholds)
+% Makes these the thresholds in use, and shows them where they are drawn
+FO.AutoScore.histsandthreshs = thresholds;
+if any(strncmp(FO.tracesShown,'Scoring: ',9))
+    FO = drawTraces(FO);
+end
+end
+
+
+function [kind,line] = thresholdUnderPointer(FO,c)
+% Which threshold of a trace of the scoring is under a point of the panel of
+% the plots (1 slow wave, 2 theta, 3 EMG; 0 for none), and its line
+kind = 0;
+line = [];
+if ~isfield(FO,'thresholdLines') || isempty(FO.thresholdLines) || c(1) < FO.xplotLims(1) || c(1) > FO.xplotLims(2)
+    return
+end
+plots = getpixelposition(FO.plotPanel);
+for index = 1:numel(FO.thresholdLines)
+    candidate = FO.thresholdLines(index);
+    if ~isgraphics(candidate.line)
+        continue
+    end
+    place = get(candidate.axes,'Position');
+    range = get(candidate.axes,'YLim');
+    height = place(2) + (get(candidate.line,'Value') - range(1))/diff(range)*place(4);
+    if abs(c(2) - height)*plots(4) <= 5 %within a few pixels of the line
+        kind = candidate.kind;
+        line = candidate.line;
+        return
+    end
+end
 end
 
 
@@ -994,9 +1103,12 @@ function trace = loadTrace(FO,name)
 %   .y          [seconds x lines] values, for lines
 %   .marks      times to mark with a tick (events)
 %   .intervals  for states: a struct array with .name and .times [n x 2]
-%   .threshold  a value to draw a line at (the scoring signals)
+%   .threshold  a value to draw a line at (the scoring signals), which can be
+%               dragged; .kind says which threshold it is, and .sticky has the
+%               two levels of a sticky threshold
 edges = [FO.to(:); FO.to(end)+FO.binWidth];
-trace = struct('name',name,'label',name,'x',FO.binCenters,'y',[],'marks',[],'intervals',[],'lineNames',{{}},'threshold',[]);
+trace = struct('name',name,'label',name,'x',FO.binCenters,'y',[],'marks',[],'intervals',[],'lineNames',{{}}, ...
+    'threshold',[],'sticky',[],'kind',0);
 parts = strsplit(name,': ');
 switch parts{1}
     case 'Theta/delta ratio'
@@ -1020,12 +1132,15 @@ switch parts{1}
         values(abs(scored - seconds) > 1.5) = NaN; %time that was left out of the scoring
         trace.x = seconds;
         trace.y = values;
-        thresholds = FO.scoring.thresholds;
-        if isfield(FO,'AutoScore') && isfield(FO.AutoScore,'histsandthreshs')
-            thresholds = FO.AutoScore.histsandthreshs; %as moved in the window of the thresholds
-        end
+        thresholds = currentThresholds(FO);
         names = {'swthresh','THthresh','MotionThresh'};
-        trace.threshold = thresholds.(names{kind});
+        sticky = {'stickySW','stickyTH','stickyMotion'};
+        trace.threshold = double(thresholds.(names{kind}));
+        trace.kind = kind;
+        if thresholds.(sticky{kind}) %the two levels that a sticky threshold works with
+            levels = ce.sleep.stickyLevels(FO.scoring.metrics,thresholds);
+            trace.sticky = levels(kind,isfinite(levels(kind,:)));
+        end
         labels = {'Slow wave','Theta','EMG'};
         trace.label = {labels{kind},'(scoring)'};
     case 'timeseries'
@@ -1249,6 +1364,7 @@ for q = 1:numel(FO.traceAxes)
     delete(FO.traceAxes{q});
 end
 FO.traceAxes = {};
+FO.thresholdLines = struct('axes',{},'kind',{},'line',{});
 palette = lines(7);
 for q = 1:numel(FO.tracesShown)
     name = FO.tracesShown{q};
@@ -1278,8 +1394,12 @@ for q = 1:numel(FO.tracesShown)
             end
         end
         setappdata(ax,'trace',struct('y',trace.y,'marks',trace.marks,'range',setting.range,'custom',setting.custom,'ink',setting.color));
-        if ~isempty(trace.threshold)
-            yline(ax, trace.threshold, '--', 'Color', [0.85 0.1 0.1], 'LineWidth', 1, 'HitTest', 'off', 'Tag', 'threshold');
+        if ~isempty(trace.threshold) %dragged with the mouse to score again
+            for level = trace.sticky
+                yline(ax, level, ':', 'Color', [0.85 0.1 0.1], 'LineWidth', 1, 'HitTest', 'off', 'Tag', 'sticky');
+            end
+            FO.thresholdLines(end+1) = struct('axes',ax,'kind',trace.kind,'line', ...
+                yline(ax, trace.threshold, '--', 'Color', [0.85 0.1 0.1], 'LineWidth', 1.5, 'HitTest', 'off', 'Tag', 'threshold'));
         end
         if ~isempty(trace.marks) %a tick for each event, above the rate
             plot(ax, trace.marks, nan(size(trace.marks)), '|', 'Color', setting.color, 'MarkerSize', 5, 'HitTest', 'off', 'Tag', 'marks');
@@ -1804,6 +1924,8 @@ switch key
         FO = setStatus(FO,'');
     case 'a'
         FO = ViewAutoScoreThresholds(fig);
+    case 'k'
+        FO = openStateSpace(fig);
     case 'u'
         FO = undoChange(FO);
     case 'y'
@@ -2035,6 +2157,11 @@ if overDivider(obj) %the strip beside the controls: a drag there changes their w
     return
 end
 c = pointerInPlots(FO);
+[kind,line] = thresholdUnderPointer(FO,c);
+if kind > 0 %a threshold of the scoring: a drag moves it, and the states are scored again
+    setappdata(obj,'press',struct('region','threshold','moved',true,'paint',false,'kind',kind,'line',line));
+    return
+end
 press.region = pointerRegion(FO,c);
 if isempty(press.region)
     return
@@ -2072,8 +2199,14 @@ if isempty(press) %over the strip beside the controls the pointer shows that it 
     over = overDivider(obj);
     if over
         set(obj,'Pointer','left');
-    elseif isequal(getappdata(obj,'overDivider'),true)
-        actionPointer(guidata(obj));
+    else %over a threshold of the scoring it shows that too
+        FO = guidata(obj);
+        over = thresholdUnderPointer(FO,pointerInPlots(FO)) > 0;
+        if over
+            set(obj,'Pointer','top');
+        elseif isequal(getappdata(obj,'overDivider'),true)
+            actionPointer(FO);
+        end
     end
     setappdata(obj,'overDivider',over);
     showPointer(obj);
@@ -2082,6 +2215,19 @@ end
 if strcmp(press.region,'divider')
     [~,x] = overDivider(obj);
     resizeSidebar(obj,x - 2);
+    return
+end
+if strcmp(press.region,'threshold') %the line follows the pointer, within its panel
+    FO = guidata(obj);
+    c = pointerInPlots(FO);
+    ax = ancestor(press.line,'axes');
+    place = get(ax,'Position');
+    range = get(ax,'YLim');
+    value = range(1) + min(max((c(2) - place(2))/place(4),0),1)*diff(range);
+    set(press.line,'Value',value);
+    labels = {'Slow wave','Theta','EMG'};
+    FO = setStatus(FO,sprintf('%s threshold %.3g: let go to score again',labels{press.kind},value));
+    guidata(obj,FO);
     return
 end
 FO = guidata(obj);
@@ -2128,6 +2274,12 @@ end
 setappdata(obj,'press',[]);
 FO = guidata(obj);
 if strcmp(press.region,'divider')
+    return
+end
+if strcmp(press.region,'threshold')
+    FO = setThreshold(FO,press.kind,get(press.line,'Value'));
+    FO = UpdateGUI(FO);
+    guidata(obj,FO);
     return
 end
 c = pointerInPlots(FO);
@@ -2297,6 +2449,36 @@ FO.stateHistory{end + 1} = struct('location',first,'state',FO.States(first:last)
 FO.newStates{end + 1} = struct('location',first,'state',newState);
 FO.stateHistoryNum = FO.stateHistoryNum + 1;
 FO = showStates(FO,first,newState,true);
+refreshStateSpace(FO);
+end
+
+
+function FO = replaceStates(FO,states,what,byHand)
+% The states of the whole recording become these, as one change that can be
+% undone. Only the seconds that change are painted anew (grey behind them when
+% set by hand); the message says how many they are.
+states = reshape(states,size(FO.States));
+changed = find(states ~= FO.States);
+FO.stateHistory = FO.stateHistory(1:FO.stateHistoryNum);
+FO.newStates = FO.newStates(1:FO.stateHistoryNum);
+FO.stateHistory{end + 1} = struct('location',1,'state',FO.States,'image',FO.SM);
+FO.States(changed) = states(changed);
+paper = ones(size(FO.SM,1),numel(changed),3);
+if byHand
+    paper = repmat(FO.colors.grey,[size(FO.SM,1),numel(changed),1]);
+end
+for state = 1:5
+    these = find(states(changed) == state);
+    paper(FO.rows{state},these,:) = repmat(FO.colors.states{state},[numel(FO.rows{state}),numel(these),1]);
+end
+FO.SM(:,changed,:) = paper;
+FO.madeChanges = 1;
+set(FO.ilab,'CData',FO.SM);
+FO.newStates{end + 1} = struct('location',1,'state',FO.States,'image',FO.SM);
+FO.stateHistoryNum = FO.stateHistoryNum + 1;
+FO = setStatus(FO,sprintf('%s: %d s changed state (U undoes it)',what,numel(changed)));
+refreshThresholdsWindow(FO);
+refreshStateSpace(FO);
 end
 
 
@@ -2327,10 +2509,26 @@ if FO.stateHistoryNum >= 1
     entry = FO.stateHistory{FO.stateHistoryNum};
     FO.stateHistoryNum = FO.stateHistoryNum - 1;
     FO = showStates(FO,entry.location,entry.state,true);
+    FO = historyOfScoring(FO,entry);
     FO = setStatus(FO,['History rewound to ', int2str(FO.stateHistoryNum), ' of ', int2str(length(FO.stateHistory))]);
 else
     FO = setStatus(FO,'There are no changes to undo');
 end
+end
+
+
+function FO = historyOfScoring(FO,entry)
+% A step of the history that was a scoring: the state bar as it was, with
+% what was set by hand, and the thresholds of that scoring
+if isfield(entry,'image')
+    FO.SM = entry.image;
+    set(FO.ilab, 'CData', FO.SM);
+end
+if isfield(entry,'thresholds')
+    FO = useThresholds(FO,entry.thresholds);
+end
+refreshThresholdsWindow(FO);
+refreshStateSpace(FO);
 end
 
 
@@ -2339,6 +2537,7 @@ if length(FO.newStates) > FO.stateHistoryNum
     FO.stateHistoryNum = FO.stateHistoryNum + 1;
     entry = FO.newStates{FO.stateHistoryNum};
     FO = showStates(FO,entry.location,entry.state,true);
+    FO = historyOfScoring(FO,entry);
     FO = setStatus(FO,['History moved forward to ', int2str(FO.stateHistoryNum), ' of ', int2str(length(FO.stateHistory))]);
 else
     FO = setStatus(FO,'There are no changes to redo');
@@ -2500,7 +2699,12 @@ switch STATESFILETYPE
             end
         end
         if exist('histsandthreshs','var')
-            SleepState.detectorinfo.detectionparms.SleepScoreMetrics.histsandthreshs = histsandthreshs;
+            metrics = SleepState.detectorinfo.detectionparms.SleepScoreMetrics;
+            if isfield(metrics,'histsandthreshs') && ~isfield(metrics,'histsandthreshs_orig')
+                metrics.histsandthreshs_orig = metrics.histsandthreshs; %the thresholds of the automatic scoring stay known
+            end
+            metrics.histsandthreshs = histsandthreshs;
+            SleepState.detectorinfo.detectionparms.SleepScoreMetrics = metrics;
         end
 end
 
@@ -2747,6 +2951,12 @@ if isfield(FO,'figuresPending') && FO.figuresPending
     end
 end
 storeView(FO); %for the next time the session is opened
+if isfield(FO,'stateSpaceFig') && isgraphics(FO.stateSpaceFig) %the windows that belong to this one
+    delete(FO.stateSpaceFig);
+end
+if isfield(FO,'AutoClusterFig') && isfield(FO.AutoClusterFig,'fig') && isgraphics(FO.AutoClusterFig.fig)
+    delete(FO.AutoClusterFig.fig);
+end
 delete(findall(groot,'Type','figure','Tag','SleepScopeHelp'));
 delete(e);
 end
@@ -3272,264 +3482,372 @@ set(fig, 'Pointer', 'custom');
 end
 
 
-function FO = ViewAutoScoreThresholds(obj,event)
-%Pull up window for user to look at where auto-scoring thresholds were and 
-%also allow them to change them
+function FO = ViewAutoScoreThresholds(obj,~)
+% The window of the thresholds: histograms of the three signals of the scoring
+% with their thresholds, and the two planes in which the states are told apart.
+% A threshold is moved by dragging its line, by a click in its histogram, or by
+% typing it; the states are then scored again at once, which U in the main
+% window undoes. The same thresholds are the dashed lines of the traces of the
+% scoring in the main window, where they can be dragged as well.
 FO = guidata(obj);
 if isfield(FO,'AutoClusterFig') && isgraphics(FO.AutoClusterFig.fig)
     figure(FO.AutoClusterFig.fig); %already open
     return
 end
 
-% auto-load DetectionParameters, if they exist.  Save for later
-SleepState = loadSleepState(FO);
-
-paramsAvailBool = 0;
-detectnameAvailBool = 0;
-if isempty(SleepState)
-    answer = questdlg({'No SleepState.states.mat. Would you like to run scoreSleepStates?', 'WARNING: will lose current states!!!'},...
-        'AutoScore?');
-    switch answer
-        case 'Yes'
-            %answer = questdlg('Use Loaded Channels?','Yes','No, Auto select channgels for scoring');
-            scoreSleepStates(FO.session,'ignoreManual',true);
-            SleepState = loadSleepState(FO);
-            FO.scoring = scoringSignals(SleepState);
-            FO = showStates(FO,1,reshape(statesFromFile(FO,FO.to),size(FO.States)),false); %the new scoring
-        case {'No','Cancel'}
-            return
-    end
-elseif isfield(SleepState,'detectorinfo')
-    if isfield(SleepState.detectorinfo,'detectorname')
-        detectorname = SleepState.detectorinfo.detectorname;
-        detectnameAvailBool = 1;
-    end
-    if isfield(SleepState.detectorinfo,'detectionparms')
-        detectionparms = SleepState.detectorinfo.detectionparms;
-        paramsAvailBool = 1;
-    end
-elseif isfield(SleepState,'detectorname') %old version of data
-    detectorname = SleepState.detectorname;
-    detectnameAvailBool = 1;
-    if isfield(SleepState,'detectorparms')
-        detectionparms = SleepState.detectorparms;
-        paramsAvailBool = 1;
-    end
-end
-
-if detectnameAvailBool
-    switch detectorname
-        case {'TheStateEditor','SleepScope'}
-            answer = questdlg({'States manually detected. Would you like to run scoreSleepStates?',...
-                'WARNING: will lose current states!!!'},...
-                'AutoScore?');
-            switch answer
-                case 'Yes'
-                    scoreSleepStates(FO.session,'ignoreManual',true);
-                    SleepState = loadSleepState(FO);
-                    FO.scoring = scoringSignals(SleepState);
-                    FO = showStates(FO,1,reshape(statesFromFile(FO,FO.to),size(FO.States)),false); %the new scoring
-                case {'No','Cancel'}
-                    return
-            end
-    end
-else
-    disp('No Detector name recorded or found')
-end
-
-if paramsAvailBool 
-    %DL: this seems weird to me... 
-    %why do we assume the detectionparms in SleepState are auto?
-    FO.AutoScore.detectionparms =  detectionparms;
-else
-    FO.AutoScore.detectionparms = [];
-end
-
-
-% get histograms and thresholds that were used to determine states
-HistAndThreshAlready_Bool = 0;
-if isfield(FO,'AutoScore')
-    if isfield(FO.AutoScore,'histsandthreshs')
-        HistAndThreshAlready_Bool = 1;
-    end
-end
-if HistAndThreshAlready_Bool
-    histsandthreshs = FO.AutoScore.histsandthreshs;
-else
-    histsandthreshs = SSHistogramsAndThresholds_In(FO);
-    if isempty(histsandthreshs)
-        disp('Exiting, no HistsAndThreshs')
+% Without signals of a scoring there is nothing to set thresholds for
+if isempty(FO.scoring)
+    answer = questdlg({'The states of this session were not scored by scoreSleepStates: there are no thresholds to set.', ...
+        'Score the session now? This replaces the states of the file.'},'SleepScope','Yes','No','No');
+    if ~strcmp(answer,'Yes')
         return
     end
+    FO = setStatus(FO,'Scoring the session...');
+    drawnow
+    scoreSleepStates(FO.session,'ignoreManual',true);
+    [states,SleepState] = statesFromFile(FO,FO.to);
+    FO.scoring = scoringSignals(SleepState);
+    FO = showStates(FO,1,reshape(states,size(FO.States)),false); %the new scoring
+    FO.stateHistory = {}; %what could be undone belonged to the states that were replaced
+    FO.newStates = {};
+    FO.stateHistoryNum = 0;
+    if isempty(FO.scoring)
+        FO = setStatus(FO,'The scoring left no signals to set thresholds for');
+        return
+    end
+    FO = setStatus(FO,'The session was scored');
 end
-if ~isfield(histsandthreshs,'stickySW'); histsandthreshs.stickySW = false; end
-if ~isfield(histsandthreshs,'stickyTH'); histsandthreshs.stickyTH = false; end
-if ~isfield(histsandthreshs,'stickyMotion');histsandthreshs.stickyMotion = false; end
-FO.AutoScore.histsandthreshs = histsandthreshs;
 
-% get histograms and thresholds of original detection
-HistAndThreshOrigAlready_Bool = 0;
-if isfield(SleepState,'detectorinfo')
-    if isfield(SleepState.detectorinfo,'detectionparms')
-        if isfield(SleepState.detectorinfo.detectionparms,'SleepScoreMetrics')
-            if isfield(SleepState.detectorinfo.detectionparms.SleepScoreMetrics,'histsandthreshs_orig')
-                HistAndThreshOrigAlready_Bool = 1;
-            end
+screen = get(groot,'ScreenSize');
+extent = [min(1000,screen(3)-80), min(740,screen(4)-140)];
+window = figure('Position',[screen(3)-extent(1)-40, 70, extent],'NumberTitle','off','Name',['Thresholds: ', FO.baseName], ...
+    'MenuBar','none','ToolBar','none','Tag','SleepScopeThresholds','Units','normalized');
+setappdata(window,'SleepScopeEditor',FO.fig);
+setappdata(window,'drag',[]);
+set(window,'WindowButtonDownFcn',@thresholdPress,'WindowButtonMotionFcn',@thresholdMove,'WindowButtonUpFcn',@thresholdRelease);
+T.fig = window;
+uicontrol('Parent',window,'Style','text','Units','normalized','Position',[0.02 0.95 0.96 0.04],'FontWeight','bold', ...
+    'String','Drag a red line, click in a histogram or type a threshold: the states are scored again at once. U in the main window undoes it.');
+
+% Histograms: slow wave, EMG and theta from the top, each with its controls
+red = [0.85 0.1 0.1];
+labels = {'Slow wave: NREM is above the threshold','Theta: REM is above it, where slow wave and EMG are low','EMG: active wake is above the threshold'};
+stickyTip = ['Sticky: the signal counts as high from where it passes the upper dotted line until it falls under the lower one, ', ...
+    'which keeps a signal that hovers at the threshold from flickering between states'];
+kinds = [1 3 2];
+for row = 1:3
+    kind = kinds(row);
+    bottom = 0.715 - (row-1)*0.295;
+    ax = axes('Parent',window,'Position',[0.53 bottom 0.29 0.185]);
+    hold(ax,'on');
+    T.bars(kind) = bar(ax,1:50,zeros(1,50),1,'FaceColor',[0.55 0.65 0.8],'EdgeColor','none','HitTest','off');
+    T.stickyLines(kind,1) = xline(ax,0,':','Color',red,'LineWidth',1,'HitTest','off','Tag','sticky');
+    T.stickyLines(kind,2) = xline(ax,0,':','Color',red,'LineWidth',1,'HitTest','off','Tag','sticky');
+    T.lines(kind) = xline(ax,0,'-','Color',red,'LineWidth',1.5,'HitTest','off','Tag','threshold');
+    xlabel(ax,labels{kind});
+    ylabel(ax,'Seconds');
+    set(ax,'Box','off','TickDir','out');
+    T.histAxes(kind) = ax;
+    uicontrol('Parent',window,'Style','text','Units','normalized','Position',[0.84 bottom+0.14 0.075 0.035], ...
+        'String','Threshold','HorizontalAlignment','left');
+    T.boxes(kind) = uicontrol('Parent',window,'Style','edit','Units','normalized','Position',[0.915 bottom+0.14 0.07 0.042], ...
+        'Tooltip','The threshold: type a value to set it','Callback',@(box,~) thresholdTyped(box,kind));
+    T.stickyBoxes(kind) = uicontrol('Parent',window,'Style','checkbox','Units','normalized','Position',[0.84 bottom+0.095 0.145 0.04], ...
+        'String','Sticky','Tooltip',stickyTip,'Callback',@(box,~) thresholdSticky(box,kind));
+    uicontrol('Parent',window,'Style','pushbutton','Units','normalized','Position',[0.84 bottom+0.046 0.145 0.043], ...
+        'String','Automatic','Tooltip','The threshold that scoreSleepStates found','Callback',@(~,~) thresholdReset(window,kind,'automatic'));
+    uicontrol('Parent',window,'Style','pushbutton','Units','normalized','Position',[0.84 bottom 0.145 0.043], ...
+        'String','Saved','Tooltip','The threshold of the file, as it was when the session was opened','Callback',@(~,~) thresholdReset(window,kind,'thresholds'));
+end
+
+% The two planes in which the states are told apart, a point for each second
+names = {'NREM is at the right of the slow wave threshold','REM is at the right of the theta threshold, under that of the EMG'};
+across = {'Slow wave','Theta'};
+values = {FO.scoring.slowWave,FO.scoring.theta};
+for plane = 1:2
+    ax = axes('Parent',window,'Position',[0.07 0.6 - (plane-1)*0.475, 0.37 0.29]);
+    hold(ax,'on');
+    T.density(plane) = imagesc(ax,[0 1],[0 1],zeros(2),'Visible','off','HitTest','off');
+    colormap(ax,flipud(gray(256)));
+    for state = 1:5
+        T.points(plane,state) = plot(ax,NaN,NaN,'.','Color',FO.colors.states{state},'MarkerSize',4,'HitTest','off');
+    end
+    set(ax,'XLim',paddedRange(values{plane}),'YLim',paddedRange(FO.scoring.motion),'Box','off','TickDir','out');
+    xlabel(ax,across{plane});
+    ylabel(ax,'EMG');
+    title(ax,names{plane},'FontWeight','normal');
+    T.planes(plane) = ax;
+end
+T.planeLines(1) = plot(T.planes(1),[0 0],[0 0],'-','Color',red,'LineWidth',1.5,'HitTest','off'); %slow wave
+T.planeLines(2) = plot(T.planes(1),[0 0],[0 0],'-','Color',red,'LineWidth',1.5,'HitTest','off'); %EMG, where slow wave is low
+T.planeLines(3) = plot(T.planes(2),[0 0],[0 0],'-','Color',red,'LineWidth',1.5,'HitTest','off'); %theta, where the EMG is low
+T.planeLines(4) = plot(T.planes(2),[0 0],[0 0],'-','Color',red,'LineWidth',1.5,'HitTest','off'); %EMG
+T.message = uicontrol('Parent',window,'Style','text','Units','normalized','Position',[0.02 0.005 0.96 0.035],'String','', ...
+    'HorizontalAlignment','left');
+T.densityBox = uicontrol('Parent',window,'Style','checkbox','Units','normalized','Position',[0.07 0.905 0.37 0.035],'String','Density', ...
+    'Tooltip','Show how many seconds lie where, in place of a point for each: darker is more. Clusters and the gaps between them show better','Value',0, ...
+    'Callback',@(~,~) refreshThresholdsWindow(guidata(editorFigure)));
+
+FO.AutoClusterFig = T;
+refreshThresholdsWindow(FO);
+end
+
+
+function word = onOff(condition)
+% 'on' or 'off', for a property
+word = 'off';
+if condition
+    word = 'on';
+end
+end
+
+
+function [counts,xCenters,yCenters] = densityImage(x,y,xRange,yRange)
+% How many points lie in each of 100 by 100 bins of a plane, as an image (rows
+% upwards, columns across) on a logarithmic scale, which shows sparse and dense
+% regions together
+xEdges = linspace(xRange(1),xRange(2),101);
+yEdges = linspace(yRange(1),yRange(2),101);
+finite = isfinite(x) & isfinite(y);
+counts = log10(1 + histcounts2(x(finite),y(finite),xEdges,yEdges)');
+xCenters = (xEdges(1:end-1) + xEdges(2:end))/2;
+yCenters = (yEdges(1:end-1) + yEdges(2:end))/2;
+end
+
+
+function range = paddedRange(values)
+% The range of values with a little room on either side
+values = values(isfinite(values));
+range = [min(values), max(values)];
+if isempty(values) || range(2) <= range(1)
+    range = [0 1];
+end
+range = range + 0.02*diff(range)*[-1 1];
+end
+
+
+function refreshThresholdsWindow(FO,preview)
+% Shows the thresholds in use, and the states as they are, in the window of
+% the thresholds when it is open. With preview, [kind value], that threshold is
+% drawn at that value while it is dragged; nothing else changes.
+if ~isfield(FO,'AutoClusterFig') || ~isfield(FO.AutoClusterFig,'fig') || ~isgraphics(FO.AutoClusterFig.fig)
+    return
+end
+T = FO.AutoClusterFig;
+scoring = FO.scoring;
+thresholds = currentThresholds(FO);
+values = [double(thresholds.swthresh), double(thresholds.THthresh), double(thresholds.MotionThresh)]; %one by one: joined with a single they would all be rounded to singles
+previewing = nargin > 1;
+if previewing
+    values(preview(1)) = preview(2);
+end
+for kind = 1:3
+    set(T.lines(kind),'Value',values(kind));
+    set(T.boxes(kind),'String',num2str(values(kind),4));
+end
+% In the planes a threshold is drawn where it decides: the EMG at the left of
+% the slow wave threshold, theta under that of the EMG
+swRange = get(T.planes(1),'XLim'); thRange = get(T.planes(2),'XLim'); emgRange = get(T.planes(1),'YLim');
+set(T.planeLines(1),'XData',values(1)*[1 1],'YData',emgRange);
+set(T.planeLines(2),'XData',[swRange(1) values(1)],'YData',values(3)*[1 1]);
+set(T.planeLines(3),'XData',values(2)*[1 1],'YData',[emgRange(1) values(3)]);
+set(T.planeLines(4),'XData',thRange,'YData',values(3)*[1 1]);
+if previewing
+    return
+end
+
+% Histograms of 50 bins. That of theta is of the time without NREM-like slow
+% waves and without movement, where its threshold is used.
+signals = {scoring.slowWave,scoring.theta,scoring.motion};
+moving = scoring.slowWave < values(1) & scoring.motion > values(3);
+subsets = {true(size(scoring.slowWave)),~moving,true(size(scoring.motion))};
+sticky = [thresholds.stickySW, thresholds.stickyTH, thresholds.stickyMotion];
+levels = ce.sleep.stickyLevels(scoring.metrics,thresholds);
+for kind = 1:3
+    range = paddedRange(signals{kind});
+    edges = linspace(range(1),range(2),51);
+    counts = histcounts(signals{kind}(subsets{kind}),edges);
+    set(T.bars(kind),'XData',(edges(1:end-1) + edges(2:end))/2,'YData',counts);
+    set(T.histAxes(kind),'XLim',range,'YLim',[0 max(max(counts),1)*1.05]);
+    set(T.stickyBoxes(kind),'Value',sticky(kind));
+    for side = 1:2 %the two levels of a sticky threshold
+        if sticky(kind) && isfinite(levels(kind,side))
+            set(T.stickyLines(kind,side),'Value',levels(kind,side),'Visible','on');
+        else
+            set(T.stickyLines(kind,side),'Visible','off');
         end
     end
 end
-if HistAndThreshOrigAlready_Bool
-    histsandthreshs_orig = SleepState.detectorinfo.detectionparms.SleepScoreMetrics.histsandthreshs_orig;
-else
-    histsandthreshs_orig = histsandthreshs;
-end
-FO.AutoScore.histsandthreshs_orig = histsandthreshs_orig;
 
-
-
-% start figure
-screen = get(groot,'ScreenSize');
-windowSize = [min(960,screen(3)-80), min(720,screen(4)-140)];
-h = figure('position',[screen(3)-windowSize(1)-40, 70, windowSize], 'NumberTitle', 'off', 'Name', ['Thresholds: ', FO.baseName]);
-setappdata(h,'SleepScopeEditor',FO.fig);
-set(h, 'MenuBar', 'none');
-set(h, 'ToolBar', 'none');
-
-%top plot: Slow wave power
-ax1 = subplot(3,2,2,'ButtonDownFcn',@ClickSetsLineXIn);hold on;
-bar(histsandthreshs.swhistbins,histsandthreshs.swhist,'HitTest','off') %a click on a bar reaches the axes
-swline = plot(ax1,[histsandthreshs.swthresh histsandthreshs.swthresh],ylim(ax1),'r','tag','bw','HitTest','off');
-xlabel('SWS Band Power (NREM vs other)')
-ylabel('Counts (sec)')
-ResetToInitButton_sw = uicontrol('style', 'pushbutton', 'String', 'Init', 'Units', 'normalized', 'Position',  [0.92, 0.87, 0.08, 0.05]);
-set(ResetToInitButton_sw,'Callback',@ResetToInitSw);
-ResetToOrigButton_sw = uicontrol('style', 'pushbutton', 'String', 'Orig', 'Units', 'normalized', 'Position',  [0.92, 0.82, 0.08, 0.05]);
-set(ResetToOrigButton_sw,'Callback',@ResetToOrigSw);
-
-SetThreshText_sw = uicontrol('style','text','String','Set Thresh','Units','normalized','Position',[0.92, 0.76, 0.08, 0.05]);
-SetThreshEditBox_sw = uicontrol('style','edit','Units','normalized','Position',[0.92, 0.74, 0.08, 0.04]);
-set(SetThreshEditBox_sw,'Callback',@TextEditSw);
-
-StickyThreshCheck_sw = uicontrol('style', 'checkbox', 'String', 'Sticky', 'Units', 'normalized', 'Position',  [0.92, 0.69, 0.08, 0.05],...
-    'Value',histsandthreshs.stickySW);
-%set(StickyThreshCheck_sw,'Callback',@SetStickySw);
-
-title({'Click in plots to reset X value of thresholds',...
-    'Setting thresholds to ''Sticky'' will reduce noise'})
-
-%middle plot: EMG amplitude
-ax2 = subplot(3,2,4,'ButtonDownFcn',@ClickSetsLineXIn);hold on;
-bar(histsandthreshs.MotionHistBins,histsandthreshs.MotionHist,'HitTest','off')
-EMGline = plot(ax2,[histsandthreshs.MotionThresh histsandthreshs.MotionThresh],ylim(ax2),'r','tag','bw','HitTest','off');
-xlabel('EMG/Accel/Motion, active WAKE vs REM/inactive)')
-ylabel('Counts (sec)')
-ResetToInitButton_EMG = uicontrol('style', 'pushbutton', 'String', 'Init', 'Units', 'normalized', 'Position',  [0.92, 0.58, 0.08, 0.05]);
-set(ResetToInitButton_EMG,'Callback',@ResetToInitEMG);
-ResetToOrigButton_EMG = uicontrol('style', 'pushbutton', 'String', 'Orig', 'Units', 'normalized', 'Position',  [0.92, 0.53, 0.08, 0.05]);
-set(ResetToOrigButton_EMG,'Callback',@ResetToOrigEMG);
-
-SetThreshText_EMG = uicontrol('style','text','String','Set Thresh','Units','normalized','Position',[0.92, 0.47, 0.08, 0.05]);
-SetThreshEditBox_EMG = uicontrol('style','edit','Units','normalized','Position',[0.92, 0.45, 0.08, 0.04]);
-set(SetThreshEditBox_EMG,'Callback',@TextEditEMG);
-
-StickyThreshCheck_EMG = uicontrol('style', 'checkbox', 'String', 'Sticky', 'Units', 'normalized', 'Position',  [0.92, 0.40, 0.08, 0.05],...
-    'Value',histsandthreshs.stickyMotion);
-%set(StickyThreshCheck_EMG,'Callback',@SetStickyEMG);
-
-%bottom plot: Theta power
-ax3 = subplot(3,2,6,'ButtonDownFcn',@ClickSetsLineXIn);hold on;
-bar(histsandthreshs.THhistbins,histsandthreshs.THhist,'HitTest','off')
-THline = plot(ax3,[histsandthreshs.THthresh histsandthreshs.THthresh],ylim(ax3),'r','tag','bw','HitTest','off');
-xlabel('Theta ratio (5-10Hz/2-15Hz, REM vs inactive WAKE)')
-ylabel('Counts (sec)')
-ResetToInitButton_TH = uicontrol('style', 'pushbutton', 'String', 'Init', 'Units', 'normalized', 'Position',  [0.92, 0.28, 0.08, 0.05]);
-set(ResetToInitButton_TH,'Callback',@ResetToInitTH);
-ResetToOrigButton_TH = uicontrol('style', 'pushbutton', 'String', 'Orig', 'Units', 'normalized', 'Position',  [0.92, 0.23, 0.08, 0.05]);
-set(ResetToOrigButton_TH,'Callback',@ResetToOrigTH);
-
-SetThreshText_TH = uicontrol('style','text','String','Set Thresh','Units','normalized','Position',[0.92, 0.17, 0.08, 0.05]);
-SetThreshEditBox_TH = uicontrol('style','edit','Units','normalized','Position',[0.92, 0.15, 0.08, 0.04]);
-set(SetThreshEditBox_TH,'Callback',@TextEditTH);
-
-StickyThreshCheck_TH = uicontrol('style', 'checkbox', 'String', 'Sticky', 'Units', 'normalized', 'Position',  [0.92, 0.10, 0.08, 0.05],...
-    'Value',histsandthreshs.stickyTH);
-%set(StickyThreshCheck_TH,'Callback',@SetStickyTH);
-
-%For 2d cluster plots
-broadbandSlowWave = SleepState.detectorinfo.detectionparms.SleepScoreMetrics.broadbandSlowWave;
-thratio = SleepState.detectorinfo.detectionparms.SleepScoreMetrics.thratio;
-Motion = SleepState.detectorinfo.detectionparms.SleepScoreMetrics.motiondata;
-plotstates = interp1(FO.to,FO.States,SleepState.detectorinfo.detectionparms.SleepScoreMetrics.t_clus,'nearest');
-%right plot
-ax4 = subplot(2,2,1);hold on;
-    for ss = 1:5
-        plot(ax4,broadbandSlowWave(plotstates==ss),Motion(plotstates==ss),'.','color',FO.colors.states{ss},'markersize',1)
+% A point for each second, in the colour of its state: all of them over slow
+% wave, those that are not NREM over theta
+states = interp1(double(FO.to(:)),double(FO.States(:)),scoring.t,'nearest','extrap');
+dense = get(T.densityBox,'Value') == 1;
+across = {scoring.slowWave,scoring.theta};
+shown = {true(size(states)),states ~= 3};
+for plane = 1:2
+    if dense %how many seconds lie where
+        [counts,xCenters,yCenters] = densityImage(across{plane}(shown{plane}),scoring.motion(shown{plane}), ...
+            get(T.planes(plane),'XLim'),get(T.planes(plane),'YLim'));
+        set(T.density(plane),'XData',xCenters,'YData',yCenters,'CData',counts,'Visible','on');
+    else
+        set(T.density(plane),'Visible','off');
     end
-    swline2 = plot(histsandthreshs.swthresh*[1 1],ylim(ax4),'r','LineWidth',1);
-    EMGline2 = plot(histsandthreshs.swthresh*[0 1],histsandthreshs.MotionThresh*[1 1],'r','LineWidth',1);
-    xlabel('Broadband SW');ylabel('Motion')
-    title('Isolate NREM')
-    
-    
-ax5 = subplot(2,2,3);hold on;
-    for ss = [1 2 4 5]
-        plot(ax5,thratio(plotstates==ss),Motion(plotstates==ss),'.','color',FO.colors.states{ss},'markersize',1)
-    end
-    xlabel('Narrowband Theta');ylabel('Motion')
-    thline2 = plot(histsandthreshs.THthresh*[1 1],histsandthreshs.MotionThresh*[0 1],'r','LineWidth',1);
-    EMGline3 = plot([0 1],histsandthreshs.MotionThresh*[1 1],'r','LineWidth',1);
-    title('Isolate REM from WAKE')
-
-%RESCORE!
-ReScoreButton = uicontrol('style', 'pushbutton', 'String', 'Re-Score', 'Units', 'normalized', 'Position',  [0.4, 0.01, 0.2, 0.05]);
-set(ReScoreButton,'Callback',@ReClusterStates_In);
-
-
-AutoClusterFig.fig = h;
-AutoClusterFig.ax1 = ax1;
-AutoClusterFig.ax2 = ax2;
-AutoClusterFig.ax3 = ax3;
-AutoClusterFig.ax4 = ax4;
-AutoClusterFig.ax5 = ax5;
-AutoClusterFig.swline = swline;
-AutoClusterFig.EMGline = EMGline;
-AutoClusterFig.THline = THline;
-AutoClusterFig.swline2 = swline2;
-AutoClusterFig.EMGline2 = EMGline2;
-AutoClusterFig.thline2 = thline2;
-AutoClusterFig.EMGline3 = EMGline3;
-AutoClusterFig.stickySWbox = StickyThreshCheck_sw;
-AutoClusterFig.stickyEMGbox = StickyThreshCheck_EMG;
-AutoClusterFig.stickyTHbox = StickyThreshCheck_TH;
-AutoClusterFig.histsandthreshs_init = histsandthreshs;%store first value
-
-FO.AutoClusterFig = AutoClusterFig;
-FO.AutoScore.histsandthreshs = histsandthreshs;
-
-bool = 0;
-if isfield(FO,'AutoScore')
-    if isfield(FO.AutoScore,'histsandthreshs_orig')
-        bool = 1;
+    for state = 1:5
+        these = states == state & shown{plane};
+        set(T.points(plane,state),'XData',across{plane}(these),'YData',scoring.motion(these),'Visible',onOff(~dense));
     end
 end
-if ~bool
-    FO.AutoScore.histsandthreshs_orig = histsandthreshs;
-end
-
-% guidata update is done after output
-guidata(AutoClusterFig.fig,AutoClusterFig)
-
+set(T.message,'String',FO.status);
 end
 
 
-function ClickSetsLineXIn(obj,ev)
-%For Autoscore fig (a push), lets a click set the location of a thresh line
-cp = get(obj,'CurrentPoint');
-newx = cp(1);
-lo = findobj('parent',obj,'type','line','tag','bw');
-set(lo,'XData',[newx newx])
-
+function [kind,value] = thresholdAtPointer(FO,window,drag)
+% The threshold that a press at the pointer takes hold of, and the value that
+% the pointer gives it: in a histogram that of the histogram, in a plane the
+% nearer of its two lines. With drag, the value for the threshold being dragged.
+T = FO.AutoClusterFig;
+point = get(window,'CurrentPoint');
+kind = 0;
+value = NaN;
+    function [x,y,inside] = inAxes(ax)
+        place = get(ax,'Position');
+        across = (point(1) - place(1))/place(3);
+        up = (point(2) - place(2))/place(4);
+        inside = across >= 0 && across <= 1 && up >= 0 && up <= 1;
+        xRange = get(ax,'XLim'); yRange = get(ax,'YLim');
+        x = xRange(1) + min(max(across,0),1)*diff(xRange);
+        y = yRange(1) + min(max(up,0),1)*diff(yRange);
+    end
+if nargin > 2 %dragged: the pointer may leave the plot
+    [x,y] = inAxes(drag.axes);
+    kind = drag.kind;
+    value = x;
+    if drag.upwards
+        value = y;
+    end
+    return
 end
+for candidate = 1:3
+    [x,~,inside] = inAxes(T.histAxes(candidate));
+    if inside
+        kind = candidate;
+        value = x;
+        return
+    end
+end
+thresholds = currentThresholds(FO);
+across = [double(thresholds.swthresh), double(thresholds.THthresh)];
+for plane = 1:2
+    [x,y,inside] = inAxes(T.planes(plane));
+    if ~inside
+        continue
+    end
+    toAcross = abs(x - across(plane))/diff(get(T.planes(plane),'XLim'));
+    toEmg = abs(y - double(thresholds.MotionThresh))/diff(get(T.planes(plane),'YLim'));
+    if toEmg < toAcross
+        kind = 3;
+        value = y;
+    else
+        kind = plane;
+        value = x;
+    end
+    return
+end
+end
+
+
+function thresholdPress(window,~)
+% The button goes down in the window of the thresholds: on a threshold
+FO = guidata(editorFigure);
+[kind,value] = thresholdAtPointer(FO,window);
+if kind == 0
+    return
+end
+T = FO.AutoClusterFig;
+point = get(window,'CurrentPoint');
+axesList = [T.histAxes, T.planes];
+for ax = axesList
+    place = get(ax,'Position');
+    if point(1) >= place(1) && point(1) <= place(1)+place(3) && point(2) >= place(2) && point(2) <= place(2)+place(4)
+        setappdata(window,'drag',struct('kind',kind,'axes',ax,'upwards',kind == 3 && any(ax == T.planes)));
+        break
+    end
+end
+refreshThresholdsWindow(FO,[kind value]);
+end
+
+
+function thresholdMove(window,~)
+% The pointer moves with the button down: the threshold follows
+drag = getappdata(window,'drag');
+if isempty(drag)
+    return
+end
+FO = guidata(editorFigure);
+[kind,value] = thresholdAtPointer(FO,window,drag);
+refreshThresholdsWindow(FO,[kind value]);
+end
+
+
+function thresholdRelease(window,~)
+% The button comes up: the threshold is where it was let go, and the states
+% are scored again
+drag = getappdata(window,'drag');
+if isempty(drag)
+    return
+end
+setappdata(window,'drag',[]);
+editor = editorFigure;
+FO = guidata(editor);
+[kind,value] = thresholdAtPointer(FO,window,drag);
+FO = setThreshold(FO,kind,value);
+FO = UpdateGUI(FO);
+guidata(editor,FO);
+end
+
+
+function thresholdTyped(box,kind)
+% A threshold typed into its box
+editor = editorFigure;
+FO = guidata(editor);
+value = str2double(get(box,'String'));
+if isnan(value)
+    refreshThresholdsWindow(FO); %not a number: the threshold stays
+    return
+end
+FO = setThreshold(FO,kind,value);
+FO = UpdateGUI(FO);
+guidata(editor,FO);
+end
+
+
+function thresholdSticky(box,kind)
+% 'Sticky' of a threshold
+editor = editorFigure;
+FO = guidata(editor);
+names = {'stickySW','stickyTH','stickyMotion'};
+labels = {'Slow wave','Theta','EMG'};
+words = {'not sticky','sticky'};
+thresholds = currentThresholds(FO);
+thresholds.(names{kind}) = logical(get(box,'Value'));
+FO = rescoreStates(FO,thresholds,sprintf('%s threshold %s',labels{kind},words{thresholds.(names{kind}) + 1}));
+FO = UpdateGUI(FO);
+guidata(editor,FO);
+end
+
+
+function thresholdReset(~,kind,which)
+% 'Automatic' and 'Saved': a threshold as scoreSleepStates found it, or as the
+% file had it when the session was opened
+editor = editorFigure;
+FO = guidata(editor);
+names = {'swthresh','THthresh','MotionThresh'};
+FO = setThreshold(FO,kind,double(FO.scoring.(which).(names{kind})));
+FO = UpdateGUI(FO);
+guidata(editor,FO);
+end
+
 
 function histsandthreshs = SSHistogramsAndThresholds_In(FO)
 % Histograms and thresholds of the scoring signals, from the SleepState file.
@@ -3588,181 +3906,481 @@ end
 end
 
 
-function [states] = ReClusterStates_In(obj,ev)
-% Wrapper around functions ClusterStates_DetermineStates and
-% StatesToEpisodes.  Note only the more raw (but not totally raw) 
-% SleepState output from StatesToEpisodes is used... not the Episodes.
-% One could consider excluding the refining step of StatesToEpidodes,
-% but I think Dan Levenstein would not stand by that approach as
-% appropriate and vetted
-%
-
-obj = editorFigure;
-FO = guidata(obj(end));
-baseName = FO.baseName;
-basePath = FO.basePath;
-
-% load detectionparameters if not loaded when user pressed "a" in ViewAutoScoreThresholds
-if isfield(FO,'AutoScore')
-    if isfield(FO.AutoScore,'detectionparms')
-        dp = FO.AutoScore.detectionparms;
+function space = stateSpaceFeatures(FO)
+% Signals that tell the states apart, one value for each second of the
+% spectrograms: the three signals of the scoring (when the session was scored),
+% the motion signal, delta power and the theta/delta ratio of the first
+% spectrogram, and the first four principal components of that spectrogram
+% (smoothed over 10 s, on a logarithmic scale, up to 40 Hz).
+%   .names, .values [seconds x signals]
+%   .kinds        1, 2, 3 for the signals of the scoring (which have a threshold)
+%   .sets         the groups of signals that the clustering can use
+%   .role         the signals that say motion, slow waves and theta, for
+%                 suggesting the states of clusters
+seconds = double(FO.to(:));
+space = struct('names',{{}},'values',zeros(numel(seconds),0),'kinds',[],'sets',struct('name',{},'columns',{}));
+role = struct('motion',[],'slow',[],'theta',[]);
+    function column = add(name,values,kind)
+        space.names{end+1} = name;
+        space.values(:,end+1) = double(values(:));
+        space.kinds(end+1) = kind;
+        column = numel(space.names);
+    end
+if isfield(FO,'scoring') && ~isempty(FO.scoring)
+    fields = {'slowWave','theta','motion'};
+    labels = {'Slow wave (scoring)','Theta (scoring)','EMG (scoring)'};
+    scored = interp1(FO.scoring.t,FO.scoring.t,seconds,'nearest','extrap');
+    for kind = 1:3
+        values = interp1(FO.scoring.t,FO.scoring.(fields{kind}),seconds,'nearest','extrap');
+        values(abs(scored - seconds) > 1.5) = NaN; %time that was left out of the scoring
+        add(labels{kind},values,kind);
+    end
+    role = struct('motion',3,'slow',1,'theta',2);
+    space.sets(end+1) = struct('name','Slow wave, theta and EMG of the scoring','columns',1:3);
+end
+if isfield(FO,'Mplot') && isgraphics(FO.Mplot) && numel(get(FO.Mplot,'YData')) == numel(seconds)
+    column = add('Motion',get(FO.Mplot,'YData'),0);
+    if isempty(role.motion)
+        role.motion = column;
     end
 end
-if ~exist('dp','var')
-    SleepState = loadSleepState(FO);
-    dp = SleepState.detectorinfo.detectionparms;
+unsmoothed = getappdata(FO.fig,'unsmoothedSpec');
+power = movmean(double(unsmoothed{1}),10,1);
+frequencies = FO.fo(:)';
+delta = mean(power(:,frequencies >= 0.5 & frequencies <= 4),2);
+theta = mean(power(:,frequencies >= 5 & frequencies <= 10),2);
+column = add(sprintf('Delta power, ch %d',FO.Chs(1)),log10(delta),0);
+if isempty(role.slow)
+    role.slow = column;
+end
+column = add(sprintf('Theta/delta ratio, ch %d',FO.Chs(1)),log10(theta./delta),0);
+if isempty(role.theta)
+    role.theta = column;
+end
+spectrum = log10(power(:,frequencies <= 40));
+spectrum(~isfinite(spectrum)) = NaN;
+[~,scores] = pca(spectrum,'NumComponents',4,'Rows','complete');
+components = zeros(1,size(scores,2));
+for k = 1:size(scores,2)
+    components(k) = add(sprintf('Spectrogram component %d, ch %d',k,FO.Chs(1)),scores(:,k),0);
+end
+space.sets(end+1) = struct('name','Spectrogram components and motion','columns',[components, role.motion]);
+space.sets(end+1) = struct('name','The two signals shown','columns',[]);
+space.role = role;
+space.values(~isfinite(space.values)) = NaN;
 end
 
-% grab user-entered thresholds from GUI, for final input to DetermineStates
-swthresh = get(FO.AutoClusterFig.swline,'XData');
-swthresh = swthresh(1,1);
-MotionThresh = get(FO.AutoClusterFig.EMGline,'XData');
-MotionThresh = MotionThresh(1,1);
-THthresh = get(FO.AutoClusterFig.THline,'XData');
-THthresh = THthresh(1,1);
-FO.AutoScore.histsandthreshs.swthresh = swthresh;
-FO.AutoScore.histsandthreshs.MotionThresh = MotionThresh;
-FO.AutoScore.histsandthreshs.THthresh = THthresh;
 
-FO.AutoScore.histsandthreshs.stickySW = FO.AutoClusterFig.stickySWbox.Value;
-FO.AutoScore.histsandthreshs.stickyTH = FO.AutoClusterFig.stickyTHbox.Value;
-FO.AutoScore.histsandthreshs.stickyMotion = FO.AutoClusterFig.stickyEMGbox.Value;
+function FO = openStateSpace(fig)
+% The state space: every second of the recording as a point in the plane of
+% two signals, in the colour of its state. States are given there in two ways
+% that need no thresholds: by drawing a polygon around points, and by
+% clustering, after which each cluster is given a state. Both are one change
+% in the main window that Undo takes back.
+FO = guidata(fig);
+if isfield(FO,'stateSpaceFig') && isgraphics(FO.stateSpaceFig)
+    figure(FO.stateSpaceFig); %already open
+    return
+end
+FO = setStatus(FO,'Preparing the state space...');
+drawnow
+S.features = stateSpaceFeatures(FO);
+S.editor = FO.fig;
+screen = get(groot,'ScreenSize');
+extent = [min(1080,screen(3)-80), min(740,screen(4)-140)];
+window = figure('Position',[60, 70, extent],'NumberTitle','off','Name',['State space: ', FO.baseName], ...
+    'MenuBar','none','ToolBar','none','Tag','SleepScopeStateSpace','Units','normalized');
+setappdata(window,'SleepScopeEditor',FO.fig);
+set(window,'WindowButtonDownFcn',@(w,~) stateSpacePress(w),'KeyPressFcn',@(w,e) stateSpaceKey(w,e));
+webFigure = false;
+try %#ok<TRYNC>  not in older MATLAB versions, which have no web figures
+    webFigure = matlab.ui.internal.isUIFigure(window);
+end
+S.webFigure = webFigure;
 
+% The plane
+S.axes = axes('Parent',window,'Position',[0.07 0.11 0.56 0.8]);
+hold(S.axes,'on');
+set(S.axes,'Box','off','TickDir','out');
+S.density = imagesc(S.axes,[0 1],[0 1],zeros(2),'Visible','off','HitTest','off');
+colormap(S.axes,flipud(gray(256)));
+inks = [{[0.75 0.75 0.75]}, cellfun(@(c) reshape(c,1,3),FO.colors.states,'UniformOutput',false)]; %no state, then the five states
+for index = 1:6
+    S.points(index) = plot(S.axes,NaN,NaN,'.','Color',inks{index},'MarkerSize',5,'HitTest','off','Tag','states');
+end
+for index = 1:9
+    S.clusterPoints(index) = plot(S.axes,NaN,NaN,'.','Color',rowColor(index),'MarkerSize',5,'HitTest','off','Tag','clusters','Visible','off');
+end
+red = [0.85 0.1 0.1];
+S.thresholdX = xline(S.axes,0,'--','Color',red,'LineWidth',1,'HitTest','off','Visible','off','Tag','threshold');
+S.thresholdY = yline(S.axes,0,'--','Color',red,'LineWidth',1,'HitTest','off','Visible','off','Tag','threshold');
+S.outline = plot(S.axes,NaN,NaN,'-o','Color',red,'LineWidth',1.5,'MarkerSize',4,'MarkerFaceColor',red,'HitTest','off','Tag','polygon');
 
-if ~isfield(dp,'MinTimeWindowParms')
-    disp('No MinTimeWindowParms found... using defaults')
-    dp.MinTimeWindowParms = [];
+% The controls, in a column at the right
+left = 0.67; width = 0.31;
+label = @(y,text,varargin) uicontrol('Parent',window,'Style','text','Units','normalized','Position',[left y width 0.035], ...
+    'String',text,'HorizontalAlignment','left',varargin{:});
+named = @(y,text) uicontrol('Parent',window,'Style','text','Units','normalized','Position',[left y-0.004 0.085 0.035], ...
+    'String',text,'HorizontalAlignment','left');
+list = @(y,entries,value,tip) uicontrol('Parent',window,'Style','popupmenu','Units','normalized','Position',[left+0.085 y width-0.085 0.04], ...
+    'String',entries,'Value',value,'Tooltip',tip,'Callback',@(~,~) refreshStateSpace(guidata(S.editor)));
+role = S.features.role;
+across = role.slow;
+upwards = role.motion;
+if isempty(upwards)
+    upwards = role.theta;
+end
+named(0.94,'Across');
+S.xList = list(0.94,S.features.names,across,'The signal from left to right');
+named(0.89,'Upwards');
+S.yList = list(0.89,S.features.names,upwards,'The signal from bottom to top');
+named(0.84,'Show');
+S.showList = list(0.84,{'States','Density','Clusters'},1, ...
+    'A point for each second in the colour of its state; how many seconds lie where (darker is more); or the clusters that were found');
+
+label(0.785,'Polygon','FontWeight','bold');
+label(0.75,'Press a state, click the corners; a double click closes it.');
+names = {'Wake','Drowsy','NREM','MA','REM','No state'};
+states = [1 2 3 4 5 0];
+for index = 1:6
+    S.stateButtons(index) = uicontrol('Parent',window,'Style','togglebutton','Units','normalized', ...
+        'Position',[left + mod(index-1,3)*width/3, 0.70 - floor((index-1)/3)*0.05, width/3 - 0.005, 0.045],'String',names{index}, ...
+        'Tooltip',sprintf('Give %s to the seconds inside a polygon: click its corners, close it with a double click or Enter, cancel with Esc',lower(names{index})), ...
+        'Callback',@(button,~) stateSpaceArm(window,states(index),button));
 end
 
-% Execute scoring - USE SleepScore toolbox functions
-[stateintervals,stateidx,~] = ce.sleep.determineStates(...
-                                           dp.SleepScoreMetrics,dp.MinTimeWindowParms,FO.AutoScore.histsandthreshs);
+label(0.595,'Automatic clustering','FontWeight','bold');
+named(0.55,'Of');
+S.setList = uicontrol('Parent',window,'Style','popupmenu','Units','normalized','Position',[left+0.085 0.55 width-0.085 0.04], ...
+    'String',{S.features.sets.name},'Value',1,'Tooltip','The signals that the seconds are clustered by');
+named(0.50,'Method');
+S.methodList = uicontrol('Parent',window,'Style','popupmenu','Units','normalized','Position',[left+0.085 0.50 width-0.085 0.04], ...
+    'String',{'Gaussian mixture','k-means'},'Value',1,'Tooltip','A mixture of Gaussians lets clusters differ in size and shape; k-means makes them alike');
+named(0.45,'Clusters');
+S.countBox = uicontrol('Parent',window,'Style','edit','Units','normalized','Position',[left+0.085 0.45 0.06 0.042],'String','3', ...
+    'Tooltip','How many clusters to find, 2 to 8');
+uicontrol('Parent',window,'Style','text','Units','normalized','Position',[left+0.16 0.446 0.085 0.035],'String','Smooth (s)','HorizontalAlignment','left');
+S.smoothBox = uicontrol('Parent',window,'Style','edit','Units','normalized','Position',[left+0.245 0.45 0.065 0.042],'String','10', ...
+    'Tooltip','Each second takes the cluster that most seconds around it have, over this many seconds; 0 for none');
+S.wakeFirstBox = uicontrol('Parent',window,'Style','checkbox','Units','normalized','Position',[left 0.405 width 0.04], ...
+    'String','Set seconds with high motion aside as wake first','Value',~isempty(role.motion),'Enable',onOff(~isempty(role.motion)), ...
+    'Tooltip',['The seconds where the motion signal is above its threshold are wake; only the others are clustered. ', ...
+    'A state that takes little of the recording, such as REM, is found more easily among them']);
+uicontrol('Parent',window,'Style','pushbutton','Units','normalized','Position',[left 0.355 width 0.045],'String','Find clusters', ...
+    'Tooltip','Cluster the seconds, and suggest a state for each cluster','Callback',@(~,~) stateSpaceCluster(window));
+S.choices = {'Wake','Drowsy','NREM','MA','REM','No state','Leave as is'};
+S.table = uitable('Parent',window,'Units','normalized','Position',[left 0.145 width 0.2],'RowName',[], ...
+    'ColumnName',{'','Cluster','Seconds','State'},'ColumnFormat',{'char','char','numeric',S.choices}, ...
+    'ColumnEditable',[false false false true],'ColumnWidth',{14 105 75 120},'Data',cell(0,4), ...
+    'Tooltip','The state that each cluster gets: change it where the suggestion is wrong','CellEditCallback',@(~,~) stateSpaceAssign(window));
+uicontrol('Parent',window,'Style','pushbutton','Units','normalized','Position',[left 0.09 width 0.045],'String','Give these states to the recording', ...
+    'Tooltip','Each second takes the state of its cluster, as one change that Undo (U) in the main window takes back', ...
+    'Callback',@(~,~) stateSpaceApply(window));
+S.message = uicontrol('Parent',window,'Style','text','Units','normalized','Position',[0.02 0.005 0.96 0.04],'String','', ...
+    'HorizontalAlignment','left');
 
-plotstates = interp1(stateidx.timestamps,stateidx.states,dp.SleepScoreMetrics.t_clus,'nearest');
-%Redraw 2d cluster plots
-cla(FO.AutoClusterFig.ax4)
-    for ss = 1:5
-        plot(FO.AutoClusterFig.ax4,dp.SleepScoreMetrics.broadbandSlowWave(plotstates==ss),...
-            dp.SleepScoreMetrics.motiondata(plotstates==ss),'.','color',FO.colors.states{ss},'markersize',1)
+S.polygonState = [];
+S.vertices = zeros(0,2);
+S.labels = [];
+S.assigned = [];
+setappdata(window,'space',S);
+FO.stateSpaceFig = window;
+FO = setStatus(FO,'');
+refreshStateSpace(FO);
+end
+
+
+function refreshStateSpace(FO)
+% Draws the state space as the lists of its window say, with the states as
+% they are now
+if ~isfield(FO,'stateSpaceFig') || ~isgraphics(FO.stateSpaceFig)
+    return
+end
+S = getappdata(FO.stateSpaceFig,'space');
+columns = [get(S.xList,'Value'), get(S.yList,'Value')];
+x = S.features.values(:,columns(1));
+y = S.features.values(:,columns(2));
+there = isfinite(x) & isfinite(y);
+set(S.axes,'XLim',paddedRange(x),'YLim',paddedRange(y));
+xlabel(S.axes,S.features.names{columns(1)});
+ylabel(S.axes,S.features.names{columns(2)});
+show = get(S.showList,'Value');
+states = double(FO.States(:));
+for index = 1:6 %no state, then the five states
+    these = there & states == index-1 & show == 1;
+    set(S.points(index),'XData',x(these),'YData',y(these),'Visible',onOff(show == 1));
+end
+for index = 1:9
+    these = there & show == 3 & ~isempty(S.labels);
+    if any(these)
+        these = these & S.labels == index;
     end
-    plot(FO.AutoClusterFig.ax4,swthresh.*[1 1],ylim(FO.AutoClusterFig.ax4),'r','LineWidth',1);
-    plot(FO.AutoClusterFig.ax4,[0 swthresh],MotionThresh.*[1 1],'r','LineWidth',1);
-    
-cla(FO.AutoClusterFig.ax5)
-    for ss = [1 2 4 5]
-        plot(FO.AutoClusterFig.ax5,dp.SleepScoreMetrics.thratio(plotstates==ss),...
-            dp.SleepScoreMetrics.motiondata(plotstates==ss),'.','color',FO.colors.states{ss},'markersize',1)
+    set(S.clusterPoints(index),'XData',x(these),'YData',y(these),'Visible',onOff(show == 3));
+end
+if show == 3 && isempty(S.labels)
+    set(S.message,'String','No clusters yet: press Find clusters');
+end
+if show == 2
+    [counts,xCenters,yCenters] = densityImage(x,y,get(S.axes,'XLim'),get(S.axes,'YLim'));
+    set(S.density,'XData',xCenters,'YData',yCenters,'CData',counts,'Visible','on');
+else
+    set(S.density,'Visible','off');
+end
+% The thresholds of the scoring, where a signal of the scoring is shown
+lines = [S.thresholdX, S.thresholdY];
+names = {'swthresh','THthresh','MotionThresh'};
+for index = 1:2
+    kind = S.features.kinds(columns(index));
+    if kind > 0
+        thresholds = currentThresholds(FO);
+        set(lines(index),'Value',double(thresholds.(names{kind})),'Visible','on');
+    else
+        set(lines(index),'Visible','off');
     end
-    plot(FO.AutoClusterFig.ax5,THthresh.*[1 1],[0 MotionThresh],'r','LineWidth',1);
-    plot(FO.AutoClusterFig.ax5,[0 1],MotionThresh.*[1 1],'r','LineWidth',1); 
-
-%Interpolate to match fspec{1}.to
-states = interp1(stateidx.timestamps,stateidx.states,FO.to,'nearest');
-states(isnan(states)) = 0; %Bug fix DL - FO.to starts at time 0....    
-    
-FO = showStates(FO,1,reshape(states,size(FO.States)),false);
-if any(strncmp(FO.tracesShown,'Scoring: ',9))
-    FO = drawTraces(FO); %with the thresholds as they are now
 end
-%What could be undone belonged to the scoring that was replaced
-FO.stateHistory = {};
-FO.newStates = {};
-FO.stateHistoryNum = 0;
-guidata(FO.fig,FO);
-
 end
 
 
-function ResetToOrigSw(obj,ev)
-obj = editorFigure;
-FO = guidata(obj(end));
-baseName = FO.baseName;
-y = [0 max(FO.AutoScore.histsandthreshs_orig.swhist)];
-x = [FO.AutoScore.histsandthreshs_orig.swthresh FO.AutoScore.histsandthreshs_orig.swthresh];
-set(FO.AutoClusterFig.swline,'XData',x);
+function stateSpaceMessage(window,text)
+% A message at the bottom of the state space
+S = getappdata(window,'space');
+set(S.message,'String',text);
 end
 
-function ResetToOrigEMG(obj,ev)
-obj = editorFigure;
-FO = guidata(obj(end));
-baseName = FO.baseName;
-y = [0 max(FO.AutoScore.histsandthreshs_orig.MotionHist)];
-x = [FO.AutoScore.histsandthreshs_orig.MotionThresh FO.AutoScore.histsandthreshs_orig.MotionThresh];
-set(FO.AutoClusterFig.EMGline,'XData',x);
+
+function stateSpaceArm(window,state,button)
+% A state button of the state space: the next polygon gives this state.
+% Pressed again, it is let go.
+S = getappdata(window,'space');
+set(S.stateButtons(S.stateButtons ~= button),'Value',0);
+S.vertices = zeros(0,2);
+set(S.outline,'XData',NaN,'YData',NaN);
+if get(button,'Value') == 1
+    S.polygonState = state;
+    set(S.message,'String',sprintf('%s: click the corners of a polygon around its seconds. A double click or Enter closes it, Esc cancels.',get(button,'String')));
+else
+    S.polygonState = [];
+    set(S.message,'String','');
+end
+setappdata(window,'space',S);
 end
 
-function ResetToOrigTH(obj,ev)
-obj = editorFigure;
-FO = guidata(obj(end));
-baseName = FO.baseName;
-y = [0 max(FO.AutoScore.histsandthreshs_orig.THhist)];
-x = [FO.AutoScore.histsandthreshs_orig.THthresh FO.AutoScore.histsandthreshs_orig.THthresh];
-set(FO.AutoClusterFig.THline,'XData',x);
+
+function stateSpacePress(window)
+% A click in the state space while a state is chosen: a corner of the polygon.
+% A double click closes it.
+S = getappdata(window,'space');
+if isempty(S.polygonState)
+    return
+end
+point = get(window,'CurrentPoint');
+place = get(S.axes,'Position');
+across = (point(1) - place(1))/place(3);
+up = (point(2) - place(2))/place(4);
+if across < 0 || across > 1 || up < 0 || up > 1
+    return
+end
+if strcmp(get(window,'SelectionType'),'open') && size(S.vertices,1) >= 3
+    stateSpaceClose(window);
+    return
+end
+xRange = get(S.axes,'XLim'); yRange = get(S.axes,'YLim');
+S.vertices(end+1,:) = [xRange(1) + across*diff(xRange), yRange(1) + up*diff(yRange)];
+set(S.outline,'XData',S.vertices([1:end 1],1),'YData',S.vertices([1:end 1],2));
+setappdata(window,'space',S);
 end
 
-function ResetToInitSw(obj,ev)
-obj = editorFigure;
-FO = guidata(obj(end));
-baseName = FO.baseName;
-y = [0 max(FO.AutoClusterFig.histsandthreshs_init.swhist)];
-x = [FO.AutoClusterFig.histsandthreshs_init.swthresh FO.AutoClusterFig.histsandthreshs_init.swthresh];
-set(FO.AutoClusterFig.swline,'XData',x);
+
+function stateSpaceKey(window,event)
+% Enter closes the polygon that is being drawn, Esc cancels it
+S = getappdata(window,'space');
+if isempty(S.polygonState)
+    return
+end
+switch event.Key
+    case 'return'
+        stateSpaceClose(window);
+    case 'escape'
+        S.polygonState = [];
+        S.vertices = zeros(0,2);
+        set(S.stateButtons,'Value',0);
+        set(S.outline,'XData',NaN,'YData',NaN);
+        set(S.message,'String','');
+        setappdata(window,'space',S);
+end
 end
 
-function ResetToInitEMG(obj,ev)
-obj = editorFigure;
-FO = guidata(obj(end));
-baseName = FO.baseName;
-y = [0 max(FO.AutoClusterFig.histsandthreshs_init.MotionHist)];
-x = [FO.AutoClusterFig.histsandthreshs_init.MotionThresh FO.AutoClusterFig.histsandthreshs_init.MotionThresh];
-set(FO.AutoClusterFig.EMGline,'XData',x);
+
+function stateSpaceClose(window)
+% The polygon is closed: the seconds inside it get the state that was chosen
+S = getappdata(window,'space');
+if size(S.vertices,1) < 3
+    set(S.message,'String','A polygon needs three corners at least');
+    return
+end
+FO = guidata(S.editor);
+x = S.features.values(:,get(S.xList,'Value'));
+y = S.features.values(:,get(S.yList,'Value'));
+inside = isfinite(x) & isfinite(y) & inpolygon(x,y,S.vertices(:,1),S.vertices(:,2));
+states = FO.States;
+states(inside) = S.polygonState;
+what = sprintf('Polygon, %s (%d s inside)',stateName(S.polygonState),nnz(inside));
+S.polygonState = [];
+S.vertices = zeros(0,2);
+set(S.stateButtons,'Value',0);
+set(S.outline,'XData',NaN,'YData',NaN);
+setappdata(window,'space',S);
+FO = replaceStates(FO,states,what,true);
+FO = UpdateGUI(FO);
+guidata(S.editor,FO);
+stateSpaceMessage(window,FO.status);
 end
 
-function ResetToInitTH(obj,ev)
-obj = editorFigure;
-FO = guidata(obj(end));
-baseName = FO.baseName;
-y = [0 max(FO.AutoClusterFig.histsandthreshs_init.THhist)];
-x = [FO.AutoClusterFig.histsandthreshs_init.THthresh FO.AutoClusterFig.histsandthreshs_init.THthresh];
-set(FO.AutoClusterFig.THline,'XData',x);
+
+function stateSpaceCluster(window)
+% 'Find clusters': clusters the seconds by the signals chosen, and suggests a
+% state for each cluster
+S = getappdata(window,'space');
+chosen = S.features.sets(get(S.setList,'Value'));
+columns = chosen.columns;
+if isempty(columns) %the two signals shown
+    columns = unique([get(S.xList,'Value'), get(S.yList,'Value')],'stable');
+end
+count = round(str2double(get(S.countBox,'String')));
+if ~(count >= 2 && count <= 8)
+    set(S.message,'String','Give a number of clusters from 2 to 8');
+    return
+end
+smoothing = str2double(get(S.smoothBox,'String'));
+if ~(smoothing >= 0)
+    smoothing = 0;
+end
+methods = {'gmm','kmeans'};
+set(S.message,'String','Clustering...');
+set(window,'Pointer','watch');
+drawnow
+values = S.features.values(:,columns);
+% Wake first: the seconds with high motion are set aside, and the others are
+% clustered among themselves
+moving = false(size(values,1),1);
+if get(S.wakeFirstBox,'Value') == 1 && ~isempty(S.features.role.motion)
+    moving = S.features.values(:,S.features.role.motion) > motionThreshold(guidata(S.editor),S.features);
+    values(moving,:) = NaN;
+end
+try
+    labels = ce.sleep.clusterStates(values,count,'method',methods{get(S.methodList,'Value')},'smooth',smoothing);
+catch problem
+    set(window,'Pointer','arrow');
+    set(S.message,'String',['No clusters: ',problem.message]);
+    return
+end
+set(window,'Pointer','arrow');
+S.assigned = suggestClusterStates(S.features,labels,count);
+names = arrayfun(@(cluster) sprintf('Cluster %d',cluster),1:count,'UniformOutput',false);
+if any(moving) %the seconds set aside are a group of their own, after the clusters
+    labels(moving) = count + 1;
+    S.assigned(end+1) = 1;
+    names{end+1} = 'High motion';
+end
+S.labels = labels;
+rows = cell(numel(names),4);
+for cluster = 1:numel(names)
+    rows(cluster,:) = {'',names{cluster},nnz(labels == cluster),S.choices{stateChoice(S.assigned(cluster))}};
+end
+fillTraceTable(S.table,rows,S.webFigure);
+set(S.showList,'Value',3);
+set(S.message,'String',sprintf(['%d clusters by: %s. Check the state of each in the table, ', ...
+    'then give the states to the recording.'],count,chosen.name));
+setappdata(window,'space',S);
+refreshStateSpace(guidata(S.editor));
 end
 
-function TextEditSw(obj,ev)
-newx = str2double(get(obj,'string'));
-set(obj,'String','')
-if isnan(newx)
-    return %not a number: the threshold stays
+
+function threshold = motionThreshold(FO,features)
+% The level of the motion signal above which a second counts as moving: the
+% EMG threshold of the scoring where that is the motion signal, otherwise
+% halfway between the two groups that the signal falls into
+column = features.role.motion;
+if features.kinds(column) == 3
+    thresholds = currentThresholds(FO);
+    threshold = double(thresholds.MotionThresh);
+    return
 end
-g = guidata(obj);
-set(g.swline,'XData',[newx newx])
+motion = features.values(:,column);
+[~,model] = ce.sleep.clusterStates(motion,2,'method','kmeans');
+threshold = mean(model.centers);
 end
 
-function TextEditEMG(obj,ev)
-newx = str2double(get(obj,'string'));
-set(obj,'String','')
-if isnan(newx)
-    return %not a number: the threshold stays
+
+function choice = stateChoice(state)
+% The entry of the list of states of a cluster: Wake, Drowsy, NREM, MA, REM,
+% No state, Leave as is (NaN)
+order = [1 2 3 4 5 0];
+choice = 7;
+if ~isnan(state)
+    choice = find(order == state);
 end
-g = guidata(obj);
-set(g.EMGline,'XData',[newx newx])
 end
 
-function TextEditTH(obj,ev)
-newx = str2double(get(obj,'string'));
-set(obj,'String','')
-if isnan(newx)
-    return %not a number: the threshold stays
+
+function states = suggestClusterStates(features,labels,count)
+% A state for each cluster, from where it lies: wake where the motion signal
+% is above its mean, NREM where the slow waves are, REM where theta is high
+% without either, wake otherwise. It is a suggestion to be checked.
+values = features.values;
+average = mean(values,1,'omitnan');
+spread = std(values,0,1,'omitnan');
+spread(~(spread > 0)) = 1;
+states = nan(count,1);
+role = features.role;
+for cluster = 1:count
+    center = (mean(values(labels == cluster,:),1,'omitnan') - average)./spread;
+    if ~isempty(role.motion) && center(role.motion) > 0
+        states(cluster) = 1;
+    elseif center(role.slow) > 0
+        states(cluster) = 3;
+    elseif center(role.theta) > 0
+        states(cluster) = 5;
+    else
+        states(cluster) = 1;
+    end
 end
-g = guidata(obj);
-set(g.THline,'XData',[newx newx])
 end
 
-% function SetStickySw(obj,ev)
-% obj = editorFigure;
-% FO = guidata(obj(end));
-% 
-% set(FO.AutoClusterFig.swline,'XData',x);
-% end
+
+function stateSpaceAssign(window)
+% A state was chosen for a cluster in the table
+S = getappdata(window,'space');
+data = get(S.table,'Data');
+order = [1 2 3 4 5 0 NaN];
+for cluster = 1:size(data,1)
+    S.assigned(cluster) = order(strcmp(S.choices,data{cluster,4}));
+end
+setappdata(window,'space',S);
+end
+
+
+function stateSpaceApply(window)
+% 'Give these states to the recording': each second takes the state of its
+% cluster
+S = getappdata(window,'space');
+if isempty(S.labels)
+    set(S.message,'String','No clusters yet: press Find clusters');
+    return
+end
+FO = guidata(S.editor);
+states = FO.States;
+for cluster = 1:numel(S.assigned)
+    if ~isnan(S.assigned(cluster))
+        states(S.labels == cluster) = S.assigned(cluster);
+    end
+end
+FO = replaceStates(FO,states,'Clusters',false);
+FO = UpdateGUI(FO);
+guidata(S.editor,FO);
+stateSpaceMessage(window,FO.status);
+end
+
 
 function newvals = ResampleTolerant_IN(vals,length1,length2)
 % Wrapper around the resample function that allows it to work even if
@@ -3851,11 +4469,12 @@ button(panel,place(2,2,0,1/3),'All','Show the whole recording (R)','r');
 button(panel,place(2,2,1/3,1/3),'< State','Go to the previous change of state (,)','comma');
 button(panel,place(2,2,2/3,1/3),'State >','Go to the next change of state (.)','period');
 
-panel = newGroup('File',44);
-button(panel,place(1,1,0.00,0.22),'Save','Save the states and events (S)','s');
-button(panel,place(1,1,0.22,0.22),'Load','Load states from another file (L)','l');
-button(panel,place(1,1,0.44,0.34),'Thresholds','Thresholds of the automatic scoring (A)','a');
-button(panel,place(1,1,0.78,0.22),'Help','Mouse and keys (H)','h');
+panel = newGroup('File',72);
+button(panel,place(1,2,0,1/3),'Save','Save the states and events (S)','s');
+button(panel,place(1,2,1/3,1/3),'Load','Load states from another file (L)','l');
+button(panel,place(1,2,2/3,1/3),'Help','Mouse and keys (H)','h');
+button(panel,place(2,2,0,1/2),'Thresholds','Thresholds of the automatic scoring (A)','a');
+button(panel,place(2,2,1/2,1/2),'State space','The seconds in the plane of two signals: give states with a polygon, or by clustering (K)','k');
 
 panel = newGroup('States',128);
 names = {'1 Wake','2 Drowsy','3 NREM','4 MA','5 REM','0 Erase'};
@@ -4216,7 +4835,11 @@ set(a, 'String', {'\fontsize{14}\bfSleepScope\fontsize{10}\rm'...
     '\bf''S''\rm-- Save the states and the events to basename.SleepState.states.mat. The summary'...
     '        figures of the scoring are made when the window is closed.'...
     '\bf''L''\rm-- Load states from another file.'...
-    '\bf''A''\rm-- Thresholds of the automatic scoring: look at them, move them and score again.'...
+    '\bf''K''\rm-- State space: the seconds as points in the plane of two signals. Give states by drawing'...
+    '        a polygon around points, or by clustering; both are undone with U.'...
+    '\bf''A''\rm-- Thresholds of the automatic scoring. Drag a red line there, click in a histogram or'...
+    '        type a value: the states are scored again at once, and U undoes it. The dashed line of a'...
+    '        scoring trace in this window is the same threshold, and can be dragged as well.'...
     ' '...
     '\bfOther things\rm'...
     'Under the pointer: its time, the frequency in a spectrogram and the state are written in the bar.'...

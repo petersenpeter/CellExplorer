@@ -137,6 +137,19 @@ The editor (`SleepScope`):
   added. The bar under the plots also says what is under the pointer: the time, the frequency and the state.
 - The signals that the states were scored from (slow wave, theta, EMG) can be shown as traces, each with its
   threshold, which follows the thresholds window.
+- Thresholds: the dashed line of a scoring trace is dragged in the main window. The thresholds window has
+  histograms of 50 bins computed from the signals (not the 12 stored bins), lines that are dragged in the
+  histograms and in the two planes, the two levels of a sticky threshold (`ce.sleep.stickyLevels`), a box
+  that shows each threshold, and buttons for the automatic and the saved threshold. A change scores the
+  states again at once (there is no Re-Score button), says how many seconds changed, and is one step of
+  the history that Undo takes back with its threshold. The thresholds of the automatic scoring are kept
+  in the file (`histsandthreshs_orig`) when moved ones are saved.
+- State space (key K): the seconds as points in the plane of two signals, as states, as a density or as
+  clusters. States are given by a polygon drawn around points, or by clustering (`ce.sleep.clusterStates`:
+  Gaussian mixture or k-means, of the scoring signals or of principal components of the spectrogram, with
+  the seconds of high motion set aside as wake first), after which each cluster is given a state. The
+  thresholds window can show its two planes as densities too. `ce.sleep.compareStates` compares two
+  scorings. These are new in CellExplorer, not from Buzcode.
 - The keys `,` and `.` (and two buttons) go to the previous and the next change of state. The zoom mode of
   the key Z is gone: the scroll wheel zooms.
 - The window opens maximized and as it was closed last (`StateView` in `basename.eegstates.mat`); the panel
@@ -165,6 +178,7 @@ Faults of TheStateEditor that are fixed here:
   LFP panel answered to the mouse.
 - The 'Sticky' box of the motion threshold had no effect; in the threshold window a click on a bar did
   nothing and an empty threshold box broke scoring again.
+- Scoring again from the thresholds window cleared the history and could not be undone.
 - A states file chosen in the load dialog was not the one loaded.
 - The spectrograms were drawn half a second early relative to the LFP: a row that covers second k-1 to k
   was centred on k-1. Rows are now drawn at the middle of their second, as are the traces that are means

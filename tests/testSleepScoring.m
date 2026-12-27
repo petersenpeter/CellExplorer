@@ -292,7 +292,7 @@ FO = guidata(fig);
 verifyEqual(t,FO.tracesShown,{'Scoring: slow wave','Scoring: theta','Scoring: EMG'});
 for kind = 1:3
     line = findall(FO.traceAxes{kind},'Tag','threshold'); verifySize(t,line,[1 1]);
-    verifyEqual(t,get(line,'Value'),metrics.histsandthreshs.(limits{kind}));
+    verifyEqual(t,get(line,'Value'),double(metrics.histsandthreshs.(limits{kind})));
     drawn = findall(FO.traceAxes{kind},'Tag','trace');
     verifyEqual(t,reshape(get(drawn,'XData'),[],1),double(FO.to(:))); %at the second that each value was scored for
     scored = double(interp1(double(metrics.t_clus(:)),double(metrics.(kinds{kind})(:)),double(FO.to(:)),'nearest','extrap'));
@@ -313,20 +313,184 @@ verifyEqual(t,saved.AutoScoreInts,original.SleepState.ints);
 verifyTrue(t,isfield(saved.detectorinfo,'LastManualUpdate'));
 verifyEqual(t,saved.episodes,original.SleepState.episodes);
 verifyEqual(t,exist([base,'.SleepStateEpisodes.states.mat'],'file'),0);
-% Key A opens the thresholds; scoring again with them as they are gives the same states
+% Key K opens the state space, with the signals of the scoring first and their thresholds as lines
+quiet(@() key(fig,struct('Key','k')));
+FO = guidata(fig);
+space = getappdata(FO.stateSpaceFig,'space');
+verifyEqual(t,space.features.names(1:4),{'Slow wave (scoring)','Theta (scoring)','EMG (scoring)','Motion'});
+verifyEqual(t,{space.features.sets.name},{'Slow wave, theta and EMG of the scoring','Spectrogram components and motion','The two signals shown'});
+verifyEqual(t,[get(space.xList,'Value') get(space.yList,'Value')],[1 3]); %slow wave across, EMG upwards
+verifyEqual(t,[get(space.thresholdX,'Value') get(space.thresholdY,'Value')],double([metrics.histsandthreshs.swthresh metrics.histsandthreshs.MotionThresh]));
+verifyEqual(t,char(get(space.thresholdX,'Visible')),'on');
+% Clustered by the three signals of the scoring, the suggested states are close to those of the thresholds
+find = findall(FO.stateSpaceFig,'Type','uicontrol','String','Find clusters'); callback = get(find,'Callback');
+quiet(@() callback(find,[]));
+space = getappdata(FO.stateSpaceFig,'space');
+% The seconds with an EMG above its threshold were set aside as wake first: they are the last group
+verifyEqual(t,get(space.wakeFirstBox,'Value'),1);
+rows = get(space.table,'Data');
+verifyEqual(t,rows(:,2)',{'Cluster 1','Cluster 2','Cluster 3','High motion'}); verifyEqual(t,rows{4,4},'Wake');
+moving = space.features.values(:,3) > double(metrics.histsandthreshs.MotionThresh);
+verifyEqual(t,space.labels == 4,moving); verifyEqual(t,rows{4,3},nnz(moving));
+suggested = zeros(size(space.labels));
+for cluster = 1:4
+    suggested(space.labels == cluster) = space.assigned(cluster);
+end
+clustered = ce.sleep.compareStates(expected(:),suggested);
+fprintf('Clustering against thresholds: accuracy %.3f, kappa %.3f, states %s\n',clustered.accuracy,clustered.kappa,mat2str(unique(space.assigned)'));
+verifyGreaterThan(t,clustered.accuracy,0.8);
+delete(FO.stateSpaceFig);
+% Key A opens the thresholds: histograms of 50 bins of the three signals, with the thresholds in use
 quiet(@() key(fig,struct('Key','a')));
+FO = guidata(fig); T = FO.AutoClusterFig;
+automatic = struct('swthresh',double(metrics.histsandthreshs.swthresh),'THthresh',double(metrics.histsandthreshs.THthresh), ...
+    'MotionThresh',double(metrics.histsandthreshs.MotionThresh));
+inUse = @() [get(T.lines(1),'Value') get(T.lines(2),'Value') get(T.lines(3),'Value')];
+verifyEqual(t,inUse(),[automatic.swthresh automatic.THthresh automatic.MotionThresh]);
+verifySize(t,get(T.bars(1),'YData'),[1 50]); verifyEqual(t,sum(get(T.bars(1),'YData')),numel(metrics.broadbandSlowWave));
+verifyEqual(t,sum(get(T.bars(3),'YData')),numel(metrics.motiondata)); verifyLessThanOrEqual(t,sum(get(T.bars(2),'YData')),numel(metrics.thratio));
+verifyEqual(t,get(T.boxes(1),'String'),num2str(automatic.swthresh,4));
+verifyEmpty(t,findall(T.fig,'Type','uicontrol','String','Re-Score')); %a change scores again by itself
+% A sticky threshold shows its two levels, around the threshold; they are in the trace of the main window too
+levels = double(ce.sleep.stickyLevels(metrics)); %halfway from the threshold to the two peaks of the signal
+verifyEqual(t,get(T.stickyBoxes(1),'Value'),1); verifyEqual(t,[get(T.stickyLines(1,1),'Value') get(T.stickyLines(1,2),'Value')],levels(1,:));
+verifyLessThan(t,levels(1,1),levels(1,2)); verifySize(t,levels,[3 2]);
+verifyEqual(t,char(get(T.stickyLines(1,1),'Visible')),'on');
+verifyEqual(t,sort(arrayfun(@(line) get(line,'Value'),findall(FO.traceAxes{1},'Tag','sticky')))',levels(1,:));
+% The same threshold typed scores again and changes nothing
+set(T.boxes(1),'String',num2str(automatic.swthresh,17)); typed = get(T.boxes(1),'Callback');
+quiet(@() typed(T.boxes(1),[]));
 FO = guidata(fig);
-button = findobj(FO.AutoClusterFig.fig,'Style','pushbutton','String','Re-Score');
-rescore = get(button,'Callback'); if iscell(rescore), rescore = rescore{1}; end
-quiet(@() rescore(button,[]));
+verifyEqual(t,FO.States(:),expected(:)); verifySubstring(t,get(FO.actionDisp,'String'),'Slow wave threshold'); verifySubstring(t,get(FO.actionDisp,'String'),': 0 s changed state');
+% Another threshold changes states, says how many, and is where its lines are in both windows
+set(T.boxes(1),'String',num2str(automatic.swthresh + 0.05,17));
+quiet(@() typed(T.boxes(1),[]));
 FO = guidata(fig);
-verifyEqual(t,FO.States(:),expected(:));
-% A threshold that is moved there is where its line in the trace is after scoring again
-set(FO.AutoClusterFig.swline,'XData',(metrics.histsandthreshs.swthresh + 0.05)*[1 1]);
-quiet(@() rescore(button,[]));
+moved = FO.States(:);
+verifyGreaterThan(t,nnz(moved ~= expected(:)),0);
+verifySubstring(t,get(FO.actionDisp,'String'),sprintf(': %d s changed state (U undoes it)',nnz(moved ~= expected(:))));
+verifyEqual(t,get(T.message,'String'),get(FO.actionDisp,'String'));
+verifyEqual(t,inUse(),[automatic.swthresh + 0.05, automatic.THthresh, automatic.MotionThresh],'AbsTol',1e-12);
+verifyEqual(t,get(findall(FO.traceAxes{1},'Tag','threshold'),'Value'),automatic.swthresh + 0.05,'AbsTol',1e-12);
+verifyEqual(t,get(findall(FO.traceAxes{2},'Tag','threshold'),'Value'),automatic.THthresh,'AbsTol',1e-12);
+verifyEqual(t,get(T.planeLines(1),'XData'),(automatic.swthresh + 0.05)*[1 1],'AbsTol',1e-12);
+verifyEqual(t,get(fig,'Name'),'States: recording *');
+% It is one step of the history: undone, the states and the threshold are as before; redone, as after
+quiet(@() key(fig,struct('Key','u')));
 FO = guidata(fig);
-verifyEqual(t,get(findall(FO.traceAxes{1},'Tag','threshold'),'Value'),metrics.histsandthreshs.swthresh + 0.05,'AbsTol',1e-12);
-verifyEqual(t,get(findall(FO.traceAxes{2},'Tag','threshold'),'Value'),metrics.histsandthreshs.THthresh);
+verifyEqual(t,FO.States(:),expected(:)); verifyEqual(t,inUse(),[automatic.swthresh automatic.THthresh automatic.MotionThresh],'AbsTol',1e-12);
+verifyEqual(t,get(findall(FO.traceAxes{1},'Tag','threshold'),'Value'),automatic.swthresh,'AbsTol',1e-12);
+quiet(@() key(fig,struct('Key','y')));
+FO = guidata(fig);
+verifyEqual(t,FO.States(:),moved); verifyEqual(t,get(T.lines(1),'Value'),automatic.swthresh + 0.05,'AbsTol',1e-12);
+% 'Automatic' brings back the threshold that scoreSleepStates found
+reset = findall(T.fig,'Type','uicontrol','String','Automatic');
+verifySize(t,reset,[3 1]); verifySize(t,findall(T.fig,'Type','uicontrol','String','Saved'),[3 1]);
+places = cell2mat(get(reset,'Position')); [~,top] = max(places(:,2)); %that of the slow wave is the highest
+callback = get(reset(top),'Callback'); quiet(@() callback(reset(top),[]));
+FO = guidata(fig);
+verifyEqual(t,FO.States(:),expected(:)); verifyEqual(t,get(T.lines(1),'Value'),automatic.swthresh,'AbsTol',1e-12);
+% Dragged in a histogram, a threshold follows the pointer and the states are scored again when it is let go
+pressed = get(T.fig,'WindowButtonDownFcn'); dragged = get(T.fig,'WindowButtonMotionFcn'); released = get(T.fig,'WindowButtonUpFcn');
+place = get(T.histAxes(3),'Position'); range = get(T.histAxes(3),'XLim');
+at = @(value) set(T.fig,'CurrentPoint',[place(1) + (value - range(1))/diff(range)*place(3), place(2) + place(4)/2]);
+target = automatic.MotionThresh + 0.1*diff(range);
+at(automatic.MotionThresh); quiet(@() pressed(T.fig,[]));
+at(target); quiet(@() dragged(T.fig,[]));
+FO = guidata(fig);
+verifyEqual(t,get(T.lines(3),'Value'),target,'AbsTol',1e-9); verifyEqual(t,get(T.planeLines(4),'YData'),target*[1 1],'AbsTol',1e-9);
+verifyEqual(t,FO.States(:),expected(:)); %not yet
+quiet(@() released(T.fig,[]));
+FO = guidata(fig);
+verifyNotEqual(t,FO.States(:),expected(:)); verifySubstring(t,get(FO.actionDisp,'String'),'EMG threshold');
+verifyEqual(t,get(findall(FO.traceAxes{3},'Tag','threshold'),'Value'),target,'AbsTol',1e-9);
+verifyEqual(t,get(T.boxes(3),'String'),num2str(target,4));
+quiet(@() key(fig,struct('Key','u')));
+% In a plane the nearer line is taken: the EMG threshold when the pointer is at its height
+place = get(T.planes(1),'Position'); across = get(T.planes(1),'XLim'); upwards = get(T.planes(1),'YLim');
+set(T.fig,'CurrentPoint',[place(1) + 0.05*place(3), place(2) + (automatic.MotionThresh - upwards(1))/diff(upwards)*place(4)]);
+quiet(@() pressed(T.fig,[]));
+set(T.fig,'CurrentPoint',[place(1) + 0.05*place(3), place(2) + 0.5*place(4)]);
+quiet(@() dragged(T.fig,[])); quiet(@() released(T.fig,[]));
+FO = guidata(fig);
+verifyEqual(t,get(T.lines(3),'Value'),mean(upwards),'AbsTol',1e-9); verifyEqual(t,get(T.lines(1),'Value'),automatic.swthresh,'AbsTol',1e-12);
+verifyEqual(t,get(T.planeLines(2),'XData'),[across(1) automatic.swthresh],'AbsTol',1e-12); %the EMG decides at the left of the slow wave threshold only
+quiet(@() key(fig,struct('Key','u')));
+% Without 'Sticky' a threshold has one level, and the states flicker more
+set(T.stickyBoxes(1),'Value',0); unstick = get(T.stickyBoxes(1),'Callback');
+quiet(@() unstick(T.stickyBoxes(1),[]));
+FO = guidata(fig);
+verifySubstring(t,get(FO.actionDisp,'String'),'Slow wave threshold not sticky:');
+verifyEqual(t,char(get(T.stickyLines(1,1),'Visible')),'off'); verifyEmpty(t,findall(FO.traceAxes{1},'Tag','sticky'));
+verifyGreaterThanOrEqual(t,nnz(diff(FO.States(:)) ~= 0),nnz(diff(expected(:)) ~= 0));
+quiet(@() key(fig,struct('Key','u')));
+FO = guidata(fig);
+verifyEqual(t,FO.States(:),expected(:)); verifyEqual(t,get(T.stickyBoxes(1),'Value'),1);
+% In the main window the dashed line of a trace is dragged in the same way
+line = FO.thresholdLines(1).line; ax = FO.thresholdLines(1).axes;
+verifyEqual(t,FO.thresholdLines(1).kind,1); verifyEqual(t,ax,FO.traceAxes{1});
+plots = getpixelposition(FO.plotPanel); frame = getpixelposition(fig); place = get(ax,'Position'); range = get(ax,'YLim');
+over = @(value) set(fig,'CurrentPoint',(plots(1:2) + [mean(FO.xplotLims), place(2) + (value - range(1))/diff(range)*place(4)].*plots(3:4))./frame(3:4));
+down = get(fig,'WindowButtonDownFcn'); if iscell(down), down = down{1}; end
+move = get(fig,'WindowButtonMotionFcn'); if iscell(move), move = move{1}; end
+up = get(fig,'WindowButtonUpFcn'); if iscell(up), up = up{1}; end
+over(automatic.swthresh); quiet(@() move(fig,[]));
+verifyEqual(t,get(fig,'Pointer'),'top'); %it can be taken hold of
+view = get(FO.sax{1},'XLim');
+quiet(@() down(fig,[])); over(automatic.swthresh - 0.08); quiet(@() move(fig,[]));
+FO = guidata(fig);
+verifyEqual(t,get(line,'Value'),automatic.swthresh - 0.08,'AbsTol',1e-9); verifyEqual(t,FO.States(:),expected(:));
+verifySubstring(t,get(FO.actionDisp,'String'),'let go to score again');
+quiet(@() up(fig,[]));
+FO = guidata(fig);
+verifyNotEqual(t,FO.States(:),expected(:)); verifyEqual(t,get(FO.sax{1},'XLim'),view); %the view did not move
+verifyEqual(t,get(T.lines(1),'Value'),automatic.swthresh - 0.08,'AbsTol',1e-9);
+verifyEqual(t,get(findall(FO.traceAxes{1},'Tag','threshold'),'Value'),automatic.swthresh - 0.08,'AbsTol',1e-9);
+% Saved, the file has the new threshold, and keeps the automatic one
+quiet(@() key(fig,struct('Key','s')));
+saved = load(file); saved = saved.SleepState.detectorinfo.detectionparms.SleepScoreMetrics;
+verifyEqual(t,double(saved.histsandthreshs.swthresh),automatic.swthresh - 0.08,'AbsTol',1e-9);
+verifyEqual(t,saved.histsandthreshs_orig.swthresh,metrics.histsandthreshs.swthresh);
+end
+
+function testTwoScoringsAreComparedSecondBySecond(t)
+a = [1 1 3 3 5 5 0 3];
+b = [1 3 3 3 5 1 5 NaN];
+agreement = ce.sleep.compareStates(a,b);
+verifyEqual(t,agreement.states,[1 3 5]); verifyEqual(t,agreement.seconds,6); %what one of them did not score is left out
+verifyEqual(t,agreement.confusion,[1 1 0;0 2 0;1 0 1]);
+verifyEqual(t,agreement.accuracy,4/6,'AbsTol',1e-12); verifyEqual(t,agreement.kappa,0.5,'AbsTol',1e-12);
+verifyEqual(t,agreement.precision,[1/2 2/3 1],'AbsTol',1e-12); verifyEqual(t,agreement.recall,[1/2 1 1/2],'AbsTol',1e-12);
+verifyEqual(t,agreement.f1,[0.5 0.8 2/3],'AbsTol',1e-12); verifyEqual(t,agreement.macroF1,mean([0.5 0.8 2/3]),'AbsTol',1e-12);
+% The same scoring twice agrees fully; chosen states only
+same = ce.sleep.compareStates(a,a);
+verifyEqual(t,[same.accuracy same.kappa same.macroF1],[1 1 1]);
+some = ce.sleep.compareStates(a,b,'states',[3 5]);
+verifyEqual(t,some.confusion,[2 0;0 1]);
+% Two states structs are compared at the timestamps that both have
+first.idx = struct('states',[1 1 3 3],'timestamps',1:4); second.idx = struct('states',[1 1 3 3 5],'timestamps',2:6);
+both = ce.sleep.compareStates(first,second);
+verifyEqual(t,both.seconds,3); verifyEqual(t,both.accuracy,2/3,'AbsTol',1e-12);
+verifyError(t,@() ce.sleep.compareStates([1 3],[1 3 5]),'ce:sleep:compareStates:length');
+end
+
+function testSecondsAreClusteredWithoutThresholds(t)
+% Two groups that lie apart, 300 and 100 seconds, with a second in between that has no value
+stream = RandStream('mt19937ar','Seed',5);
+features = [randn(stream,300,2)*0.3; randn(stream,100,2)*0.3 + 4];
+features(150,1) = NaN;
+generator = rng;
+[labels,model] = ce.sleep.clusterStates(features,2);
+verifyEqual(t,rng,generator); %the random numbers of the session are left alone
+verifyEqual(t,labels([1:149 151:300])',ones(1,299)); verifyEqual(t,labels(301:400)',2*ones(1,100)); verifyEqual(t,labels(150),0);
+verifyEqual(t,model.counts,[299;100]); verifyEqual(t,model.centers(2,:),mean(features(301:400,:),1),'AbsTol',1e-12);
+verifyEqual(t,ce.sleep.clusterStates(features,2),labels); %the same again
+verifyEqual(t,ce.sleep.clusterStates(features,2,'method','kmeans'),labels);
+% Smoothing gives a second that stands alone the cluster of those around it
+flicker = features; flicker(50,:) = [4 4];
+verifyEqual(t,subsref(ce.sleep.clusterStates(flicker,2),substruct('()',{50})),2);
+verifyEqual(t,subsref(ce.sleep.clusterStates(flicker,2,'smooth',5),substruct('()',{50})),1);
+verifyError(t,@() ce.sleep.clusterStates(features(1:2,:),3),'ce:sleep:clusterStates:tooFew');
 end
 
 function testTheEditorTakesOtherChannelsAndWorksWithoutItsWindow(t)
