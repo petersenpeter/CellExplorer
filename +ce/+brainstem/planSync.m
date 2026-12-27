@@ -14,9 +14,15 @@ function plan = planSync(session,varargin)
 %                      server to this one. Without it such a session is refused.
 %   'project'          project name for records that must be created
 %   'createSubject'    true to create the animal when BrainSTEM has none of that name
-%   'createInterface'  interface type to create when the animal has no probe in BrainSTEM
+%   'createInterface'  interface type of a minimal probe record to create when the
+%                      animal has no probe in BrainSTEM. Without it, one probe is
+%                      created per probe implant of the session file that names a
+%                      BrainSTEM probe design (animal.probeImplants, chosen from
+%                      the BrainSTEM catalog), of that design
 %   'interfacePersistence'  'chronic' | 'session' | 'transient' for a created interface
-%   'interfaces'       names or ids of the animal's probes used by this recording
+%   'interfaces'       names or ids of the animal's probes used by this recording.
+%                      Without it, the animal's one probe is used; of several, the
+%                      ones of the designs the session file names
 %   'timeZone'         time zone of session.general.date/time. Default: the zone the
 %                      session was last synchronized in, which its link remembers,
 %                      so that another computer reads the same date and time;

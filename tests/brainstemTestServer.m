@@ -10,7 +10,10 @@ function [api,ids] = brainstemTestServer(seed)
 % Records are kept as sent (lists as cells) and pass through JSON on the way out,
 % like the real client. Only the behaviour the integration relies on is modelled:
 % exact and .in/.iexact filters, partial updates, required fields on create, UTC
-% date-times, and optional lossy durations and failures. Every record carries
+% date-times, and optional lossy durations and failures. An interface created with
+% a material_collection gets one materialusage record per item, as the server
+% saves what an interface is made of with the interface, and a list of interfaces
+% comes with those records under a key of their own ('materialusages'). Every record carries
 % updated_at, set when it is created or saved: one second later for each write,
 % counted from settings('clock').
 if nargin < 1, seed = 'empty'; end
@@ -80,7 +83,18 @@ for index = 1:numel(names)
     record = records(names{index});
     if matches(record,filter), found{end+1} = record; end %#ok<AGROW>
 end
-output = jsondecode(jsonencode(struct(keys{2},{found},'meta',struct('total_pages',1))));
+body = struct(keys{2},{found},'meta',struct('total_pages',1));
+if strcmp(model,'experimentalinterface')
+    % What the listed probes are made of comes along under its own key.
+    made = {};
+    for index = 1:numel(names)
+        if ~strncmp(names{index},'materialusage/',14), continue; end
+        row = records(names{index});
+        if any(cellfun(@(record) strcmp(record.id,row.experimental_interface),found)), made{end+1} = row; end %#ok<AGROW>
+    end
+    if ~isempty(made), body.materialusages = made; end
+end
+output = jsondecode(jsonencode(body));
 end
 
 function tf = matches(record,filter)
@@ -133,7 +147,7 @@ if isfield(data,'extra_fields')
     for index = 1:numel(names), held.(names{index}) = data.extra_fields.(names{index}); end
     record.extra_fields = held;
 end
-fields = setdiff(fieldnames(data),{'id','extra_fields'});
+fields = setdiff(fieldnames(data),{'id','extra_fields','material_collection'});
 for index = 1:numel(fields), record.(fields{index}) = data.(fields{index}); end
 if isfield(record,'target_type'), record = rmfield(record,'target_type'); end
 if strcmp(model,'session') && isfield(data,'date_time')
@@ -155,6 +169,18 @@ if strcmp(model,'sessiondatastorage') && ~isfield(data,'id')
     if isfield(session,'datastorage'), linked = session.datastorage; if ischar(linked), linked = {linked}; end, end
     if any(strcmp(linked,data.datastorage)), error('BrainSTEM:save','API error saving %s: 400 Bad Request already linked',model); end
     session.datastorage = [reshape(linked,1,[]),{data.datastorage}]; records(owner) = session;
+end
+if strcmp(model,'experimentalinterface') && isfield(data,'material_collection') && ~isfield(data,'id')
+    % What the interface is made of: one row per item, each from one source.
+    items = data.material_collection.items; if isstruct(items), items = num2cell(items); end
+    for index = 1:numel(items)
+        entry = items{index};
+        if ~isfield(entry,'type') || ~isfield(entry,'consumable') || ~records.isKey(['consumable/',entry.consumable])
+            error('BrainSTEM:save','API error saving %s: 400 {"0":["consumable: Unknown or inaccessible catalog material."]}',model);
+        end
+        addRecord(records,settings,'materialusage',struct('experimental_interface',record.id, ...
+            'consumable',entry.consumable,'type',entry.type,'order',index*10));
+    end
 end
 record.updated_at = tick(settings);
 records(name) = record;

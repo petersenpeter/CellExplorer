@@ -55,14 +55,18 @@ Here is a detailed description of each of the menu elements of NeuroScope2.
 
 ### BrainSTEM
 
-Synchronizes session metadata with [BrainSTEM](https://www.brainstem.org). Every change is shown for review before it is applied. See the [BrainSTEM tutorial](https://cellexplorer.org/tutorials/brainstem-tutorial/). In NeuroScope2 the menu changes the open session; use `Session` → `Save metadata` to write the session file.
+Synchronizes session metadata with [BrainSTEM](https://www.brainstem.org). Every change is shown for review before it is applied. See the [BrainSTEM tutorial](https://cellexplorer.org/tutorials/brainstem-tutorial/). In NeuroScope2 the menu changes the open session and saves the session metadata when you apply.
 
 | Elements     | Description       | 
 |:-------------|:------------------|
-| Synchronize with BrainSTEM... | Compares the session with BrainSTEM and proposes, for each field that differs, to send it, get it, merge it or skip it. Creates the session in BrainSTEM if it does not exist | 
-| Open session in BrainSTEM | Opens the linked session in your browser | 
-| Update BrainSTEM automatically | When checked, sessions that are linked to BrainSTEM are kept the same as BrainSTEM without a review: the session editor sends what was changed in it when it closes with Save and close, NeuroScope2 when it saves the session metadata, and `ProcessCellMetrics` takes what was changed only in BrainSTEM before it starts and sends the unit count, the recording details and what was changed only in the session when it is done. The setting is kept for you on this computer | 
-| Sign out of BrainSTEM | Removes the BrainSTEM login stored on this computer | 
+| *Signed in to ...* | Says whether a BrainSTEM login is stored on this computer, and for which server. Not a command | 
+| *This session: ...* | Says whether the session is linked to BrainSTEM, when it was last synchronized, and how many fields wait for a review. Not a command | 
+| Synchronize with BrainSTEM... | Compares the session with BrainSTEM and proposes, for each field that differs, to send it, get it, merge it or skip it. Creates the session in BrainSTEM if it does not exist, after asking whether the recording is one of the animal's sessions there. Apply writes BrainSTEM and saves the session file | 
+| Open session in BrainSTEM | Opens the linked session in your browser. Available when the session is linked | 
+| Update BrainSTEM automatically | When checked, sessions that are linked to BrainSTEM are kept the same as BrainSTEM without a review: the session editor sends what was changed in it when it closes with Save and close, NeuroScope2 when it saves the session metadata, and `ProcessCellMetrics` takes what was changed only in BrainSTEM before it starts and sends the recording details and what was changed only in the session when it saves the session file at the end of the run. The number of units is sent only when the run asks for it (`submitToBrainSTEM`). The setting is kept for you on this computer | 
+| Sign in to BrainSTEM... | Opens the BrainSTEM login page in your browser. Shown when no login is stored on this computer | 
+| Sign out of BrainSTEM | Removes the BrainSTEM login stored on this computer. Shown when you are signed in | 
+| Set up BrainSTEM... | Opens the setup instructions. The only entry when the BrainSTEM MATLAB client is not on the MATLAB path | 
 
 ### View
 

@@ -38,6 +38,9 @@ verifyNotEmpty(t,session.general.brainstem.session_id);
 % BrainSTEM's channel tags name a group this recording layout does not have
 verifyFalse(t,isfield(session,'channelTags'));
 verifyTrue(t,any(strncmp(report.differs,'channel tags (does not fit this session',39)));
+% What was not taken is kept in the link, where the windows show it
+status = ce.brainstem.linkStatus(session);
+verifyTrue(t,ismember('Channel tags',status.review)); verifySubstring(t,status.text,'to review');
 % A session without a file is returned, not saved
 verifyFalse(t,isfile(fullfile(folder,'rat01_day1.session.mat'))); verifyEmpty(t,report.saved);
 
@@ -103,6 +106,9 @@ verifyTrue(t,isfile(report.saved)); verifySubstring(t,report.message,'The sessio
 verifyEqual(t,numel(dir(fullfile(folder,'revisions_session','*.mat'))),1);
 stored = ce.brainstem.readSessionFile(file);
 verifyEqual(t,stored,updated); verifyEqual(t,stored.general.notes,'Edited in BrainSTEM');
+% What still waits is in the saved link, for the windows to show.
+verifyEqual(t,ce.brainstem.linkStatus(stored).review,{'Session date and time'});
+verifyEqual(t,ce.brainstem.linkStatus(stored).text,'Linked, 1 to review');
 % The date still waits for a review: it is named at every load, and nothing is saved.
 [again,report] = ce.brainstem.loadSession(folder,'api',api,'verbose',false);
 verifyEqual(t,report.status,'differs'); verifyEqual(t,report.differs,{'session date and time'});
@@ -118,6 +124,7 @@ verifyEqual(t,ce.brainstem.readSessionFile(file).general.notes,'Edited in BrainS
 % Once reviewed (BrainSTEM's date taken), nothing waits and the load is quiet again.
 plan = ce.brainstem.planSync(held,'api',api,'timeZone','UTC','resolve','remote');
 result = ce.brainstem.applyPlan(held,plan,'api',api);
+verifyEmpty(t,ce.brainstem.linkStatus(result.session).review);
 [~,report] = ce.brainstem.loadSession(result.session,'api',api,'verbose',false);
 verifyEqual(t,report.status,'unchanged'); verifyEmpty(t,report.message);
 end

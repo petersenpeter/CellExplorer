@@ -511,6 +511,71 @@ plan = ce.brainstem.planSync(session,options{:},'createInterface','SiliconProbe'
 verifyEqual(t,{plan.missing.code},{'species'});
 end
 
+function testTheProbeOfANewRecordingIsTheOneTheSessionFileNames(t)
+% A probe chosen from the BrainSTEM catalog in the session editor keeps the id of
+% its design. That settles which probe a new recording used, without a question.
+[api,ids] = seededServer(false);
+design = add(api,'consumable',struct('name','Buzsaki64','type','SiliconProbeDesign'));
+session = syntheticSession(t.TestData.folder);
+session.animal.probeImplants = {struct('probe','Buzsaki64','nChannels',64,'nShanks',8,'layout','staggered', ...
+    'brainstemDesignID',design,'brainRegion','CA1')};
+options = {'api',api,'direction','push','timeZone','UTC','createSubject',true};
+
+% The animal has no probe in BrainSTEM: one is created of that design.
+plan = ce.brainstem.planSync(session,options{:});
+verifyEmpty(t,plan.missing);
+verifyTrue(t,any(strcmp(plan.creates,'SiliconProbe interface "rat01 Buzsaki64" (the probe design of the session file)')));
+result = ce.brainstem.applyPlan(session,plan,'api',api);
+sent = writes(api);
+verifyEqual(t,sent(:,1)',{'subject','session','experimentalinterface','dataacquisition','epoch','epoch'});
+probe = jsondecode(sent{3,2});
+verifyEqual(t,{probe.name,probe.type,probe.persistence,probe.target_type},{'rat01 Buzsaki64','SiliconProbe','chronic','subject'});
+verifyEqual(t,probe.details,struct('channelCount',64,'shankCount',8));
+verifyEqual(t,probe.material_collection.items,struct('type','SiliconProbe','consumable',design));
+verifyTrue(t,any(strcmp(result.written,'Created SiliconProbe interface "rat01 Buzsaki64"')));
+% What the probe is made of is saved with it, and the recording uses the probe.
+names = api.records.keys; materials = names(startsWith(names,'materialusage/'));
+verifyEqual(t,numel(materials),1);
+material = api.records(materials{1});
+verifyEqual(t,material.consumable,design);
+recording = stored(api,'dataacquisition',result.session.general.brainstem.data_acquisition_id);
+verifyEqual(t,recording.interfaces,{material.experimental_interface});
+% Two implants of one design are two probes, told apart by their names.
+twice = session; twice.general.name = 'rat02_day1'; twice.animal.name = 'rat02';
+twice.animal.probeImplants{2} = twice.animal.probeImplants{1};
+plan = ce.brainstem.planSync(twice,options{:});
+verifyEqual(t,nnz(contains(plan.creates,'SiliconProbe interface')),2);
+verifyTrue(t,any(contains(plan.creates,'"rat02 Buzsaki64 (2)"')));
+% The type named in a script still decides, and an implant without a BrainSTEM
+% design (an older probe name) leaves the question as it was.
+plan = ce.brainstem.planSync(twice,options{:},'createInterface','Tetrode');
+verifyTrue(t,any(strcmp(plan.creates,'Tetrode interface "rat02 Tetrode"')));
+twice.animal.probeImplants = {struct('probe','An older probe name')};
+plan = ce.brainstem.planSync(twice,options{:});
+verifyEqual(t,{plan.missing.code},{'interface'});
+
+% The animal has several probes in BrainSTEM: the one of that design is used.
+[api,ids] = seededServer(true);
+design = add(api,'consumable',struct('name','Buzsaki64','type','SiliconProbeDesign'));
+second = add(api,'experimentalinterface',struct('name','rat01 second probe','type','SiliconProbe','subject',ids.subject));
+session.animal.probeImplants{1}.brainstemDesignID = design;
+options = {'api',api,'direction','push','timeZone','UTC'};
+plan = ce.brainstem.planSync(session,options{:});
+verifyEqual(t,{plan.missing.code},{'interfaceChoice'});            % BrainSTEM does not say which design they are
+add(api,'materialusage',struct('experimental_interface',second,'consumable',design,'type','SiliconProbe'));
+plan = ce.brainstem.planSync(session,options{:});
+verifyEmpty(t,plan.missing);
+result = ce.brainstem.applyPlan(session,plan,'api',api);
+recording = stored(api,'dataacquisition',result.session.general.brainstem.data_acquisition_id);
+verifyEqual(t,recording.interfaces,{second});
+sent = writes(api);
+verifyFalse(t,any(strcmp(sent(:,1),'experimentalinterface')),'no probe is created');
+% A session without implants is asked, as before.
+plain = syntheticSession(t.TestData.folder); plain.general.name = 'rat01_day2';
+plan = ce.brainstem.planSync(plain,options{:});
+verifyEqual(t,{plan.missing.code},{'interfaceChoice'});
+end
+
 function testServerStoringValuesDifferentlyIsNotARecurringChange(t)
 [api,~] = seededServer(true);
 api.settings('wholeSeconds') = true;

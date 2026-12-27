@@ -20,7 +20,7 @@ function testCatalogIsReadMappedSavedAndReused(t)
 [api,ids] = seeded;
 counted = counting(api);
 said = {};
-catalog = ce.brainstem.catalog('api',counted.api,'status',@(text) note(text));
+catalog = ce.brainstem.catalog('api',counted.api,'refresh',true,'status',@(text) note(text));
 verifyEqual(t,catalog.source,'BrainSTEM');
 verifyTrue(t,all(startsWith(said,'Reading the BrainSTEM catalog: ')));
 verifyEqual(t,numel(said),4);
@@ -45,45 +45,50 @@ verifyEqual(t,species,{'Rat'});
 verifyEqual(t,catalog.species{1}.binomial_name,'Rattus norvegicus');
 verifyEqual(t,rmfield(catalog.strains{1},'brainstemID'),struct('strain','Long Evans','species','Rat'));
 
-% Saved: the next call makes no request, also with requests ruled out.
+% Saved: from then on that copy is used, and no request is made.
 before = counted.count();
 again = ce.brainstem.catalog('api',counted.api);
 verifyEqual(t,again.source,'saved copy'); verifyEqual(t,counted.count(),before);
 verifyEqual(t,rmfield(again,'source'),rmfield(catalog,'source'));
-verifyEqual(t,getfield(ce.brainstem.catalog('fetch',false),'source'),'saved copy'); %#ok<GFLD>
+verifyEqual(t,getfield(ce.brainstem.catalog,'source'),'saved copy'); %#ok<GFLD>
 
-% Read again when asked to, and when the copy is older than allowed.
+% Read again only when asked to.
 ce.brainstem.catalog('api',counted.api,'refresh',true);
 verifyGreaterThan(t,counted.count(),before);
-before = counted.count();
-old = ce.brainstem.catalog('api',counted.api,'maxAge',0);
-verifyEqual(t,old.source,'BrainSTEM'); verifyGreaterThan(t,counted.count(),before);
     function note(text), said{end+1} = text; end
 end
 
-function testWithoutBrainstemTheSavedCopyOrTheBuiltInListsAreUsed(t)
+function testTheCopyThatComesWithCellExplorerIsUsedWithoutAnyRequest(t)
 unreachable = struct('url','https://brainstem.test/','load',@noConnection);
-% Nothing saved yet: the lists that come with CellExplorer, and no error.
+% Nothing read on this computer yet: the copy that comes with CellExplorer. No
+% request, no error and nothing printed, with or without a connection or a client.
 text = evalc('catalog = ce.brainstem.catalog(''api'',unreachable);');
-verifyEqual(t,catalog.source,'built-in');
-verifySubstring(t,text,'could not be read');
-verifyGreaterThan(t,numel(catalog.probes),50);
-verifyTrue(t,all(isfield(catalog.probes{1},{'probe','supplier','descriptiveName','layout'})));
-verifyEmpty(t,catalog.species);
-verifyEqual(t,getfield(ce.brainstem.catalog('fetch',false),'source'),'built-in'); %#ok<GFLD>
-verifyEmpty(t,evalc('ce.brainstem.catalog(''api'',unreachable,''verbose'',false);'));
-% An explicit refresh says that it failed.
+verifyEmpty(t,text);
+verifyEqual(t,catalog.source,'CellExplorer');
+verifyGreaterThan(t,numel(catalog.probes),300);
+verifyTrue(t,all(isfield(catalog.probes{1},{'probe','supplier','descriptiveName','layout','brainstemDesignID'})));
+verifyTrue(t,all(cellfun(@(entry) ~isempty(entry.brainstemDesignID),catalog.probes)));
+verifyGreaterThan(t,numel(catalog.opticfibers),100);
+species = cellfun(@(entry) entry.species,catalog.species,'UniformOutput',false);
+verifyTrue(t,all(ismember({'Rat','Mouse'},species)));
+verifyNotEmpty(t,catalog.strains); verifyNotEmpty(t,catalog.fetched);
+verifyEqual(t,getfield(ce.brainstem.catalog,'source'),'CellExplorer'); %#ok<GFLD>
+% An explicit refresh says that it failed, and leaves no copy behind.
 verifyError(t,@() ce.brainstem.catalog('api',unreachable,'refresh',true),'ce:brainstem:CatalogUnavailable');
+verifyFalse(t,isfile(getenv('CELLEXPLORER_BRAINSTEM_CATALOG_FILE')));
 
-% With a saved copy, that copy is used when BrainSTEM cannot be reached.
+% A copy read on this computer is used once it is the newer one.
 [api,~] = seeded;
-ce.brainstem.catalog('api',api);
-text = evalc('catalog = ce.brainstem.catalog(''api'',unreachable,''maxAge'',0);');
+ce.brainstem.catalog('api',api,'refresh',true);
+catalog = ce.brainstem.catalog('api',unreachable);
 verifyEqual(t,catalog.source,'saved copy'); verifyEqual(t,numel(catalog.probes),2);
-verifySubstring(t,text,'Using the copy saved on');
+% A copy older than the one CellExplorer comes with is not.
+stored = load(getenv('CELLEXPLORER_BRAINSTEM_CATALOG_FILE'),'catalog'); catalog = stored.catalog;
+catalog.fetchedOn = datenum(2020,1,1); save(getenv('CELLEXPLORER_BRAINSTEM_CATALOG_FILE'),'catalog');
+verifyEqual(t,getfield(ce.brainstem.catalog,'source'),'CellExplorer'); %#ok<GFLD>
 % An unreadable saved file is no saved copy.
 fid = fopen(getenv('CELLEXPLORER_BRAINSTEM_CATALOG_FILE'),'w'); fprintf(fid,'not a MAT file'); fclose(fid);
-verifyEqual(t,getfield(ce.brainstem.catalog('fetch',false),'source'),'built-in'); %#ok<GFLD>
+verifyEqual(t,getfield(ce.brainstem.catalog,'source'),'CellExplorer'); %#ok<GFLD>
 end
 
 function testAnonymousConnectionReadsThePublicPortalAndCannotWrite(t)

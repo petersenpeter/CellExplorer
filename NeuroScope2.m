@@ -2606,7 +2606,9 @@ end
         % is saved (Session > Save metadata, and on closing): the notes and channel
         % tags when they changed only here, and the recording details. Nothing is
         % asked, what both sides changed is left for a review, and no record is
-        % created; see ce.brainstem.autoSync. Without changes no request is made.
+        % created. What is left for a review is kept in the session's link and shown
+        % in the BrainSTEM menu; see ce.brainstem.update. Without changes no request
+        % is made.
         try
             if ~isfield(UI,'brainstemSnapshot') || isequaln(metadataOnly(data.session),metadataOnly(UI.brainstemSnapshot)), return; end
             if ~ce.brainstem.autoSyncSetting, return; end
@@ -2615,7 +2617,8 @@ end
             window = ce.ui.brainstem.statusWindow('BrainSTEM');
             closeWindow = onCleanup(@() window.hide()); %#ok<NASGU>
             window.show('Updating BrainSTEM with the changes made here ...');
-            data.session = ce.brainstem.autoSync(data.session,'scope','edits');
+            updated = ce.brainstem.update(data.session,'nUnits',[]);
+            if isstruct(updated), data.session = updated; end
             UI.brainstemSnapshot = data.session;
         catch
             % Saving never fails because of BrainSTEM
@@ -2630,17 +2633,28 @@ end
 
     function adoptBrainstemSession(candidate,message)
         % Takes the session a reviewed BrainSTEM synchronization returned, the way
-        % metadata edited in the session editor is taken. The traces are loaded
-        % again only when more than the general metadata changed. Saving the
-        % session file stays a separate step.
+        % metadata edited in the session editor is taken, and saves the session
+        % metadata: BrainSTEM has been written, so Apply changes both sides. The
+        % traces are loaded again only when more than the general metadata changed.
         reload = ~isequaln(rmfield(candidate,'general'),rmfield(data.session,'general'));
         data.session = candidate;
+        % As Session > Save metadata saves it. BrainSTEM is not updated again: it
+        % has just been compared and written.
+        UI.brainstemSnapshot = data.session;
+        try
+            session = data.session;
+            session.neuroScope2.t0 = UI.t0;
+            saveStruct(session);
+            message = [message,' Session metadata saved.'];
+        catch exception
+            message = sprintf('%s The session metadata was not saved (%s); use Session > Save metadata to keep the changes and the link.',message,exception.message);
+        end
         if reload
             initData(basepath,basename);
             initTraces;
             uiresume(UI.fig);
         end
-        MsgLog([message,' Use Session > Save metadata to keep the changes and the link.'],1); % no message box; see ce.ui.brainstem.addMenu
+        MsgLog(message,1); % no message box; see ce.ui.brainstem.addMenu
     end
 
     function keyPress(~, event)

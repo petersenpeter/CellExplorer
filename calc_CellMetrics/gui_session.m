@@ -37,16 +37,13 @@ UI.list.strain = {'Unknown','C57B1/6','B6/FVB Hybrid','BALB/cJ','Red-eared slide
 UI.list.strain_species = {'Unknown','Mouse','Mouse','Mouse','Red-eared Turtles','Mouse','Rat','Rat','Rat','Rat','Rat','Human','Human'}; % animal strain parent in species, must be added with a new strain
 
 % Species and strains come from the BrainSTEM catalog (ce.brainstem.catalog), as do
-% the probe and optic fiber designs of the implant dialogs. The copy saved on this
-% computer is used; BrainSTEM is read, without a login, when there is no copy or it
-% is more than a week old. Without BrainSTEM the entries above are used. They also
+% the probe and optic fiber designs of the implant dialogs. The copy that comes
+% with CellExplorer is used, or a newer one read on this computer with
+% ce.brainstem.catalog('refresh',true). No request is made here. The entries above
 % stay in the lists unless the catalog has the same name.
 UI.catalog = [];
 try
-    catalogWindow = ce.ui.brainstem.statusWindow('BrainSTEM catalog');
-    closeCatalogWindow = onCleanup(@() catalogWindow.hide()); %#ok<NASGU>
-    UI.catalog = ce.brainstem.catalog('verbose',false,'status',catalogWindow.show);
-    catalogWindow.hide();
+    UI.catalog = ce.brainstem.catalog;
     [UI.list.species,UI.list.strain,UI.list.strain_species] = animalListsFromCatalog( ...
         UI.catalog,UI.list.species,UI.list.strain,UI.list.strain_species);
 catch
@@ -65,6 +62,19 @@ UI.list.params_tooltip = {'Spike waveforms are extracted from the raw data','exc
 if enableDatabase
     UI.list.params =  {UI.list.params{:},'submitToDatabase'};
     UI.list.params_tooltip =  {UI.list.params_tooltip{:},'Submit cell metrics to the Buzsaki lab databank'};
+end
+% The outcome of a run is sent to BrainSTEM only when this is checked. Offered
+% where the BrainSTEM MATLAB client is set up (no request is made to find out).
+if exist('parameters','var') && isstruct(parameters) && isfield(parameters,'submitToBrainSTEM')
+    brainstemSetUp = false;
+    try
+        brainstemSetUp = getfield(ce.brainstem.loginStatus,'client'); %#ok<GFLD>
+    catch
+    end
+    if brainstemSetUp
+        UI.list.params =  {UI.list.params{:},'submitToBrainSTEM'};
+        UI.list.params_tooltip =  {UI.list.params_tooltip{:},sprintf('Send the outcome of this run, the number of units, to BrainSTEM. \nFor a session that is linked to BrainSTEM, and a run of the whole session')};
+    end
 end
 
 layout = {};
@@ -113,7 +123,7 @@ elseif exist('sessionIn','var') && ischar(sessionIn) && exist(sessionIn,'dir') =
      if exist(fullfile(basepath,[basename,'.session.mat']),'file')
          session = loadSession(basepath,basename);
      else
-         session = sessionTemplate(basepath);
+         session = newSessionFromBrainstem(sessionTemplate(basepath));
      end
      sessionIn = session;
 else
@@ -132,7 +142,7 @@ else
         % Handle response
         switch answer
             case 'Create with template script'
-                session = sessionTemplate(basepath,'basename',basename);
+                session = newSessionFromBrainstem(sessionTemplate(basepath,'basename',basename));
                 sessionIn = session;
             case 'Locate file'
                 [file,basepath] = uigetfile('*.mat','Please select a session.mat file','*.session.mat');
@@ -281,6 +291,10 @@ if exist('parameters','var') && ~isempty(parameters)
 elseif ~exist('parameters','var')
     parameters = [];
 end
+% Opened by ProcessCellMetrics (with its parameters), this window is a step of the
+% run: its button hands the session and the parameters to the run, and nothing is
+% saved or sent here. ProcessCellMetrics saves the session file when it is done.
+pipelineStep = ~isempty(parameters);
 
 UI.panel.title2 = uicontrol('Parent',UI.panel.left,'Style', 'text', 'String', 'Groups','ForegroundColor','w','HorizontalAlignment','center', 'fontweight', 'bold','Units','normalized','BackgroundColor',[0. 0.3 0.7],'FontSize',11);
 for iTabs = 1:numel(tabsList)
@@ -288,10 +302,15 @@ for iTabs = 1:numel(tabsList)
     UI.tabs.(tabsList{iTabs}) = uipanel('Parent',UI.panel.main,'Visible','off','Units','normalized','Position',[0 0 600 600],'BorderType','none');
 end
 uipanel('position',[0 0 1 1],'BorderType','none','Parent',UI.panel.left);
-% One button saves and closes: the session file is written and, for a session linked
-% to BrainSTEM with automatic updates on, BrainSTEM is updated. Saving without
-% closing is in the File menu.
-UI.button.ok = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[10, 5, 210, 30],'String','Save and close','Callback',@(src,evnt)CloseMetricsWindow,'Units','normalized','Interruptible','off','tooltip',sprintf('Save the changes to the basename.session.mat file and exit. \nA session linked to BrainSTEM is updated too, when automatic updates are on (BrainSTEM menu)'));
+% One button. On its own, the window saves and closes: the session file is written
+% and, for a session linked to BrainSTEM with automatic updates on, BrainSTEM is
+% updated. As a step of ProcessCellMetrics it runs the pipeline with what the window
+% shows and writes nothing. Saving without closing is in the File menu.
+if pipelineStep
+    UI.button.ok = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[10, 5, 210, 30],'String','Run','Callback',@(src,evnt)CloseMetricsWindow,'Units','normalized','Interruptible','off','Tag','ceSessionOk','tooltip',sprintf('Run ProcessCellMetrics with the metadata and parameters shown here. \nNothing is saved now: the session file is saved when the run is done (saveMat). \nTo save it now, use File > Save session file'));
+else
+    UI.button.ok = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[10, 5, 210, 30],'String','Save and close','Callback',@(src,evnt)CloseMetricsWindow,'Units','normalized','Interruptible','off','Tag','ceSessionOk','tooltip',sprintf('Save the changes to the basename.session.mat file and exit. \nA session linked to BrainSTEM is updated too, when automatic updates are on (BrainSTEM menu)'));
+end
 UI.button.cancel = uicontrol('Parent',UI.panel.left,'Style','pushbutton','Position',[230, 5, 100, 30],'String','Cancel','Callback',@(src,evnt)cancelMetricsWindow,'Units','normalized','Interruptible','off','tooltip',sprintf('Exit GUI without keeping any changes'));
 
 set(UI.panel.left, 'Heights', [20,32*ones(size(tabsList)),-1,30,30],'MinimumHeights',[20,32*ones(size(tabsList)),5,30,30],'Spacing', 3);
@@ -853,7 +872,7 @@ uiwait(UI.fig)
                     end
                 end
                 % The probe and optic fiber designs offered come from the BrainSTEM
-                % catalog. It is read before the dialog opens, at most once per window.
+                % catalog (the copy on this computer).
                 pickLists = struct;
                 kinds = setdiff(animalMetaType.field_relationship(cellfun(@ischar,animalMetaType.field_relationship)),{'text','brainRegions'});
                 for k = 1:numel(kinds), catalogEntries(kinds{k}); end
@@ -1284,6 +1303,15 @@ uiwait(UI.fig)
         changed = ~isequaln(session,sessionAtOpen);
         if ~changed && (isempty(folder) || isfile(file)), return; end
         if changed, updateBrainstemOnClose; end
+        saveToBasepath;
+    end
+
+    function saved = saveToBasepath
+        % Writes the session to its file in the basepath. saved is false, with a
+        % warning, when there is no such folder or the file cannot be written.
+        saved = false; folder = '';
+        if isfield(session.general,'basePath') && ischar(session.general.basePath), folder = session.general.basePath; end
+        file = fullfile(folder,[session.general.name,'.session.mat']);
         if isempty(folder) || ~isfolder(folder)
             warning('gui_session:NotSaved','The session was not saved: its basepath is not a folder on this computer (%s). The edited session is returned.',folder);
             return
@@ -1291,6 +1319,7 @@ uiwait(UI.fig)
         try
             save(file,'session','-v7.3','-nocompression');
             disp(['Session saved: ',file])
+            saved = true;
         catch exception
             warning('gui_session:NotSaved','The session could not be saved to %s: %s',file,exception.message);
         end
@@ -1298,10 +1327,13 @@ uiwait(UI.fig)
 
     function updateBrainstemOnClose
         % With automatic updates on (BrainSTEM menu), what was changed in this window
-        % is sent when it closes, for a session that is linked to BrainSTEM: values
+        % is sent when the session file is saved (Save and close, File > Save session
+        % file), for a session that is linked to BrainSTEM: values
         % changed only here, and the recording details. Nothing is asked, nothing
-        % that both sides changed is touched, and no record is created; see
-        % ce.brainstem.autoSync.
+        % that both sides changed is touched, and no record is created. What is left
+        % for a review is kept in the session's link and shown the next time the
+        % session is opened (BrainSTEM status on the General tab, BrainSTEM menu);
+        % see ce.brainstem.update.
         try
             if ~ce.brainstem.autoSyncSetting, return; end
             status = ce.brainstem.linkStatus(session);
@@ -1309,21 +1341,19 @@ uiwait(UI.fig)
             window = ce.ui.brainstem.statusWindow('BrainSTEM');
             closeWindow = onCleanup(@() window.hide()); %#ok<NASGU>
             window.show('Updating BrainSTEM with the changes made here ...');
-            session = ce.brainstem.autoSync(session,'scope','edits');
+            updated = ce.brainstem.update(session,'nUnits',[]);
+            if isstruct(updated), session = updated; end
         catch
             % Closing the window never fails because of BrainSTEM
         end
     end
 
     function entries = catalogEntries(kind)
-        % Probe or optic fiber designs of the BrainSTEM catalog (ce.brainstem.catalog).
-        % The saved copy is used; BrainSTEM is read when there is none or it is old.
+        % Probe or optic fiber designs of the BrainSTEM catalog (ce.brainstem.catalog):
+        % the copy on this computer. No request is made.
         if isempty(UI.catalog)
             try
-                window = ce.ui.brainstem.statusWindow('BrainSTEM catalog');
-                closeWindow = onCleanup(@() window.hide()); %#ok<NASGU>
-                UI.catalog = ce.brainstem.catalog('status',window.show);
-                window.hide();
+                UI.catalog = ce.brainstem.catalog;
             catch
                 stored = load(ce.buzlabdb.dataFile('db_metadata_model.mat'),'db_metadata_model');
                 UI.catalog = stored.db_metadata_model;
@@ -1339,14 +1369,22 @@ uiwait(UI.fig)
     end
 
     function brainstemAdopt(candidate,message)
-        % Takes the session a reviewed synchronization returned. The plan was
-        % reviewed field by field and the values copied from BrainSTEM were checked
-        % before anything was sent. Saving the session file stays a separate step.
+        % Takes the session a reviewed synchronization returned, and saves it. The
+        % plan was reviewed field by field, the values copied from BrainSTEM were
+        % checked before anything was sent, and BrainSTEM has been written: Apply
+        % changes both sides, so the session file is written now, with the link.
+        % Cancel then leaves the session as it was applied; it discards only what is
+        % edited after this.
         session = candidate;
         importSessionStruct;
+        if saveToBasepath
+            message = [message,' Session file saved.'];
+            readBackFields; sessionAtOpen = session; sessionIn = session;
+        else
+            message = [message,' The session file was not saved; close with Save and close to keep the changes and the link.'];
+        end
         % No message box here (see ce.ui.brainstem.addMenu): the result goes to the
         % Command Window and to the tooltip of the BrainSTEM status on the General tab.
-        message = [message,' They are saved, with the link, when you close with Save and close.'];
         set(UI.edit.brainstemStatus,'tooltip',sprintf('%s\n%s',get(UI.edit.brainstemStatus,'tooltip'),message));
         MsgLog(message,1)
     end
@@ -1447,8 +1485,14 @@ uiwait(UI.fig)
         end
         
         readBackFields;
+        % Saving the session's own file also updates BrainSTEM, as Save and close
+        % does: a linked session, automatic updates on, and something changed here.
+        % A copy saved elsewhere is not the session's file and sends nothing.
+        ownFile = strcmp(fullfile(filepath1, filename1),fullfile(session.general.basePath,[session.general.name,'.session.mat']));
+        if ownFile && ~isequaln(session,sessionAtOpen), updateBrainstemOnClose; end
         try
             save(fullfile(filepath1, filename1),'session','-v7.3','-nocompression');
+            if ownFile, sessionAtOpen = session; end
             MsgLog(['Session struct saved: ' fullfile(filepath1, filename1)],2)
         catch
             MsgLog(['Failed to save ',filename1,'. Location not available'],4)
@@ -1479,7 +1523,7 @@ uiwait(UI.fig)
         readBackFields;
         delete(UI.fig);
         statusExit = 1;
-        saveAndUpdateOnClose
+        if ~pipelineStep, saveAndUpdateOnClose; end
         trackGoogleAnalytics('gui_session',1,'session',session); % Anonymous tracking of usage
     end
     
@@ -3687,6 +3731,22 @@ value = entry.(name);
 if ischar(value), text = reshape(value,1,[]);
 elseif isstring(value) && isscalar(value), text = char(value);
 elseif isnumeric(value) && isscalar(value), text = num2str(value);
+end
+end
+
+function session = newSessionFromBrainstem(session)
+% A session that has no file yet takes what BrainSTEM holds for a session of its
+% name and is linked to it, as it is when ProcessCellMetrics starts on a new
+% folder: only what the new session lacks, and nothing is sent. This happens only
+% with the BrainSTEM MATLAB client on the path, a BrainSTEM login saved on this
+% computer and automatic updates on; otherwise the session is returned as it is.
+% One line in the Command Window says what was taken. The General tab shows the
+% session as linked, and nothing is saved until the window is closed with Save and
+% close. See ce.brainstem.loadSession
+try
+    session = ce.brainstem.loadSession(session);
+catch
+    % Opening the editor never fails because of BrainSTEM
 end
 end
 

@@ -141,11 +141,14 @@ function testMenuRunsTheReviewedFlowAndHandsTheDraftToItsHost(t)
 [api,ids] = brainstemTestServer('animal');
 session = brainstemTestSession(t.TestData.folder);
 fig = figure('Visible','off'); calls = struct('adopted',{{}},'logged',{{}});
-host = struct('session',@() session,'adopt',@adopt,'log',@record,'api',api);
+host = struct('session',@draft,'adopt',@adopt,'log',@record,'api',api);
 menu = ce.ui.brainstem.addMenu(fig,host,'Text','MenuSelectedFcn');
-labels = arrayfun(@(item) item.Text,flipud(menu.Children),'UniformOutput',false)';
-% One way in: the review window offers send, get, merge and skip for every row.
-verifyEqual(t,labels,{'Synchronize with BrainSTEM...','Open session in BrainSTEM','Update BrainSTEM automatically','Sign out of BrainSTEM'});
+% Two lines of state, then one way in: the review window offers send, get, merge
+% and skip for every row. The host's own connection is not signed out from here.
+verifyEqual(t,shown(menu),{'Signed in to brainstem.test','This session: Not linked','Synchronize with BrainSTEM...', ...
+    'Open session in BrainSTEM','Update BrainSTEM automatically'});
+verifyEqual(t,char(get(findobj(menu,'Tag','ceBrainstemLogin'),'Enable')),'off');
+verifyEqual(t,char(get(findobj(menu,'Text','Open session in BrainSTEM'),'Enable')),'off');
 
 % The check mark shows this computer's setting for automatic updates and changes it.
 setting = ce.brainstem.autoSyncSetting; restore = onCleanup(@() ce.brainstem.autoSyncSetting(setting));
@@ -175,8 +178,115 @@ verifyNotEmpty(t,adopted.epochs{2}.brainstemID);
 % Session, recording and two epochs; the animal exists and is never written.
 verifySubstring(t,calls.adopted{1}{2},'4 BrainSTEM record(s) written');
 verifyEqual(t,size(api.settings('writes'),1),4);
-    function adopt(candidate,message), calls.adopted{end+1} = {candidate,message}; end
+% The menu follows: the session is linked, and can be opened in BrainSTEM.
+verifyEqual(t,get(findobj(menu,'Tag','ceBrainstemLink'),'Text'),['This session: ',getfield(ce.brainstem.linkStatus(adopted),'text')]); %#ok<GFLD>
+verifyEqual(t,char(get(findobj(menu,'Text','Open session in BrainSTEM'),'Enable')),'on');
+% What an automatic update left for a review shows when the menu opens.
+session.general.brainstem.needs_review = struct('session',{{'Session notes'}},'brainstem',{{'Session notes','Epoch: maze'}});
+menu.MenuSelectedFcn(menu,[]);
+verifyEqual(t,get(findobj(menu,'Tag','ceBrainstemLink'),'Text'),'This session: Linked, 2 to review');
+    function current = draft, current = session; end
+    function adopt(candidate,message), calls.adopted{end+1} = {candidate,message}; session = candidate; end
     function record(message,priority), calls.logged{end+1} = {message,priority}; end
+end
+
+function testMenuFollowsWhatIsSetUpOnThisComputer(t)
+% Without the BrainSTEM MATLAB client the menu is one entry that opens the setup
+% instructions; with it and no login, signing in is offered and signing out is not.
+% A stub client stands in, so neither the client nor a login of this computer is used.
+stub = fullfile(t.TestData.folder,'client'); package = fullfile(stub,'+brainstem'); mkdir(package);
+writeFunction(fullfile(package,'env_defaults.m'),'function [url,token] = env_defaults(), url = ''https://menu.test''; token = getenv(''CE_TEST_BRAINSTEM_TOKEN''); end');
+writeFunction(fullfile(package,'load.m'),'function out = load(varargin), out = struct(''sessions'',[]); end');
+writeFunction(fullfile(package,'save.m'),'function out = save(varargin), out = struct; end');
+writeFunction(fullfile(package,'saved_token.m'),'function token = saved_token(url), token = ''''; end');
+before = path; restore = onCleanup(@() path(before));
+kept = getenv('CE_TEST_BRAINSTEM_TOKEN'); restoreToken = onCleanup(@() setenv('CE_TEST_BRAINSTEM_TOKEN',kept));
+addpath(stub,'-begin');
+verifyEqual(t,fileparts(which('brainstem.saved_token')),package);
+session = brainstemTestSession(t.TestData.folder);
+host = struct('session',@() session,'adopt',@(varargin) [],'log',@(varargin) []);
+
+setenv('CE_TEST_BRAINSTEM_TOKEN','');
+status = ce.brainstem.loginStatus;
+verifyEqual(t,{status.client,status.signedIn,status.server,status.text},{true,false,'https://menu.test/','Not signed in to menu.test'});
+menu = ce.ui.brainstem.addMenu(figure('Visible','off'),host,'Text','MenuSelectedFcn');
+verifyEqual(t,shown(menu),{'Not signed in to menu.test','This session: Not linked','Synchronize with BrainSTEM...', ...
+    'Open session in BrainSTEM','Update BrainSTEM automatically','Sign in to BrainSTEM...'});
+
+% Signed in: read again when the menu opens.
+setenv('CE_TEST_BRAINSTEM_TOKEN','kept');
+menu.MenuSelectedFcn(menu,[]);
+verifyEqual(t,shown(menu),{'Signed in to menu.test','This session: Not linked','Synchronize with BrainSTEM...', ...
+    'Open session in BrainSTEM','Update BrainSTEM automatically','Sign out of BrainSTEM'});
+
+% No client on the path: nothing but the way to set it up.
+rmpath(stub);
+if isempty(which('brainstem.load'))
+    status = ce.brainstem.loginStatus;
+    verifyEqual(t,{status.client,status.signedIn,status.text},{false,false,'BrainSTEM is not set up on this computer'});
+    menu.MenuSelectedFcn(menu,[]);
+    verifyEqual(t,shown(menu),{'Set up BrainSTEM...'});
+end
+end
+
+function testASessionUnderAnotherNameIsLinkedInsteadOfCreatedAgain(t)
+[api,ids] = brainstemTestServer('animal');
+session = brainstemTestSession(t.TestData.folder);
+asked = {}; answer = [];
+
+% The animal has no session in BrainSTEM: nothing to choose from, nothing is asked.
+user(@(dialog) press(dialog,'ceBrainstemCancel'));
+ce.ui.brainstem.synchronize(session,'both','api',api,'chooseSession',@choose);
+verifyEmpty(t,asked);
+
+% It has one under another name. The user is asked before a second one is proposed.
+other = api.add('session',struct('name','Rat 01, first day','status','performed','session_type','subject', ...
+    'projects',{{ids.project}},'subjects',{{ids.subject}},'date_time','2026-03-02T10:15:00Z'));
+% Canceled: no review, nothing written.
+candidate = ce.ui.brainstem.synchronize(session,'both','api',api,'chooseSession',@choose);
+verifyEmpty(t,candidate); verifyEmpty(t,api.settings('writes'));
+verifyEqual(t,numel(asked),1); verifyTrue(t,asked{1}{2});
+offered = asked{1}{1};
+verifyEqual(t,{offered.id},{other}); verifyFalse(t,offered.matches);
+verifySubstring(t,offered.text,'Rat 01, first day'); verifySubstring(t,offered.text,'2026-03-0');
+
+% Chosen: the session is linked to it, and no session is created.
+answer = other; seen = struct;
+user(@noteThenApply);
+[candidate,result] = ce.ui.brainstem.synchronize(session,'both','api',api,'chooseSession',@choose);
+verifyEqual(t,candidate.general.brainstem.session_id,other);
+verifyEqual(t,nnz(startsWith(api.records.keys,'session/')),1);
+verifyFalse(t,any(contains(seen.summary,'Will create in BrainSTEM: Session')));
+verifyFalse(t,any(contains(result.written,'Created session')));
+% Linked, it is not asked about again.
+before = numel(asked);
+user(@(dialog) press(dialog,'ceBrainstemCancel'));
+ce.ui.brainstem.synchronize(candidate,'both','api',api,'chooseSession',@choose);
+verifyEqual(t,numel(asked),before);
+
+% A new session after all: created beside the other one.
+answer = ''; 
+user(@(dialog) press(dialog,'ceBrainstemApply'));
+[created,result] = ce.ui.brainstem.synchronize(session,'both','api',api,'chooseSession',@choose);
+verifyTrue(t,any(contains(result.written,'Created session "rat01_day1"')));
+verifyNotEqual(t,created.general.brainstem.session_id,other);
+
+% Two sessions answer to the name (one by its name in data storage): one of them is
+% chosen, and creating a third is not offered.
+record = api.records(['session/',other]); record.name_used_in_storage = 'rat01_day1';
+api.records(['session/',other]) = record;
+verifyError(t,@() ce.brainstem.planSync(session,'api',api),'ce:brainstem:AmbiguousSession');
+answer = other; before = numel(asked);
+user(@(dialog) press(dialog,'ceBrainstemCancel'));
+ce.ui.brainstem.synchronize(session,'both','api',api,'chooseSession',@choose);
+verifyEqual(t,numel(asked),before+1); verifyFalse(t,asked{end}{2});
+verifyEqual(t,sort({asked{end}{1}.id}),sort({other,created.general.brainstem.session_id}));
+verifyTrue(t,all([asked{end}{1}.matches]));
+    function id = choose(candidates,canCreate), asked{end+1} = {candidates,canCreate}; id = answer; end
+    function noteThenApply(dialog)
+        seen.summary = get(findobj(dialog,'Tag','ceBrainstemSummary'),'String');
+        press(dialog,'ceBrainstemApply');
+    end
 end
 
 function testFileHostSavesWithTheRevisionGuard(t)
@@ -334,6 +444,17 @@ start(watch);
         delete(findall(0,'Type','figure','Tag','ceBrainstemReview'));
         stop(source);
     end
+end
+
+function labels = shown(menu)
+% The entries a user sees, top to bottom.
+items = flipud(menu.Children);
+items = items(arrayfun(@(entry) strcmp(char(entry.Visible),'on'),items));
+labels = arrayfun(@(entry) entry.Text,items,'UniformOutput',false)';
+end
+
+function writeFunction(file,text)
+fid = fopen(file,'w'); cleanup = onCleanup(@() fclose(fid)); fprintf(fid,'%s\n',text);
 end
 
 function press(fig,tag)

@@ -19,7 +19,8 @@ function [session,report] = loadSession(source,varargin)
 % sessionTemplate when the folder has none, as loadSession does. Then:
 %
 %   A session that has no file yet takes what BrainSTEM holds for a session of its
-%   name and is linked to it (see ce.brainstem.fillNewSession).
+%   name and is linked to it: only what the new session lacks, and nothing is sent.
+%   The session editor does the same when it opens on such a folder.
 %
 %   A session that is linked to BrainSTEM takes the values that were changed only
 %   in BrainSTEM since the last synchronization: notes, date and time, projects,
@@ -49,7 +50,9 @@ function [session,report] = loadSession(source,varargin)
 %                   'paused': BrainSTEM could not be reached less than ten minutes
 %                   ago and was not tried again
 %   report.taken    what was taken from BrainSTEM
-%   report.differs  what differs in BrainSTEM and was left for a review
+%   report.differs  what differs in BrainSTEM and was left for a review. It is also
+%                   kept in the session's link, where the windows show it
+%                   (ce.brainstem.linkStatus)
 %   report.saved    the session file, when it was saved here
 %   report.message  one or two sentences for the user
 %
@@ -158,12 +161,14 @@ for index = find(left)
 end
 if any(take) || ~any(left)
     since = textValue(storedLink(session),'updated_at');
-    result = ce.brainstem.applyPlan(session,plan,'api',readOnly);
+    result = ce.brainstem.applyPlan(session,plan,'api',readOnly,'reviewed',false);
     session = result.session;
     % While something of BrainSTEM's still waits for a review, the time of the last
     % synchronization stays: the next load compares in full again.
     if any(left), session.general.brainstem.updated_at = since; end
 end
+% Kept in the link, where the windows show it (ce.brainstem.linkStatus)
+session = reviewNote(session,[],{plan.items(left).label});
 name = plan.local.session.name;
 report.status = 'unchanged';
 if any(left), report.status = 'differs'; end

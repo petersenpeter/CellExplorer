@@ -5,7 +5,7 @@ function remote = readRemote(api,local,link,options,projectNames)
 % animal by its name. Several candidates are an error or a recorded ambiguity,
 % never a guess.
 remote = struct('session',[],'subject',[],'species',{{}},'strain',{{}},'speciesId','','strainId','', ...
-    'acquisition',[],'acquisitionCount',0,'epochs',{{}},'interfaces',{{}},'projects',{{}}, ...
+    'acquisition',[],'acquisitionCount',0,'epochs',{{}},'interfaces',{{}},'interfaceDesigns',{{}},'projects',{{}}, ...
     'projectChoices',{{}},'notes',{{}},'sessionProjects',{{}},'sessionStorages',{{}},'storageIds',{{}},'storageNames',{{}}, ...
     'unitsProblem','');
 
@@ -22,9 +22,11 @@ else
     [~,first] = unique(cellfun(@(record) record.id,found,'UniformOutput',false),'stable');
     found = found(first);
     if numel(found) > 1
+        % The windows let the user choose (ce.brainstem.sessionCandidates).
+        lines = cellfun(@(record) sprintf('  %s  "%s"',record.id,textValue(record,'name')),found,'UniformOutput',false);
         error('ce:brainstem:AmbiguousSession', ...
-            '%d BrainSTEM sessions have the name or storage name "%s". Pass ''sessionId'' to choose one.', ...
-            numel(found),local.session.name);
+            '%d BrainSTEM sessions have the name or storage name "%s". Pass ''sessionId'' to choose one:\n%s', ...
+            numel(found),local.session.name,strjoin(lines,newline));
     elseif numel(found) == 1
         remote.session = found{1};
         if ~strcmp(textValue(found{1},'name'),local.session.name)
@@ -42,13 +44,16 @@ end
 % Data storages the session file names and the session does not link yet, found
 % by exact name. A data storage is never created from here.
 unlinked = setdiff(local.session.datastorage,remote.sessionStorages,'stable');
+known = '';
 for index = 1:numel(unlinked)
     found = listRecords(api,'datastorage',{'name',unlinked{index}});
     if numel(found) == 1
         remote.storageIds{end+1} = found{1}.id; remote.storageNames{end+1} = unlinked{index};
     else
+        % The names BrainSTEM does have, so that the session's can be corrected.
+        if isempty(known), known = storageNames(api); end
         remote.notes{end+1} = sprintf(['BrainSTEM has no data storage named "%s" that you can read, so it is not ', ...
-            'linked. Data storages are created in BrainSTEM.'],unlinked{index});
+            'linked. Data storages are created in BrainSTEM. %s'],unlinked{index},known);
     end
 end
 
@@ -114,6 +119,16 @@ if ~isempty(remote.subject)
     found = listRecords(api,'experimentalinterface',{'subject',remote.subject.id});
     keep = cellfun(@(record) any(strcmp(textValue(record,'type'),ephysInterfaceTypes)),found);
     remote.interfaces = found(keep);
+    % Which design each probe is, where the session file says which design the
+    % recording used and the animal has several probes to choose from.
+    designs = {};
+    if isfield(local,'probes'), designs = {local.probes.designId}; designs = designs(~cellfun(@isempty,designs)); end
+    if isempty(remote.acquisition) && numel(remote.interfaces) > 1 && ~isempty(designs)
+        for index = 1:numel(remote.interfaces)
+            materials = listRecords(api,'materialusage',{'experimental_interface',remote.interfaces{index}.id});
+            remote.interfaceDesigns{index} = cellfun(@(record) textValue(record,'consumable'),materials,'UniformOutput',false);
+        end
+    end
 end
 
 if isempty(remote.session) || isempty(remote.subject)
@@ -143,7 +158,7 @@ function problem = unitsFieldProblem(api,projects)
 problem = '';
 try
     found = recordList(api.load('extrafield','app','stem', ...
-        'filter',{'key','nUnits','record_kind','data_acquisition'},'load_all',true));
+        'filter',{'key','nUnits','record_kind','data_acquisition'},'load_all',true),'extrafield');
 catch
     problem = ['This BrainSTEM server does not offer the standard field "Number of units" (nUnits) for data ', ...
         'acquisitions, so the count is not sent.'];
@@ -157,6 +172,16 @@ for index = 1:numel(found)
 end
 problem = ['The BrainSTEM project does not use the standard field "Number of units" (nUnits) for data acquisitions, ', ...
     'so the count is not sent. Add it in BrainSTEM (the project''s extra fields, Add standard field), then synchronize again.'];
+end
+
+function text = storageNames(api)
+% The data storages this login can read, as a sentence.
+names = sort(cellfun(@(record) textValue(record,'name'),listRecords(api,'datastorage',{}),'UniformOutput',false));
+names = names(~cellfun(@isempty,names));
+if isempty(names), text = 'You can read no data storage there.'; return; end
+more = '';
+if numel(names) > 12, more = sprintf(' and %d more',numel(names)-12); names = names(1:12); end
+text = sprintf('The ones you can read there: %s%s.',strjoin(names,', '),more);
 end
 
 function names = relatedNames(api,model,record,field)

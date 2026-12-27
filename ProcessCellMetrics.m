@@ -43,6 +43,10 @@ function cell_metrics = ProcessCellMetrics(varargin)
 %   forceReload            - logical. Recalculate existing metrics
 %   forceReloadSpikes      - logical. Reloads spikes and other cellinfo structs
 %   submitToDatabase       - logical. Submit cell metrics to database
+%   submitToBrainSTEM      - logical. Send the outcome of the run, the number of units, to BrainSTEM,
+%                            for a session that is linked to BrainSTEM. Default: false. Not sent for a
+%                            run on a part of the session (spikes, restrictToIntervals, excludeIntervals,
+%                            saveAs or other spike labels than the default)
 %   saveMat                - logical. Save metrics to cell_metrics.mat
 %   saveAs                 - name of .mat file
 %   saveBackup             - logical. Whether a backup of existing metrics should be created
@@ -105,6 +109,7 @@ addParameter(p,'showGUI',false,@islogical);
 addParameter(p,'forceReload',false,@islogical);
 addParameter(p,'forceReloadSpikes',false,@islogical);
 addParameter(p,'submitToDatabase',false,@islogical);
+addParameter(p,'submitToBrainSTEM',false,@islogical);
 addParameter(p,'saveMat',true,@islogical);
 addParameter(p,'saveAs','cell_metrics',@isstr);
 addParameter(p,'saveBackup',true,@islogical);
@@ -125,6 +130,9 @@ sessionin = p.Results.sessionName;
 sessionStruct = p.Results.session;
 basepath = p.Results.basepath;
 parameters = p.Results;
+% Whether the caller asked for a part of the session only. Noted here, because the
+% run itself fills parameters.excludeIntervals and empties parameters.spikes.
+partOfSession = ~isempty(p.Results.spikes) || ~isempty(p.Results.restrictToIntervals) || ~isempty(p.Results.excludeIntervals);
 timerCalcMetrics = tic;
 
 % Verifying required toolboxes are installed
@@ -1591,14 +1599,20 @@ if parameters.saveMat
     dispLog(['Saving cells to: ',saveAsFullfile],basename);
     saveCellMetrics(cell_metrics,saveAsFullfile)
     
-    % BrainSTEM: after processing, a session that is linked to BrainSTEM sends the
-    % recording details, the times of the epochs BrainSTEM has, the number of units
-    % and whatever else was changed only in the session. This never asks anything and
-    % never stops the pipeline; a session that is not linked is not touched.
-    % See ce.brainstem.update
+    % BrainSTEM: the session file is saved here, and what is saved is also sent, for
+    % a session that is linked to BrainSTEM with automatic updates on (BrainSTEM
+    % menu): the recording details and what was changed only in the session. The
+    % outcome of the run, the number of units, is sent only with
+    % 'submitToBrainSTEM',true, and only for a run of the whole session: a count of
+    % a part of it is not the session's. This never asks anything and never stops
+    % the pipeline; a session that is not linked is not touched. See ce.brainstem.update
     unitCount = [];
-    if isequal(preferences.loadSpikes.labelsToRead,{'good'})
-        unitCount = cell_metrics.general.cellCount;
+    if parameters.submitToBrainSTEM
+        if ~partOfSession && strcmp(parameters.saveAs,'cell_metrics') && isequal(preferences.loadSpikes.labelsToRead,{'good'})
+            unitCount = cell_metrics.general.cellCount;
+        else
+            dispLog('The number of units is not sent to BrainSTEM: this run did not process the whole session (spikes, intervals, saveAs or spike labels differ from the default)',basename);
+        end
     end
     session = ce.brainstem.update(session,'nUnits',unitCount);
     

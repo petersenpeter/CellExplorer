@@ -77,7 +77,7 @@ verifyEqual(t,size(writes(api),1),before+1);              % no request was made 
 plan.items(strcmp({plan.items.key},'ephys.nUnits')).action = 'push';
 verifyError(t,@() ce.brainstem.applyPlan(session,plan,'api',api),'ce:brainstem:InvalidPlan');
 % The unattended route says why, once, and sends the rest.
-[~,report] = ce.brainstem.autoSync(result.session,'api',api,'nUnits',37,'scope','units','verbose',false);
+[~,report] = ce.brainstem.autoSync(result.session,'api',api,'nUnits',37,'verbose',false);
 verifyEqual(t,report.status,'needsReview'); verifySubstring(t,report.message,'does not use the standard field');
 session.extracellular.nSamples = 620000;
 [~,report] = ce.brainstem.autoSync(session,'api',api,'nUnits',37,'verbose',false);
@@ -98,45 +98,52 @@ verifyEqual(t,item.action,'skip'); verifySubstring(t,item.note,'does not offer t
     end
 end
 
-function testAutoSyncSendsOnlyWhatTheSessionFileOwns(t)
+function testMeasuredValuesAndTheUnitCountAreSentAndNoRecordIsCreated(t)
 [api,session] = linked(t);
-session.general.notes = 'Edited in MATLAB';                 % edited on both sides: reviewed only
-session.channelTags.Bad.channels = [1 4];                   % edited on both sides: reviewed only
 session.extracellular.nSamples = 610000;                    % measured
 session.epochs{2}.stopTime = 1700;                          % measured, epoch exists in BrainSTEM
 session.epochs{3} = struct('name','sleep2','startTime',1800,'stopTime',2400);   % would be created
 before = size(writes(api),1);
 
-[units,report] = ce.brainstem.autoSync(session,'api',api,'nUnits',37,'scope','units','verbose',false);
+[updated,report] = ce.brainstem.autoSync(session,'api',api,'nUnits',37,'verbose',false);
 sent = writes(api);
 verifyEqual(t,report.status,'sent');
-verifyEqual(t,size(sent,1),before+1);
-verifySubstring(t,sent{end,2},'"extra_fields":{"nUnits":37}');
-verifyEqual(t,report.written,{'Set the number of units of the recording (37)'});
-verifyEqual(t,rmfield(units.general,'brainstem'),rmfield(session.general,'brainstem'));
-
-[updated,report] = ce.brainstem.autoSync(units,'api',api,'nUnits',37,'verbose',false);
-sent = writes(api);
-verifyEqual(t,report.status,'sent');
-verifyEqual(t,sent(before+2:end,1)',{'dataacquisition','epoch'});
-verifySubstring(t,sent{before+2,2},'"nSamples":610000');
-verifyEmpty(t,strfind(sent{before+2,2},'"channels":[0,3]'));   % the edited tag was not sent along
+verifyEqual(t,sent(before+1:end,1)',{'dataacquisition','dataacquisition','epoch'});
+verifySubstring(t,sent{before+1,2},'"nSamples":610000');
+verifySubstring(t,sent{before+2,2},'"extra_fields":{"nUnits":37}');
 verifySubstring(t,sent{end,2},'"end":"00:28:20"');
+verifyEqual(t,report.written{2},'Set the number of units of the recording (37)');
+verifyEqual(t,rmfield(updated.general,'brainstem'),rmfield(session.general,'brainstem'));
+% The new epoch would be a record: it is not created, it is named, and the link says
+% that it waits for a review.
 verifyEqual(t,numel(updated.epochs),3);
 verifyFalse(t,isfield(updated.epochs{3},'brainstemID'));
-stored = api.records(['session/',session.general.brainstem.session_id]);
-verifySubstring(t,stored.description,'First line');          % notes untouched in BrainSTEM
-verifyEqual(t,updated.general.notes,'Edited in MATLAB');     % and in the session
+verifySubstring(t,report.message,'Not sent, because they need a review');
+verifyEqual(t,numel(report.waiting),1);
+status = ce.brainstem.linkStatus(updated);
+verifyEqual(t,status.review,report.waiting); verifyEqual(t,status.text,'Linked, 1 to review');
+verifySubstring(t,status.detail,report.waiting{1});
 
 % Nothing left to send: no write, and the reviewed synchronization still sees the rest.
-[~,report] = ce.brainstem.autoSync(updated,'api',api,'nUnits',37,'verbose',false);
-verifyEqual(t,report.status,'inSync'); verifyEqual(t,size(writes(api),1),size(sent,1));
+[again,report] = ce.brainstem.autoSync(updated,'api',api,'nUnits',37,'verbose',false);
+verifyEqual(t,report.status,'needsReview'); verifyEqual(t,size(writes(api),1),size(sent,1));
+verifyEqual(t,again,updated);
 plan = ce.brainstem.planSync(updated,'api',api,'timeZone','UTC');
 pending = plan.items(~strcmp({plan.items.state},'same'));
-verifyEqual(t,sort({pending.key}),sort({'session.description','ephys.channelTags','epoch:local:3'}));
+verifyEqual(t,{pending.key},{'epoch:local:3'});
+% Reviewed and applied as proposed, nothing waits any longer.
+result = ce.brainstem.applyPlan(updated,plan,'api',api);
+verifyEmpty(t,ce.brainstem.linkStatus(result.session).review);
+verifyFalse(t,isfield(result.session.general.brainstem,'needs_review'));
+% A review that leaves a row as it is says so in the link.
+result.session.general.notes = 'Edited after the review';
+plan = ce.brainstem.planSync(result.session,'api',api,'timeZone','UTC');
+plan.items(strcmp({plan.items.key},'session.description')).action = 'skip';
+skipped = ce.brainstem.applyPlan(result.session,plan,'api',api);
+verifyEqual(t,ce.brainstem.linkStatus(skipped.session).review,{'Session notes'});
 end
 
-function testEditsScopeSendsWhatChangedOnlyInTheSession(t)
+function testAnUpdateSendsWhatChangedOnlyInTheSession(t)
 % What the session editor sends when it closes: changes made only in the session,
 % and the measured values. Never what both sides changed, never a new record.
 [api,session] = linked(t);
@@ -156,7 +163,7 @@ record = api.records(['dataacquisition/',link.data_acquisition_id]); record.deta
 api.records(['dataacquisition/',record.id]) = record;
 before = size(writes(api),1);
 
-[updated,report] = ce.brainstem.autoSync(session,'api',api,'scope','edits','verbose',false);
+[updated,report] = ce.brainstem.autoSync(session,'api',api,'verbose',false);
 sent = writes(api);
 verifyEqual(t,report.status,'sent');
 % What was left for a review is named.
@@ -178,14 +185,18 @@ verifyEqual(t,updated.animal,session.animal);
 plan = ce.brainstem.planSync(updated,'api',api,'timeZone','UTC');
 open = plan.items(~strcmp({plan.items.state},'same'));
 verifyEqual(t,sort({open.key}),sort({'session.date_time','session.datastorage','subject.sex','epoch:local:3'}));
+% The same four are kept in the link, for the windows to show.
+verifyEqual(t,sort(ce.brainstem.linkStatus(updated).review),sort({open.label}));
+verifyEqual(t,ce.brainstem.linkStatus(updated).text,'Linked, 4 to review');
 % Nothing changed since: nothing is sent, and what still waits is named again.
-[~,report] = ce.brainstem.autoSync(updated,'api',api,'scope','edits','verbose',false);
+[~,report] = ce.brainstem.autoSync(updated,'api',api,'verbose',false);
 verifyEqual(t,report.status,'needsReview'); verifyEqual(t,size(writes(api),1),size(sent,1));
 verifySubstring(t,report.message,'BrainSTEM was not updated. Not sent, because they need a review');
 % A session in step with BrainSTEM says nothing.
 [other,settled] = linked(t);
-[~,report] = ce.brainstem.autoSync(settled,'api',other,'scope','edits','verbose',false);
+[~,report] = ce.brainstem.autoSync(settled,'api',other,'verbose',false);
 verifyEqual(t,report.status,'inSync'); verifyEmpty(t,report.message);
+verifyEmpty(t,ce.brainstem.linkStatus(settled).review);
 end
 
 function testAutoSyncNeverAsksCreatesOrFails(t)

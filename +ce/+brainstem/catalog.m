@@ -5,23 +5,19 @@ function catalog = catalog(varargin)
 %   catalog = ce.brainstem.catalog('refresh',true)
 %
 % The lists the session editor offers come from BrainSTEM's public catalog, so a
-% probe, species or strain chosen in CellExplorer is one BrainSTEM knows. Reading
-% the catalog needs no BrainSTEM account and no login.
+% probe, species or strain chosen in CellExplorer is one BrainSTEM knows.
 %
-% A copy is saved on this computer (in the MATLAB preferences folder) and used from
-% then on. It is read again from BrainSTEM when it is more than a week old, and
-% always with 'refresh',true. If BrainSTEM cannot be reached, the saved copy is
-% used, and without one the lists that come with CellExplorer; BrainSTEM is then
-% not tried again for an hour unless 'refresh' asks for it.
+% CellExplorer comes with a copy of the catalog, so the lists are there without a
+% BrainSTEM account, without the BrainSTEM MATLAB client and without a connection.
+% Nothing is read from BrainSTEM unless you ask for it: 'refresh',true reads the
+% catalog now (no login is needed, the BrainSTEM MATLAB client is) and saves it on
+% this computer, in the MATLAB preferences folder. That copy is used from then on,
+% until a newer one comes with CellExplorer.
 %
 %   'refresh'   true to read the catalog from BrainSTEM now. An error is raised if
-%               that fails. Default false.
-%   'fetch'     false to use only what is on this computer and make no request.
-%               Default true.
-%   'maxAge'    age in days after which the saved copy is read again (default 7)
+%               that fails. Default false: no request is made.
 %   'status'    function called with a line of text when a request is about to be
 %               made, for a progress display
-%   'verbose'   true (default) to print one line when BrainSTEM could not be read
 %   'api'       connection to read from (default: ce.brainstem.connect('anonymous',true))
 %
 % catalog.probes       cell array of structs: probe, supplier, nShanks, nChannels,
@@ -33,61 +29,56 @@ function catalog = catalog(varargin)
 % catalog.species      cell array of structs: species (the common name, as CellExplorer
 %                      uses it), binomial_name, brainstemID
 % catalog.strains      cell array of structs: strain, species, brainstemID
-% catalog.source       'BrainSTEM' (just read), 'saved copy' or 'built-in'
-% catalog.fetched      when the lists were read from BrainSTEM ('' for built-in)
+% catalog.source       'BrainSTEM' (just read), 'saved copy' (read on this computer
+%                      earlier) or 'CellExplorer' (the copy that comes with it)
+% catalog.fetched      when the lists were read from BrainSTEM
 %
 % The probe layouts are named as CellExplorer names them where it has a name for
 % them (BrainSTEM's 'buzsaki' is 'staggered'), so channel coordinates can be
 % generated from a chosen probe.
 %
 % See also ce.brainstem.connect.
-persistent lastFailure
+
+% Three copies, in this order: the one read from BrainSTEM on this computer
+% ('refresh'), the one that comes with CellExplorer, and the older lists of the
+% session editor. The newer of the first two is used. BrainSTEM is contacted only
+% with 'refresh',true.
+%
+% To renew the copy that comes with CellExplorer, before a release:
+%   ce.brainstem.catalog('refresh',true);
+% and copy the file it saved (see catalogFile) to catalogSnapshot.mat beside this file.
 p = inputParser;
 addParameter(p,'refresh',false,@(x) islogical(x) && isscalar(x));
-addParameter(p,'fetch',true,@(x) islogical(x) && isscalar(x));
-addParameter(p,'maxAge',7,@(x) isnumeric(x) && isscalar(x) && x >= 0);
 addParameter(p,'status',[],@(x) isempty(x) || isa(x,'function_handle'));
-addParameter(p,'verbose',true,@(x) islogical(x) && isscalar(x));
 addParameter(p,'api',[],@(x) isempty(x) || isstruct(x));
 parse(p,varargin{:});
 options = p.Results;
 
 file = catalogFile;
-saved = readSaved(file);
-stale = isempty(saved) || (now - saved.fetchedOn) > options.maxAge;
-% After BrainSTEM could not be reached, it is not tried again for an hour on its
-% own, so that working without a connection is not slowed down by every call.
-recentlyFailed = isempty(options.api) && ~isempty(lastFailure) && (now - lastFailure) < 1/24;
-if options.refresh || (options.fetch && stale && ~recentlyFailed)
+if options.refresh
     try
         api = options.api;
         if isempty(api), api = ce.brainstem.connect('anonymous',true); end
         catalog = readCatalog(api,options.status);
-        catalog.fetchedOn = now;
-        catalog.fetched = char(datetime('now','Format','yyyy-MM-dd HH:mm'));
-        try
-            save(file,'catalog');
-        catch
-            % The lists are still returned when they cannot be saved.
-        end
-        catalog = rmfield(catalog,'fetchedOn'); catalog.source = 'BrainSTEM';
-        if isempty(options.api), lastFailure = []; end
-        return
     catch exception
-        if isempty(options.api), lastFailure = now; end
-        if options.refresh
-            error('ce:brainstem:CatalogUnavailable','The BrainSTEM catalog could not be read: %s',exception.message);
-        end
-        if options.verbose
-            if isempty(saved), fallback = 'the lists that come with CellExplorer';
-            else, fallback = ['the copy saved on ',saved.fetched];
-            end
-            fprintf('The BrainSTEM catalog could not be read (%s). Using %s.\n',firstLine(exception.message),fallback);
-        end
+        error('ce:brainstem:CatalogUnavailable','The BrainSTEM catalog could not be read: %s',exception.message);
     end
+    catalog.fetchedOn = now;
+    catalog.fetched = char(datetime('now','Format','yyyy-MM-dd HH:mm'));
+    try
+        save(file,'catalog');
+    catch
+        % Still returned; the next call uses the copy there is
+    end
+    catalog = rmfield(catalog,'fetchedOn'); catalog.source = 'BrainSTEM';
+    return
 end
-if ~isempty(saved)
+saved = readSaved(file);
+shipped = readSaved(fullfile(fileparts(mfilename('fullpath')),'catalogSnapshot.mat'));
+if ~isempty(saved) && (isempty(shipped) || saved.fetchedOn >= shipped.fetchedOn)
     catalog = rmfield(saved,'fetchedOn'); catalog.source = 'saved copy';
+elseif ~isempty(shipped)
+    catalog = rmfield(shipped,'fetchedOn'); catalog.source = 'CellExplorer';
 else
     catalog = builtIn;
 end
@@ -217,6 +208,3 @@ if ~isempty(entry.layout) && ~strcmp(entry.layout,'unknown'), parts{end+1} = ent
 if ~isempty(parts), text = sprintf('%s (%s)',text,strjoin(parts,', ')); end
 end
 
-function text = firstLine(text)
-text = strtrim(regexprep(text,'[\r\n].*$',''));
-end

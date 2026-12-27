@@ -18,6 +18,10 @@ function doc = localDocument(session)
 %                 nUnits (empty: the session struct holds no unit count; planSync
 %                 takes it from its 'nUnits' option)
 %   doc.epochs    id (BrainSTEM id or ''), name, start, stop, index (position in session.epochs)
+%   doc.probes    the probe implants of the animal (animal.probeImplants): name,
+%                 designId (id of the BrainSTEM probe design, when the probe was
+%                 chosen from the BrainSTEM catalog), nChannels, nShanks. Not
+%                 compared: used to find or create the probe a new recording needs.
 assert(isstruct(session) && isscalar(session),'ce:brainstem:InvalidSession','Session must be a scalar struct.');
 general = part(session,'general'); animal = part(session,'animal'); recording = part(session,'extracellular');
 
@@ -46,6 +50,16 @@ doc.ephys.lsb = numberValue(recording,'leastSignificantBit');
 doc.ephys.electrodeGroups = electrodeGroups(recording);
 doc.ephys.channelTags = channelTags(session);
 doc.ephys.nUnits = [];
+
+doc.probes = struct('name',{},'designId',{},'nChannels',{},'nShanks',{});
+if isfield(animal,'probeImplants') && iscell(animal.probeImplants)
+    for index = 1:numel(animal.probeImplants)
+        implant = animal.probeImplants{index};
+        if ~isstruct(implant) || ~isscalar(implant) || isempty(textValue(implant,'probe')), continue; end
+        doc.probes(end+1) = struct('name',textValue(implant,'probe'),'designId',textValue(implant,'brainstemDesignID'), ...
+            'nChannels',numberValue(implant,'nChannels'),'nShanks',numberValue(implant,'nShanks'));
+    end
+end
 
 doc.epochs = struct('id',{},'name',{},'start',{},'stop',{},'index',{});
 if isfield(session,'epochs') && iscell(session.epochs)

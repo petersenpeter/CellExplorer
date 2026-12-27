@@ -5,7 +5,8 @@ function [session,report] = update(source,varargin)
 %   [session,report] = ce.brainstem.update(session,Name,Value)
 %
 % For the end of a processing run; ce.brainstem.loadSession is its counterpart at
-% the start, and ProcessCellMetrics calls both itself. source is a basepath, a
+% the start, and ProcessCellMetrics calls both itself (without a unit count,
+% unless it is run with 'submitToBrainSTEM',true). source is a basepath, a
 % *.session.mat file or a session struct.
 %
 % For a session that is linked to BrainSTEM it sends, without a question:
@@ -16,7 +17,9 @@ function [session,report] = update(source,varargin)
 % A value that BrainSTEM changed as well, a value that differs and was never
 % synchronized, and whatever would create a record (a new epoch, a data storage
 % link) is not sent. It is named, and waits for a review (BrainSTEM menu,
-% Synchronize with BrainSTEM). See ce.brainstem.autoSync, which does the work.
+% Synchronize with BrainSTEM), and is kept in the session's link, where the
+% BrainSTEM menu and the session editor show it (ce.brainstem.linkStatus).
+% The session editor and NeuroScope2 call this function when they save.
 %
 % It never stops the processing: no browser, no dialog, no error. A session that
 % is not linked, a computer without the BrainSTEM client or without a saved
@@ -44,7 +47,7 @@ function [session,report] = update(source,varargin)
 %
 % session is the session with its updated link, or [] when source names no
 % session file. Switched off with ce.brainstem.autoSyncSetting(false).
-% See also ce.brainstem.loadSession, ce.brainstem.autoSync, ce.brainstem.sync.
+% See also ce.brainstem.loadSession, ce.brainstem.sync, ce.brainstem.linkStatus.
 report = struct('status','off','written',{{}},'saved','','message','');
 session = []; verbose = true;
 try
@@ -73,7 +76,7 @@ try
     end
     count = p.Results.nUnits;
     if ischar(count), count = storedUnitCount(session); end
-    [updated,sync] = ce.brainstem.autoSync(session,'scope','edits','nUnits',count,'api',p.Results.api,'verbose',false);
+    [updated,sync] = ce.brainstem.autoSync(session,'nUnits',count,'api',p.Results.api,'verbose',false);
     report.status = sync.status; report.written = sync.written; report.message = sync.message;
     changed = ~isequaln(updated,session);
     session = updated;

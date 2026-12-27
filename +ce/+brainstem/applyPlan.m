@@ -25,6 +25,9 @@ function result = applyPlan(session,plan,varargin)
 % the session struct is returned only on success.
 p = inputParser;
 addParameter(p,'api',[],@(x) isempty(x) || isstruct(x));
+% false when the plan is carried out unattended: what waits for a review is then
+% the caller's to note (see reviewNote). After a review it is read from the plan.
+addParameter(p,'reviewed',true,@(x) islogical(x) && isscalar(x));
 parse(p,varargin{:});
 api = p.Results.api;
 if isempty(api), api = ce.brainstem.connect('url',plan.url); end
@@ -144,11 +147,18 @@ try
             name = detailKeys{index}(7:end); ephys.(name) = localDoc.ephys.(name);
         end
         if use.createAcquisition
-            if ~isempty(use.createInterface)
-                created = writeRecord(api,'experimentalinterface',struct('name',use.interfaceName, ...
-                    'type',use.createInterface,'persistence',use.persistence,'subject',remote.subject.id,'target_type','subject'));
-                use.interfaces = {created.id};
-                written{end+1} = sprintf('Created %s interface "%s"',use.createInterface,use.interfaceName);
+            for index = 1:numel(use.newInterfaces)
+                entry = use.newInterfaces(index);
+                data = struct('name',entry.name,'type',entry.type,'persistence',use.persistence, ...
+                    'subject',remote.subject.id,'target_type','subject');
+                if ~isempty(fieldnames(entry.details)), data.details = entry.details; end
+                if ~isempty(entry.designId)
+                    % What the probe is made of: the catalog design, saved with the record.
+                    data.material_collection = struct('items',{{struct('type',entry.type,'consumable',entry.designId)}});
+                end
+                created = writeRecord(api,'experimentalinterface',data);
+                use.interfaces{end+1} = created.id;
+                written{end+1} = sprintf('Created %s interface "%s"',entry.type,entry.name); %#ok<AGROW>
             end
             acquisition = struct('session',remote.session.id,'type','ExtracellularEphys');
             acquisition.interfaces = use.interfaces;
@@ -247,6 +257,12 @@ if linked
     stored.time_zone = plan.options.timeZone;
     if strcmp(stored.time_zone,'local'), stored.time_zone = char(datetime('now','TimeZone','local').TimeZone); end
     stored.fetched = ''; stored.base = base;
+    % What the review left as it is still differs, and the link says so.
+    if p.Results.reviewed
+        if isfield(stored,'needs_review'), stored = rmfield(stored,'needs_review'); end
+        [here,there] = reviewWaiting(items);
+        if ~isempty(here) || ~isempty(there), stored.needs_review = struct('session',{here},'brainstem',{there}); end
+    end
     previous.fetched = '';
     if ~isequaln(previous,stored) || ~isequaln(withoutLink(candidate),withoutLink(session))
         stored.fetched = char(datetime('now','Format','yyyy-MM-dd''T''HH:mm:ss'));

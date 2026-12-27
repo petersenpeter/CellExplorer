@@ -1,6 +1,6 @@
 function record = getRecord(api,model,id)
 %GETRECORD One record by id.
-records = recordList(api.load(model,'id',id));
+records = recordList(api.load(model,'id',id),model);
 if numel(records) ~= 1 || ~isfield(records{1},'id')
     error('ce:brainstem:UnexpectedResponse','BrainSTEM did not return %s %s.',model,id);
 end

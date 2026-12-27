@@ -5,10 +5,16 @@ function [missing,creates,use] = planRequirements(plan)
 % taxonomy entry or probe is reported as missing instead.
 %   missing   struct array: code, message, choices
 %   creates   descriptions of records that would be created
-%   use       ids and settings resolved for the writes
+%   use       ids and settings resolved for the writes. use.newInterfaces lists the
+%             probe records to create (name, type, designId, details)
+% The probe of a new recording: the animal's one probe in BrainSTEM; of several,
+% the ones of the designs the session file names (animal.probeImplants, chosen from
+% the BrainSTEM catalog), else the user's choice; with none, one probe record per
+% implant of the session file that names a BrainSTEM design, else a minimal record
+% of a type the user chooses.
 missing = struct('code',{},'message',{},'choices',{}); creates = {};
 use = struct('projects',{{}},'interfaces',{{}},'createSubject',false,'createSession',false, ...
-    'createInterface','','interfaceName','','persistence','','createAcquisition',false);
+    'newInterfaces',struct('name',{},'type',{},'designId',{},'details',{}),'persistence','','createAcquisition',false);
 items = plan.items; remote = plan.remote; local = plan.local; options = plan.options;
 pushes = items(ismember({items.action},{'push','merge'}));   % a merge sends its side too
 if isempty(pushes), return; end
@@ -58,16 +64,41 @@ if any(strncmp(keys,'ephys.',6)) && isempty(remote.acquisition)
     elseif numel(ids) == 1
         use.interfaces = ids;
     elseif numel(ids) > 1
-        missing(end+1) = need('interfaceChoice','The animal has several probes in BrainSTEM. Choose the ones this recording used.',names);
-    elseif isempty(options.createInterface)
-        missing(end+1) = need('interface',['The animal has no electrophysiology probe in BrainSTEM, and a recording needs one. ', ...
-            'Add the implant in BrainSTEM, or choose the type of a minimal probe record to create.'],ephysInterfaceTypes);
-    elseif ~any(strcmp(options.createInterface,ephysInterfaceTypes))
+        % The probes of the designs the session file names, when that settles it.
+        named = designIds(local);
+        ofDesign = false(size(ids));
+        for index = 1:min(numel(ids),numel(remote.interfaceDesigns))
+            ofDesign(index) = ~isempty(intersect(remote.interfaceDesigns{index},named));
+        end
+        if any(ofDesign), use.interfaces = ids(ofDesign);
+        else
+            missing(end+1) = need('interfaceChoice','The animal has several probes in BrainSTEM. Choose the ones this recording used.',names);
+        end
+    elseif ~isempty(options.createInterface) && ~any(strcmp(options.createInterface,ephysInterfaceTypes))
         missing(end+1) = need('interface',sprintf('"%s" is not an interface type that can record extracellular electrophysiology.', ...
             options.createInterface),ephysInterfaceTypes);
+    elseif isempty(options.createInterface) && isempty(designIds(local))
+        missing(end+1) = need('interface',['The animal has no electrophysiology probe in BrainSTEM, and a recording needs one. ', ...
+            'Add the implant in BrainSTEM, add the probe implant in the session editor (Animal subject), ', ...
+            'or choose the type of a minimal probe record to create.'],ephysInterfaceTypes);
     else
-        use.createInterface = options.createInterface;
-        use.interfaceName = sprintf('%s %s',local.subject.name,options.createInterface);
+        if ~isempty(options.createInterface)
+            use.newInterfaces(1) = struct('name',sprintf('%s %s',local.subject.name,options.createInterface), ...
+                'type',options.createInterface,'designId','','details',struct);
+        else
+            % One probe record per implant of the session file, of its BrainSTEM design.
+            probes = local.probes(~cellfun(@isempty,{local.probes.designId}));
+            for index = 1:numel(probes)
+                name = sprintf('%s %s',local.subject.name,probes(index).name);
+                if nnz(strcmp({probes.name},probes(index).name)) > 1
+                    name = sprintf('%s (%d)',name,nnz(strcmp({probes(1:index).name},probes(index).name)));
+                end
+                details = struct;
+                if ~isempty(probes(index).nChannels), details.channelCount = probes(index).nChannels; end
+                if ~isempty(probes(index).nShanks), details.shankCount = probes(index).nShanks; end
+                use.newInterfaces(end+1) = struct('name',name,'type','SiliconProbe','designId',probes(index).designId,'details',details);
+            end
+        end
         use.persistence = options.interfacePersistence;
         if isempty(use.persistence)
             known = {'Chronic','chronic';'Acute','session'};
@@ -78,11 +109,23 @@ if any(strncmp(keys,'ephys.',6)) && isempty(remote.acquisition)
             missing(end+1) = need('persistence','Say whether the probe is implanted chronically or only for this session.', ...
                 {'chronic','session','transient'});
         end
-        creates{end+1} = sprintf('%s interface "%s"',use.createInterface,use.interfaceName);
+        for index = 1:numel(use.newInterfaces)
+            entry = use.newInterfaces(index);
+            creates{end+1} = sprintf('%s interface "%s"',entry.type,entry.name); %#ok<AGROW>
+            if ~isempty(entry.designId), creates{end} = [creates{end},' (the probe design of the session file)']; end
+        end
     end
 end
 created = nnz(strncmp(keys,'epoch:local:',12));
 if created > 0, creates{end+1} = sprintf('%d epoch(s)',created); end
+end
+
+function ids = designIds(local)
+% BrainSTEM probe designs the session file names for the animal's implants.
+ids = {};
+if isfield(local,'probes') && ~isempty(local.probes)
+    ids = {local.probes.designId}; ids = unique(ids(~cellfun(@isempty,ids)),'stable');
+end
 end
 
 function entry = need(code,message,choices)

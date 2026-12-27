@@ -128,7 +128,11 @@ for i = 1:n,
 	% Get values
 	more = FindInInterval(values,[from to],previous);
 	if ~isempty(more),
-		previous = more(k); % See note above about algorithm
+		% See note above about algorithm. An interval that ends before the first
+		% value gives more = [1 0]; searching on from index 0 would make
+		% FindInInterval read before the start of the values, and return index 0
+		% whenever the memory there happens to hold a number inside the interval.
+		previous = max(more(k),1);
 		nMore = more(2)-more(1)+1;
 		interval(more(1):more(2)) = intorder(i);
 		status(more(1):more(2)) = 1;

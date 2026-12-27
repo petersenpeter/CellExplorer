@@ -3,7 +3,7 @@ function record = writeRecord(api,model,data)
 % A response without the stored record is not accepted as success: the write is
 % reported as unconfirmed rather than assumed.
 try
-    records = recordList(api.save(model,data));
+    records = recordList(api.save(model,data),model);
 catch exception
     if strcmp(exception.identifier,'ce:brainstem:UnexpectedResponse')
         error('ce:brainstem:UnconfirmedWrite', ...

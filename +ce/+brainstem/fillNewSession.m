@@ -85,20 +85,22 @@ try
     % rest is still taken: a channel tag on a channel the recording does not have.
     [take,unfit] = fittingPulls(draft,plan.items,take);
     for index = find(~take & strcmp({plan.items.action},'pull')), plan.items(index).action = 'skip'; end
-    epochs = 0;
+    epochs = 0; waiting = {};
     for index = 1:numel(plan.items)
         entry = plan.items(index);
         if take(index)
             if isEpoch(index), epochs = epochs + 1; else, report.filled{end+1} = lower(entry.label); end
         elseif ~isempty(unfit{index})
             report.differs{end+1} = sprintf('%s (does not fit this session: %s)',lower(entry.label),unfit{index});
+            waiting{end+1} = entry.label; %#ok<AGROW>
         elseif strcmp(entry.state,'conflict') || (isEpoch(index) && strcmp(entry.state,'remoteOnly'))
             report.differs{end+1} = lower(entry.label);
+            waiting{end+1} = entry.label; %#ok<AGROW>
         end
     end
     if epochs == 1, report.filled{end+1} = '1 epoch'; elseif epochs > 1, report.filled{end+1} = sprintf('%d epochs',epochs); end
-    result = ce.brainstem.applyPlan(draft,plan,'api',api);
-    filled = result.session;
+    result = ce.brainstem.applyPlan(draft,plan,'api',api,'reviewed',false);
+    filled = reviewNote(result.session,[],unique(waiting,'stable'));
     if isfield(session,'epochs') && (~isfield(filled,'epochs') || isempty(filled.epochs)), filled.epochs = session.epochs; end
     % The animal's name: BrainSTEM's, where the session only has a guess.
     name = textValue(plan.remote.subject,'name');
