@@ -1,38 +1,37 @@
-function [SleepStateEpisodes] = StatesToEpisodes(SleepState,basePath)
-% Takes a buzcode structure of sleep state data and imposes max and
-% min durations and interruption criteria to make WAKE, NREM, REM Episodes,
-% Packets, Microarousals and Microarusals in REM, as defined in 
-% Watson et al 2017. Returns the SleepStateEpisodes in buzcode format
-% along with any detectionparms from initial state scoring. Can save as
-% states.mat file in basePath
-% structures.
+function [SleepStateEpisodes] = episodesFromStates(SleepState,session)
+%EPISODESFROMSTATES Join scored sleep states into episodes, packets and microarousals.
+%
+%   SleepStateEpisodes = ce.sleep.episodesFromStates(SleepState)
+%   SleepStateEpisodes = ce.sleep.episodesFromStates(SleepState,session)
+%
+% Imposes shortest durations and longest interruptions on the WAKE, NREM and REM
+% states to make episodes, NREM packets, microarousals and microarousals in
+% REM, as defined in Watson et al 2016. With a session the result is saved as
+% basename.SleepStateEpisodes.states.mat in session.general.basePath.
 %
 % INPUTS
-%   SleepState  buzcode states.mat structure. 
-%               Expected to have fields:
+%   SleepState  states struct with
 %                   SleepState.ints.NREMstate
 %                   SleepState.ints.WAKEstate
 %                   SleepState.ints.REMstate
-%               Hopefully has fields:
-%                   SleepState.detectorinfo
-%   basePath    (optional) a basepath to save the output
+%               and, when there is one, SleepState.detectorinfo
+%   session     (optional) session struct; given, the result is saved
 % 
 % OUTPUTS
-%	SleepStateEpisodes - Struct array of relatively more processed epochs
-%   with minimum durations and maximum interruptions imposed.  Fields below
-%       .ints.WAKEpisodes  WAKEints inputs with at least [minWAKEEpisodeDuration] 
-%                          long and without interruptions more than [maxWAKEEpisodeInterruption]
-%       .ints.NREMepisodes
-%       .ints.REMepisodes
-%       .ints.NREMpackets
-%       .ints.MAstate
-%       .ints.MAInREM 
-%       .detectorinfo      a structure with detector information
-% 
-
+%	SleepStateEpisodes
+%       .ints.WAKEepisode   WAKE states of at least 20 s, bridging
+%                           interruptions of up to 40 s
+%       .ints.NREMepisode   the same for NREM (interruptions up to 100 s),
+%                           split where REM occurs inside
+%       .ints.REMepisode    the same for REM (interruptions up to 40 s)
+%       .ints.NREMpacket    NREM states of at least 30 s
+%       .ints.MA            microarousals: WAKE states of up to 100 s
+%       .ints.MA_REM        microarousals directly before REM
+%       .detectorinfo       detector information
 %
-% Called in [SleepScoreMaster] and [TheStateEditor "saveStates" & "ReClusterStates_In" functions]  
-% Dan Levenstein & Brendon Watson 2016
+% Called by scoreSleepStates and by SleepScope when states are saved.
+%
+% From Buzcode (StatesToEpisodes). Dan Levenstein & Brendon Watson 2016
 %%
 
 if ~isfield(SleepState.ints,'NREMstate')
@@ -62,11 +61,14 @@ maxWAKEEpisodeInterruption = 40;
 maxNREMEpisodeInterruption = maxMicroarousalDuration;
 maxREMEpisodeInterruption = 40;
 
-detectionparms_episodes = v2struct(minPacketDuration, minWAKEEpisodeDuration,...
-    minNREMEpisodeDuration, minREMEpisodeDuration,...
-    maxMicroarousalDuration,...
-    maxWAKEEpisodeInterruption, maxNREMEpisodeInterruption,...
-    maxREMEpisodeInterruption);
+detectionparms_episodes = struct('minPacketDuration',minPacketDuration,...
+    'minWAKEEpisodeDuration',minWAKEEpisodeDuration,...
+    'minNREMEpisodeDuration',minNREMEpisodeDuration,...
+    'minREMEpisodeDuration',minREMEpisodeDuration,...
+    'maxMicroarousalDuration',maxMicroarousalDuration,...
+    'maxWAKEEpisodeInterruption',maxWAKEEpisodeInterruption,...
+    'maxNREMEpisodeInterruption',maxNREMEpisodeInterruption,...
+    'maxREMEpisodeInterruption',maxREMEpisodeInterruption);
 
 NREMlengths = NREMints(:,2)-NREMints(:,1);
 packetintervals = NREMints(NREMlengths>=minPacketDuration,:);
@@ -75,16 +77,20 @@ WAKElengths = WAKEints(:,2)-WAKEints(:,1);
 MAIntervals = WAKEints(WAKElengths<=maxMicroarousalDuration,:);
 WAKEIntervals = WAKEints(WAKElengths>maxMicroarousalDuration,:);
 
-[episodeintervals{1}] = IDStateEpisode(WAKEints,maxWAKEEpisodeInterruption,minWAKEEpisodeDuration);
-[episodeintervals{2}] = IDStateEpisode(NREMints,maxNREMEpisodeInterruption,minNREMEpisodeDuration);
-[episodeintervals{3}] = IDStateEpisode(REMints,maxREMEpisodeInterruption,minREMEpisodeDuration);
+[episodeintervals{1}] = stateEpisode(WAKEints,maxWAKEEpisodeInterruption,minWAKEEpisodeDuration);
+[episodeintervals{2}] = stateEpisode(NREMints,maxNREMEpisodeInterruption,minNREMEpisodeDuration);
+[episodeintervals{3}] = stateEpisode(REMints,maxREMEpisodeInterruption,minREMEpisodeDuration);
 
 %% Exclude REM from NREM Episodes (ie if the NREM Episode included REM and not just MA)
 OrigNREMEpisodes = episodeintervals{2};%this will be a list of acceptable episodes
 AllNewNREMEpisodes = [];%will populate this list with snippets of interrupted episodds
 
 REMints = sortrows(REMints);
-[~,NREMwRemInside] = InIntervals(REMints(:,1),double(episodeintervals{2}));%NREMs have REM inside
+if isempty(REMints)
+    NREMwRemInside = [];
+else
+    [~,NREMwRemInside] = ce_InIntervals(REMints(:,1),double(episodeintervals{2}));%NREMs have REM inside
+end
 NREMwRemInside(NREMwRemInside == 0) = [];
 badNrem = unique(NREMwRemInside);
 for nix = length(badNrem):-1:1%backwards bc will be cutting out episodes
@@ -92,7 +98,7 @@ for nix = length(badNrem):-1:1%backwards bc will be cutting out episodes
     thisNREMint = episodeintervals{2}(tnrem,:);
     OrigNREMEpisodes(tnrem,:) = [];%delete bad episodes from permanent list
     
-    whichREMinThisNREM = InIntervals(REMints(:,1),thisNREMint);
+    whichREMinThisNREM = ce_InIntervals(REMints(:,1),thisNREMint);
     whichREMinThisNREM = find(whichREMinThisNREM);
     for rix = 1:length(whichREMinThisNREM)%for every REM inside this NREM
         tREM = whichREMinThisNREM(rix);
@@ -110,14 +116,14 @@ episodeintervals{2} = NREMEpisodes;
 
 %% Identify MAs preceeding REM and separate them into MA_REM
 %Find the MA states that are before (or between two) REM states
-[ ~,~,MAInREM,~ ] = FindIntsNextToInts(MAIntervals,REMints);
+[ ~,~,MAInREM,~ ] = intsNextToInts(MAIntervals,REMints);
 %"Real" MAs are those that are not before REM state
 realMA = setdiff(1:size(MAIntervals,1),MAInREM);
 
 MAInREM = MAIntervals(MAInREM,:);
 MAIntervals = MAIntervals(realMA,:);
 
-%% Output: buzcode format
+%% Output
 % Output: SleepStateEpisodes
 SleepStateEpisodes.ints.NREMepisode = episodeintervals{2};
 SleepStateEpisodes.ints.REMepisode = episodeintervals{3};
@@ -125,19 +131,17 @@ SleepStateEpisodes.ints.WAKEepisode = episodeintervals{1};
 SleepStateEpisodes.ints.NREMpacket = packetintervals;
 SleepStateEpisodes.ints.MA = MAIntervals;
 SleepStateEpisodes.ints.MA_REM = MAInREM;
-SleepStateEpisodes.detectorinfo.originaldetectorinfo = SleepState.detectorinfo;
+if isfield(SleepState,'detectorinfo')
+    SleepStateEpisodes.detectorinfo.originaldetectorinfo = SleepState.detectorinfo;
+end
 SleepStateEpisodes.detectorinfo.detectionparms.EpisodeDetectionParms= detectionparms_episodes;
-SleepStateEpisodes.detectorinfo.detectiondate = datestr(now,'yyyy-mm-dd');
+SleepStateEpisodes.detectorinfo.detectiondate = char(datetime('now','Format','yyyy-MM-dd'));
 
 
 %% Save
-
-%Saving SleepStateEpisodes (most interpreted/processed) - bzStyle
-if exist('basePath','var')
-    baseName = bz_BasenameFromBasepath(basePath);
-    bz_sleepstateepisodespath = fullfile(basePath,[baseName,'.SleepStateEpisodes.states.mat']);
-    save(bz_sleepstateepisodespath,'SleepStateEpisodes');
+if exist('session','var') && ~isempty(session)
+    filename = fullfile(session.general.basePath,[session.general.name,'.SleepStateEpisodes.states.mat']);
+    save(filename,'SleepStateEpisodes');
 end
 
-
-
+end

@@ -1,9 +1,9 @@
-function [ INT,IDX_new ] = bz_IDXtoINT( IDX ,varargin)
-%bz_IDXtoINT(IDX) Converts state indices to state on/offsets
+function [ INT,IDX_new ] = idxToInts( IDX ,varargin)
+%ce.sleep.idxToInts(IDX) Converts state indices to state on/offsets
 %
 %INPUT
 %   IDX:    structure with fields:  IDX.statenames
-%           (see buzcode wiki)      IDX.states
+%                                   IDX.states
 %                                   IDX.timestamps
 %           -or-
 %           [len x 1] vector of state indices, where states are identified by
@@ -28,6 +28,7 @@ function [ INT,IDX_new ] = bz_IDXtoINT( IDX ,varargin)
 %           -or-
 %           structure with fields: INT.NAMEstate
 %
+% From Buzcode (bz_IDXtoINT).
 %DLevenstein 2015-16
 %%
 p = inputParser;

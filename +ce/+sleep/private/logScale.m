@@ -1,5 +1,5 @@
-function [] = LogScale_ss( whichaxis,logbase)
-%LogScale(whichaxis,logbase) renames the tick labels on your axes for a
+function [] = logScale( whichaxis,logbase)
+%logScale(whichaxis,logbase) renames the tick labels on your axes for a
 %logarithmically scaled variable.
 %
 %INPUT
@@ -8,8 +8,9 @@ function [] = LogScale_ss( whichaxis,logbase)
 %
 %EXAMPLE
 %   plot(log10(Xvals),Yvals)
-%   LogScale('x',10)
+%   logScale('x',10)
 %
+% From Buzcode (LogScale_ss).
 %DLevenstein 2015
 %%
 

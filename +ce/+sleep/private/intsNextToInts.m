@@ -1,5 +1,5 @@
-function [ ints1,ints2,ints1idx,ints2idx ] = FindIntsNextToInts(ints1,ints2,tol)
-%[ints1,ints2,ints1idx,ints2idx] = FindIntsNextToInts(ints1,ints2,tol) 
+function [ ints1,ints2,ints1idx,ints2idx ] = intsNextToInts(ints1,ints2,tol)
+%[ints1,ints2,ints1idx,ints2idx] = intsNextToInts(ints1,ints2,tol) 
 %returns only the intervals from the sets ints1 and ints2 such that an 
 %interval from ints1 is directly preceeding an interval from ints2, with 
 %the option of allowing for some time delay tolerance.
@@ -11,6 +11,7 @@ function [ ints1,ints2,ints1idx,ints2idx ] = FindIntsNextToInts(ints1,ints2,tol)
 %   tol             time tolerance
 %
 %Last Updated: 11/20/15
+% From Buzcode (FindIntsNextToInts).
 %DLevenstein
 %%
 if isempty(ints1) || isempty(ints2)

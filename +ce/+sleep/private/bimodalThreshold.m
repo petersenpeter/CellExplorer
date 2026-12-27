@@ -1,5 +1,5 @@
-function [thresh,cross,bihist,diptest,overthresh] = bz_BimodalThresh(bimodaldata,varargin)
-%[thresh,cross,bihist,diptest,overthresh] = bz_BimodalThresh(bimodaldata) 
+function [thresh,cross,bihist,diptest,overthresh] = bimodalThreshold(bimodaldata,varargin)
+%[thresh,cross,bihist,diptest,overthresh] = bimodalThreshold(bimodaldata) 
 %takes bimodal time series data, calculates the threshold between the modes
 %(i.e. UP vs DOWN states), and returns the crossing times (i.e. UP/DOWN onset/offset times)
 %
@@ -14,10 +14,8 @@ function [thresh,cross,bihist,diptest,overthresh] = bz_BimodalThresh(bimodaldata
 %       'maxhistbins' Maximum number of hist bins to try before giving up
 %       'startbins'  minimum number of hist bins (initial hist)
 %       'setthresh'     set your own threshold
-%       'diptest'   (true/false) use hardigans dip test for bimodality
-%                   (default: true)
+%       'diptest'   accepted and ignored: the dip test is not run here
 %       '0Inf'      include 0 and inf as the start/end (default:false)
-%       'pcheck'    only calculate bimodality if p<0.05 for HDT
 %
 %OUTPUS
 %   thresh          threshold
@@ -27,9 +25,10 @@ function [thresh,cross,bihist,diptest,overthresh] = bz_BimodalThresh(bimodaldata
 %   bihist
 %       .bins       bin centers
 %       .hist       counts
-%   diptest
-%       .dip             hartigans dip test statistic
-%       .p              p value for bimodal distribution
+%   diptest         empty (kept for the order of the outputs)
+%
+% From Buzcode (bz_BimodalThresh). The bootstrapped dip test of the original is
+% left out: the sleep scoring always switched it off.
 %
 %DLevenstein Spring 2016
 %-Updated Spring 2017 to include Schmidt trigger, maxthresh
@@ -42,7 +41,6 @@ Schmidt = false;
 maxhistbins = 25;
 SETTHRESH = false;
 starthistbins = 10;
-DIPTEST = true;
 ZINF = false;
 
 %Replace this with inputparser
@@ -60,29 +58,12 @@ for i = 1:length(varargin)
             thresh = varargin{i+1};
             SETTHRESH = true;
         case 'diptest'
-            DIPTEST = varargin{i+1}; 
         case '0inf'
             ZINF = varargin{i+1}; 
-        case 'pcheck'
-            pcheck = varargin{i+1}; 
     end
 end
 
-%Run hartigansdiptest for bimodality
-if DIPTEST
-    nboot = 500; %number of times for bootstrapped significance
-    [diptest.dip, diptest.p_value]=hartigansdipsigniftest(bimodaldata,nboot);
-
-    if diptest.p_value>0.05 && pcheck %add option to bipass this
-        display('Dip test says: not bimodal')
-        cross.upints = []; cross.downints = []; thresh=nan; 
-        overthresh = nan(size(bimodaldata));
-        [bihist.hist,bihist.bins]= hist(bimodaldata,starthistbins);
-        return
-    end
-else
-    diptest = [];
-end
+diptest = [];
 
 %Remove data over the threshold... this is klugey
 %overmax = bimodaldata>=maxthresh;
@@ -98,7 +79,7 @@ while numpeaks ~=2
     numbins = numbins+1;
     numpeaks = length(LOCS);
     if numbins==maxhistbins && ~SETTHRESH
-        display('Unable to find trough')
+        disp('Unable to find trough')
     	cross.upints = []; cross.downints = []; thresh=nan;
         overthresh = nan(size(bimodaldata));
         return
@@ -113,7 +94,7 @@ if ~SETTHRESH
 end
 
 if thresh>maxthresh 
-        display('Threshold over max')
+        disp('Threshold over max')
     	cross.upints = []; cross.downints = []; thresh=nan;
         overthresh = nan(size(bimodaldata));
         return
@@ -228,7 +209,7 @@ end
 cross.upints = [upforup downforup];
 cross.downints = [downfordown upfordown];
 
-overthresh = bz_INTtoIDX({cross.downints,cross.upints},'length',length(bimodaldata))-1;
+overthresh = ce.sleep.intsToIdx({cross.downints,cross.upints},'length',length(bimodaldata))-1;
 overthresh(overthresh==-1) = nan;
 overthresh = logical(overthresh);
 

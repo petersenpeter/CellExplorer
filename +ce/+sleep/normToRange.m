@@ -1,5 +1,5 @@
-function [ normdata ] = bz_NormToRange(data,range,databounds)
-%[ normdata ] = bz_NormToRange(data,range,databounds) normalizes some data to
+function [ normdata ] = normToRange(data,range,databounds)
+%[ normdata ] = ce.sleep.normToRange(data,range,databounds) normalizes some data to
 %fit in some range.
 %
 %INPUTS
@@ -12,6 +12,7 @@ function [ normdata ] = bz_NormToRange(data,range,databounds)
 %OUTPUTS
 %   normdata    normalized data
 %
+% From Buzcode (bz_NormToRange).
 %DLevenstein 2019
 %%
 if isempty(data); normdata = []; return; end

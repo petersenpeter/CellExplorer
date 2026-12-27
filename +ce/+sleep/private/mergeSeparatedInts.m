@@ -1,11 +1,12 @@
-function [ ints ] = MergeSeparatedInts( ints,minseparation )
-%[ ints ] = MergeSeparatedInts( ints,minseparation ) merges close or
+function [ ints ] = mergeSeparatedInts(ints,minseparation)
+%[ ints ] = mergeSeparatedInts(ints,minseparation) merges close or
 %overlapping intervals with a minimum separation.
 %
 %INPUT
 %   ints            (n_ints x 2) matrix of interval start and end times
 %   minseparation   merge ints separated by less than or equal to min
 %
+% From Buzcode (MergeSeparatedInts_ss).
 %DLevenstein 2016
 
 %% Test

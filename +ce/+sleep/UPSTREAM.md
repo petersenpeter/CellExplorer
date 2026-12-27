@@ -25,37 +25,60 @@ licence, not under CellExplorer's BSD 3-Clause licence. A copy of the GPL is in 
 
 ## Files
 
+Paths are relative to the root of CellExplorer and of Buzcode.
+
 | File in CellExplorer | File in Buzcode |
 |---|---|
-| `SleepScope.m` (repository root) | `GUITools/TheStateEditor/TheStateEditor.m` |
-| `scoreSleepStates.m` (repository root) | `detectors/detectStates/SleepScoreMaster/SleepScoreMaster.m` |
-| `ClusterStates_DetermineStates.m` | `detectors/detectStates/SleepScoreMaster/ClusterStates_DetermineStates.m` |
-| `ClusterStates_GetMetrics.m` | `detectors/detectStates/SleepScoreMaster/ClusterStates_GetMetrics.m` |
-| `ClusterStates_MakeFigure.m` | `detectors/detectStates/SleepScoreMaster/ClusterStates_MakeFigure.m` |
-| `PickSWTHChannel.m` | `detectors/detectStates/SleepScoreMaster/PickSWTHChannel.m` |
-| `StatesToEpisodes.m` | `detectors/detectStates/SleepScoreMaster/StatesToEpisodes.m` |
-| `IDStateEpisode.m` | `detectors/detectStates/SleepScoreMaster/IDStateEpisode.m` |
-| `LogScale_ss.m` | `detectors/detectStates/SleepScoreMaster/private/LogScale_ss.m` |
-| `MergeSeparatedInts_ss.m` | `detectors/detectStates/SleepScoreMaster/private/MergeSeparatedInts_ss.m` |
-| `bz_PowerSpectrumSlope.m` | `analysis/lfp_general/bz_PowerSpectrumSlope.m` |
-| `bz_BimodalThresh.m` | `utilities/bz_BimodalThresh.m` |
-| `bz_hartigansdiptest.m` | `utilities/bz_hartigansdiptest.m` |
-| `bz_IDXtoINT.m` | `utilities/bz_IDXtoINT.m` |
-| `bz_INTtoIDX.m` | `utilities/bz_INTtoIDX.m` |
-| `bz_NormToRange.m` | `visualization/bz_NormToRange.m` |
-| `NormToInt.m` | `utilities/NormToInt.m` |
-| `FindIntsNextToInts.m` | `utilities/FindIntsNextToInts.m` |
-| `weights/*` | `detectors/detectStates/SleepScoreMaster/ScoringParameters/*` |
-| `LICENSE` | `LICENSE` |
+| `SleepScope.m` | `GUITools/TheStateEditor/TheStateEditor.m` |
+| `scoreSleepStates.m` | `detectors/detectStates/SleepScoreMaster/SleepScoreMaster.m` |
+| `+ce/+sleep/pickChannels.m` | `detectors/detectStates/SleepScoreMaster/PickSWTHChannel.m` |
+| `+ce/+sleep/stateMetrics.m` | `detectors/detectStates/SleepScoreMaster/ClusterStates_GetMetrics.m` |
+| `+ce/+sleep/determineStates.m` | `detectors/detectStates/SleepScoreMaster/ClusterStates_DetermineStates.m` |
+| `+ce/+sleep/summaryFigures.m` | `detectors/detectStates/SleepScoreMaster/ClusterStates_MakeFigure.m` |
+| `+ce/+sleep/episodesFromStates.m` | `detectors/detectStates/SleepScoreMaster/StatesToEpisodes.m` |
+| `+ce/+sleep/private/stateEpisode.m` | `detectors/detectStates/SleepScoreMaster/IDStateEpisode.m` |
+| `+ce/+sleep/private/logScale.m` | `detectors/detectStates/SleepScoreMaster/private/LogScale_ss.m` |
+| `+ce/+sleep/private/mergeSeparatedInts.m` | `detectors/detectStates/SleepScoreMaster/private/MergeSeparatedInts_ss.m` |
+| `+ce/+sleep/private/bimodalThreshold.m` | `utilities/bz_BimodalThresh.m` |
+| `+ce/+sleep/private/hartigansDipTest.m` | `utilities/bz_hartigansdiptest.m` |
+| `+ce/+sleep/private/modifiedZscore.m` | `utilities/NormToInt.m` |
+| `+ce/+sleep/private/intsNextToInts.m` | `utilities/FindIntsNextToInts.m` |
+| `+ce/+sleep/idxToInts.m` | `utilities/bz_IDXtoINT.m` |
+| `+ce/+sleep/intsToIdx.m` | `utilities/bz_INTtoIDX.m` |
+| `+ce/+sleep/normToRange.m` | `visualization/bz_NormToRange.m` |
+| `+ce/+lfp/powerSpectrumSlope.m` | `analysis/lfp_general/bz_PowerSpectrumSlope.m` |
+| `+ce/+sleep/weights/*` | `detectors/detectStates/SleepScoreMaster/ScoringParameters/*` |
+| `+ce/+sleep/LICENSE` | `LICENSE` |
 
-## State of the import
+`+ce/+lfp/load.m` is written for CellExplorer and takes the place of `io/bz_GetLFP.m`. The muscle tone signal
+comes from `calc_CellMetrics/ce_EMGFromLFP.m`, CellExplorer's earlier port of `detectors/bz_EMGFromLFP.m`.
 
-The first commit holds these files exactly as they are in Buzcode, so that every later change shows in the
-history. Two things differ from Buzcode in that commit:
+## History of the import
+
+The first commit of these files (`f338021`) holds them exactly as they are in Buzcode, under their Buzcode
+names, so that every later change shows in the history. Two things differ from Buzcode in that commit:
 
 - The two entry points have their new file names. Their contents are unchanged.
 - `SleepScope.m` leaves out lines 5720–6681 of `TheStateEditor.m`: a copy of `findpeaks` and
   `chkinputdatatype` from the MathWorks Signal Processing Toolbox, which the editor does not call.
 
-In that first commit the code still depends on Buzcode and on the `sessionInfo` metadata, and does not run
-from CellExplorer alone.
+## What was changed for CellExplorer
+
+The scoring pipeline (`scoreSleepStates` and `ce.sleep`):
+
+- Metadata comes from the CellExplorer session struct, not from `sessionInfo` or the `.xml` file. Bad
+  channels are those tagged `Bad` in the session.
+- Channels are numbered from 1 in arguments and in the new fields `SWchannel` and `THchannel`. The fields
+  `SWchanID` and `THchanID` are still written, numbered from 0, so that Buzcode can read the files.
+- Files are named after `session.general.name`, which need not be the name of the folder.
+- No Buzcode function is needed. `findpeaks` is the one of the Signal Processing Toolbox.
+- Removed: the `'savedir'` option (only one of the files followed it), the accelerometer motion source (its
+  function is not in Buzcode), tagging the picked channels in the metadata, the bootstrapped dip test of
+  `bz_BimodalThresh`, and the wavelet, saving and figure options of `bz_PowerSpectrumSlope`.
+- Fixed: figures are closed after saving, `'savebool',false` saves nothing, and a `SleepScoreLFP` file
+  sampled at any whole multiple of 250 Hz is accepted.
+- The time windows of the spectrum slope no longer depend on memory contents: Buzcode hands single
+  timestamps to a compiled search that reads doubles (`InIntervals`), which reads past the end of the
+  array. `ce_InIntervals` now converts its input.
+
+`SleepScope.m` is not adapted yet: it still depends on Buzcode.

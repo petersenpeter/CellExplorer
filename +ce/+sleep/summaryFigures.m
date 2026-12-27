@@ -1,24 +1,65 @@
-function ClusterStates_MakeFigure(SleepState,basePath,noprompts) 
-
-
-%Check needed here if Sleep state has the right stuff
-v2struct(SleepState.detectorinfo.detectionparms.SleepScoreMetrics)
-v2struct(SleepState.detectorinfo.StatePlotMaterials)
-v2struct(SleepState.detectorinfo.detectionparms.SleepScoreMetrics.histsandthreshs)
-
+function summaryFigures(SleepState,session,showFigures)
+%SUMMARYFIGURES Save the three figures that summarize a sleep state scoring.
 %
-states = {SleepState.ints.WAKEstate,SleepState.ints.NREMstate,SleepState.ints.REMstate};
-EMG = motiondata;
+%   ce.sleep.summaryFigures(SleepState,session)
+%   ce.sleep.summaryFigures(SleepState,session,true)    also leave them on screen
+%
+% The figures are saved as jpeg files in the folder StateScoreFigures of the
+% session:
+%   basename_SSResults      spectrograms, states and the three scoring signals
+%   basename_SSCluster2D    histograms and thresholds, and the signals in pairs
+%   basename_SSCluster3D    the three signals against each other
+%
+%INPUTS
+%   SleepState      states struct from scoreSleepStates, with its detectorinfo
+%   session         session struct
+%   showFigures     (default: false) keep the figures open and visible
+%
+% From Buzcode (ClusterStates_MakeFigure). DLevenstein and BWatson.
 
-%%
+if ~exist('showFigures','var') || isempty(showFigures)
+    showFigures = false;
+end
+if showFigures
+    visible = 'on';
+else
+    visible = 'off';
+end
+
+metrics = SleepState.detectorinfo.detectionparms.SleepScoreMetrics;
+materials = SleepState.detectorinfo.StatePlotMaterials;
+hat = metrics.histsandthreshs;
+
+broadbandSlowWave = metrics.broadbandSlowWave;
+thratio = metrics.thratio;
+EMG = metrics.motiondata;
+t_clus = metrics.t_clus;
+swFFTfreqs = materials.swFFTfreqs;
+swFFTspec = materials.swFFTspec;
+thFFTfreqs = materials.thFFTfreqs;
+thFFTspec = materials.thFFTspec;
+swhist = hat.swhist; swhistbins = hat.swhistbins; swthresh = hat.swthresh;
+MotionHist = hat.MotionHist; MotionHistBins = hat.MotionHistBins; MotionThresh = hat.MotionThresh;
+THhist = hat.THhist; THhistbins = hat.THhistbins; THthresh = hat.THthresh;
+
+states = {zeros(0,2),zeros(0,2),zeros(0,2)};
+statefields = {'WAKEstate','NREMstate','REMstate'};
+for ss = 1:3
+    if isfield(SleepState.ints,statefields{ss})
+        states{ss} = SleepState.ints.(statefields{ss});
+    end
+end
+
+recordingname = session.general.name;
+
 %Figure locations
-figloc = [fullfile(basePath,'StateScoreFigures'),'/'];
+figloc = fullfile(session.general.basePath,'StateScoreFigures');
 if ~exist(figloc,'dir')
     mkdir(figloc)
 end
 
 %% Figure
-[zFFTspec,mu,sig] = zscore(log10(swFFTspec)');
+[~,mu,sig] = zscore(log10(swFFTspec)');
 if sum(isinf(log10(thFFTspec(:))))==0
     [~,mu_th,sig_th] = zscore(log10(thFFTspec)');
 else %For Theta over PSS (ThIRASA)
@@ -26,16 +67,13 @@ else %For Theta over PSS (ThIRASA)
 end
 
 viewwin  =[t_clus(1) t_clus(end)];
-%viewwin  =[32000 34000];
-%viewwin=[9000 11000];
-clusterfig = figure('visible','off');
+clusterfig = figure('visible',visible);
 	subplot(8,1,[1:2])
         imagesc(t_clus,log2(swFFTfreqs),log10(swFFTspec))
         axis xy
         set(gca,'YTick',(log2([1 2 4 8 16 32 64 128])))
         set(gca,'YTickLabel',{'1','2','4','8','16','32','64','128'})
-        % clim([3.5 6.5])
-        clim(double([min(mu)-1.5*max(sig) max(mu)+1.5*max(sig)]))
+        caxis(double([min(mu)-1.5*max(sig) max(mu)+1.5*max(sig)]))
         xlim(viewwin)
         colorbar('east')
         ylim([log2(swFFTfreqs(1)) log2(swFFTfreqs(end))+0.2])
@@ -48,8 +86,7 @@ clusterfig = figure('visible','off');
         axis xy
         set(gca,'YTick',(log2([1 2 4 8 16 32 64 128])))
         set(gca,'YTickLabel',{'1','2','4','8','16','32','64','128'})
-        % clim([3.5 6.5])
-        clim(double([min(mu_th)-1.5*max(sig_th) max(mu_th)+1.5*max(sig_th)]))
+        caxis(double([min(mu_th)-1.5*max(sig_th) max(mu_th)+1.5*max(sig_th)]))
         xlim(viewwin)
         % colorbar('east')
         ylim([log2(thFFTfreqs(1)) log2(thFFTfreqs(end))+0.2])
@@ -98,13 +135,13 @@ clusterfig = figure('visible','off');
         xlim(viewwin)
         xlabel('t (s)')
         
-	saveas(clusterfig,[figloc,recordingname,'_SSResults'],'jpeg')
+	saveas(clusterfig,fullfile(figloc,[recordingname,'_SSResults']),'jpeg')
         
 
         
 %% Figure: Split REM/Arousal  
 if ~isfield(SleepState,'idx')
-    SleepState.idx = bz_INTtoIDX(SleepState.ints,'statenames',{'WAKE','','NREM','','REM'});
+    SleepState.idx = ce.sleep.intsToIdx(SleepState.ints,'statenames',{'WAKE','','NREM','','REM'});
 end
 %Get state at clustering timestamps
 IDX = interp1(SleepState.idx.timestamps,SleepState.idx.states,t_clus,'nearest');
@@ -112,11 +149,7 @@ IDX = interp1(SleepState.idx.timestamps,SleepState.idx.states,t_clus,'nearest');
 %overSW = (broadbandSlowWave >swthresh);
 %NREMtimes = IDX==3;
 
-if noprompts
-    figure('visible','off');
-else
-    figure
-end
+cluster2dfig = figure('visible',visible);
 	subplot(3,2,1)
         hold on
         bar(swhistbins(swhistbins>swthresh),swhist(swhistbins>swthresh),'FaceColor','b','barwidth',0.9,'linewidth',1)
@@ -170,8 +203,7 @@ end
         plot(THthresh*[1 1],MotionThresh*[0 1],'r','LineWidth',1)
         plot([0 1],MotionThresh*[1 1],'r','LineWidth',1)
 
-saveas(gcf,[figloc,recordingname,'_SSCluster2D'],'jpeg')
-%saveas(gcf,['/Users/dlevenstein/Code Library/SleepScoreDevelopment/StateScoreFigures/','ThetaEMGExample'],'jpeg')
+saveas(cluster2dfig,fullfile(figloc,[recordingname,'_SSCluster2D']),'jpeg')
 %% Figure: Clustering
 colormat = [[0 0 0];[nan nan nan];[0 0 1];[nan nan nan];[1 0 0];[nan nan nan]];
 if any(IDX==0) || any(isnan(IDX)) %not sure why this was here.... but here we are
@@ -179,13 +211,9 @@ if any(IDX==0) || any(isnan(IDX)) %not sure why this was here.... but here we ar
 end
 coloridx = colormat(IDX,:);
 
-if noprompts
-    figure('visible','off');
-else
-    figure
-end
+cluster3dfig = figure('visible',visible);
     subplot(1,3,[2,3])
-        hold all
+        hold on
         scatter3(broadbandSlowWave,thratio,EMG,1,coloridx,'filled')
         %rotate3d
         view(133.7,18.8);
@@ -211,65 +239,10 @@ end
         xlabel('Theta')
         title('Step 3: Theta for REM')
         
-	saveas(gcf,[figloc,recordingname,'_SSCluster3D'],'jpeg')
-%saveas(gcf,['/Users/dlevenstein/Code Library/SleepScoreDevelopment/StateScoreFigures/','clust'],'jpeg')    
-  %% Figure: Duration Distributions
-%   Wstateintervalss = stateintervals{1};
-%   Wlengths = Wstateintervalss(:,2)-Wstateintervalss(:,1);
-%   Sstateintervalss = stateintervals{2};
-%   Slengths = Sstateintervalss(:,2)-Sstateintervalss(:,1);
-%   Rstateintervalss = stateintervals{3};
-%   Rlengths = Rstateintervalss(:,2)-Rstateintervalss(:,1);
-%   
-%   figure
-%     subplot(2,3,1)
-%         hist(log10(Wlengths),10)
-%         set(gca,'XTick',0:3)
-%         set(gca,'XTickLabel',10.^[0:3])
-%         xlabel('Duration (s)')
-%         title('Wake stateintervalserval Durations')
-%     subplot(2,3,2)
-%         hist(log10(Slengths),10)
-%         set(gca,'XTick',0:3)
-%         set(gca,'XTickLabel',10.^[0:3])
-%         xlabel('Duration (s)')
-%         title('SWS stateintervalserval Durations')
-%     subplot(2,3,3)
-%         hist(log10(Rlengths),10)
-%         set(gca,'XTick',0:3)
-%         set(gca,'XTickLabel',10.^[0:3])
-%         xlabel('Duration (s)')
-%         title('REM stateintervalserval Durations')
-%     subplot(2,3,4)
-%         plot(log10(Wlengths(1:end-1)),log10(Wlengths(2:end)),'.')
-%         set(gca,'YTick',0:3)
-%         set(gca,'YTickLabel',10.^[0:3])
-%         set(gca,'XTick',0:3)
-%         set(gca,'XTickLabel',10.^[0:3])
-%         xlabel('stateintervalserval n Duration')
-%         ylabel('stateintervalserval n+1 Duration')
-%         title('Wake stateintervalserval Durations')
-%     subplot(2,3,5)
-%         plot(log10(Slengths(1:end-1)),log10(Slengths(2:end)),'.')
-%         set(gca,'YTick',0:3)
-%         set(gca,'YTickLabel',10.^[0:3])
-%         set(gca,'XTick',0:3)
-%         set(gca,'XTickLabel',10.^[0:3])
-%         xlabel('stateintervalserval n Duration')
-%         ylabel('stateintervalserval n+1 Duration')
-%         title('SWS stateintervalserval Durations')
-%     subplot(2,3,6)
-%         plot(log10(Rlengths(1:end-1)),log10(Rlengths(2:end)),'.')
-%         set(gca,'YTick',0:3)
-%         set(gca,'YTickLabel',10.^[0:3])
-%         set(gca,'XTick',0:3)
-%         set(gca,'XTickLabel',10.^[0:3])
-%         xlabel('stateintervalserval n Duration')
-%         ylabel('stateintervalserval n+1 Duration')
-%         title('REM stateintervalserval Durations')
-%         
-%         saveas(gcf,[figloc,recordingname,'_stateintervalsdur'],'jpeg')
-% %         
-%     
+	saveas(cluster3dfig,fullfile(figloc,[recordingname,'_SSCluster3D']),'jpeg')
 
- end
+if ~showFigures
+    close([clusterfig,cluster2dfig,cluster3dfig])
+end
+
+end

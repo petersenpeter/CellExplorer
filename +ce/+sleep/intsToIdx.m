@@ -1,5 +1,5 @@
-function [ IDX,timestamps ] = bz_INTtoIDX(INT,varargin)
-%[IDX] = bz_INTtoIDX(INT) Converts state on/offsets to vector of indices
+function [ IDX,timestamps ] = intsToIdx(INT,varargin)
+%[IDX] = ce.sleep.intsToIdx(INT) Converts state on/offsets to vector of indices
 %
 %INPUT
 %   INT:    {nstates} cell array of [nintervals x 2] start and end times.
@@ -17,10 +17,11 @@ function [ IDX,timestamps ] = bz_INTtoIDX(INT,varargin)
 %           integers starting from 1, 0 are unmarked.
 %           -or-
 %           structure with fields:  IDX.statenames
-%           (see buzcode wiki)      IDX.states
+%                                   IDX.states
 %                                   IDX.timestamps
 %   timestamps
 %
+% From Buzcode (bz_INTtoIDX).
 %DLevenstein 2015
 %Updated 2018 for buzcode
 %% DEV
