@@ -150,6 +150,12 @@ The editor (`SleepScope`):
   the seconds of high motion set aside as wake first), after which each cluster is given a state. The
   thresholds window can show its two planes as densities too. `ce.sleep.compareStates` compares two
   scorings. These are new in CellExplorer, not from Buzcode.
+- The active time, and the LFP around it, change only when a time is pointed at (a click, a step of a
+  second with Shift and an arrow, the time box, a change of state, an event). Arrows, paging, the wheel, a
+  drag of the view, the scrollbar and the window length move the view and leave it. In TheStateEditor the
+  LFP followed the middle of the view.
+- The scroll wheel zooms as in CellExplorer and NeuroScope2: the time under the pointer stays under it
+  (before, the view was centred on the pointer at each step).
 - The keys `,` and `.` (and two buttons) go to the previous and the next change of state. The zoom mode of
   the key Z is gone: the scroll wheel zooms.
 - The window opens maximized and as it was closed last (`StateView` in `basename.eegstates.mat`); the panel

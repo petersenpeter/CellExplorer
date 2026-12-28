@@ -4,7 +4,7 @@ title: SleepScope
 parent: Graphical interfaces
 nav_order: 5
 ---
-# SleepScope - sleep scoring and curation of sleep states
+# SleepScope
 {: .no_toc}
 
 CellExplorer scores sleep states (wake, NREM and REM) from the LFP of a session with `scoreSleepStates`, and shows them in `SleepScope`, a graphical interface where the scoring is inspected and edited against spectrograms, a motion signal, the LFP and other data of the session.
@@ -143,11 +143,14 @@ The title of the window has a star while there are changes that are not saved.
 
 ## Mouse and keyboard shortcuts
 
+The active time changes only when a time is pointed at: a click, a step of one second, the time box, a change of state or an event. Moving or zooming the view leaves it, and the LFP, where they are.
+
 | Mouse | Action |
 |:------|:-------|
 | Click | Center the view on the click: that time becomes the active time, and the LFP is shown around it |
+| Double click | Show the whole recording again |
 | Drag | Move the view (the spectrograms or the LFP, whichever is under the pointer). While a state is added: mark its time |
-| Scroll wheel | Zoom in or out around the pointer. Over the LFP: show more or less time |
+| Scroll wheel | Zoom in or out; the time under the pointer stays where it is. Over the LFP: show more or less time |
 | Click in the state bar | Select the epoch under the pointer |
 
 | Key | Action |

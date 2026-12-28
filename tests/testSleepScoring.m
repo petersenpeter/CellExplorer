@@ -416,6 +416,31 @@ FO = guidata(fig);
 verifyEqual(t,get(T.lines(3),'Value'),mean(upwards),'AbsTol',1e-9); verifyEqual(t,get(T.lines(1),'Value'),automatic.swthresh,'AbsTol',1e-12);
 verifyEqual(t,get(T.planeLines(2),'XData'),[across(1) automatic.swthresh],'AbsTol',1e-12); %the EMG decides at the left of the slow wave threshold only
 quiet(@() key(fig,struct('Key','u')));
+% At the height of the slow wave line, far above the EMG line, a press takes the slow wave threshold
+set(T.fig,'CurrentPoint',[place(1) + (automatic.swthresh - across(1))/diff(across)*place(3), place(2) + 0.9*place(4)]);
+quiet(@() pressed(T.fig,[]));
+set(T.fig,'CurrentPoint',[place(1) + (automatic.swthresh - 0.07 - across(1))/diff(across)*place(3), place(2) + 0.9*place(4)]);
+quiet(@() dragged(T.fig,[])); quiet(@() released(T.fig,[]));
+verifyEqual(t,get(T.lines(1),'Value'),automatic.swthresh - 0.07,'AbsTol',1e-6); verifyEqual(t,get(T.lines(3),'Value'),automatic.MotionThresh,'AbsTol',1e-12);
+quiet(@() key(fig,struct('Key','u')));
+% In the plane of theta: its line, under that of the EMG, and the EMG line elsewhere
+place = get(T.planes(2),'Position'); across = get(T.planes(2),'XLim'); upwards = get(T.planes(2),'YLim');
+low = place(2) + 0.5*(automatic.MotionThresh - upwards(1))/diff(upwards)*place(4); %halfway up to the EMG line
+set(T.fig,'CurrentPoint',[place(1) + (automatic.THthresh - across(1))/diff(across)*place(3), low]);
+quiet(@() pressed(T.fig,[]));
+set(T.fig,'CurrentPoint',[place(1) + (automatic.THthresh - 0.1 - across(1))/diff(across)*place(3), low]);
+quiet(@() dragged(T.fig,[])); quiet(@() released(T.fig,[]));
+FO = guidata(fig);
+verifyEqual(t,get(T.lines(2),'Value'),automatic.THthresh - 0.1,'AbsTol',1e-6); verifyEqual(t,get(T.lines(3),'Value'),automatic.MotionThresh,'AbsTol',1e-12);
+verifySubstring(t,get(FO.actionDisp,'String'),'Theta threshold');
+verifyEqual(t,get(T.planeLines(3),'XData'),(automatic.THthresh - 0.1)*[1 1],'AbsTol',1e-6);
+quiet(@() key(fig,struct('Key','u')));
+set(T.fig,'CurrentPoint',[place(1) + 0.1*place(3), place(2) + (automatic.MotionThresh - upwards(1))/diff(upwards)*place(4)]);
+quiet(@() pressed(T.fig,[]));
+set(T.fig,'CurrentPoint',[place(1) + 0.1*place(3), place(2) + 0.6*place(4)]);
+quiet(@() dragged(T.fig,[])); quiet(@() released(T.fig,[]));
+verifyEqual(t,get(T.lines(3),'Value'),upwards(1) + 0.6*diff(upwards),'AbsTol',1e-9); verifyEqual(t,get(T.lines(2),'Value'),automatic.THthresh,'AbsTol',1e-12);
+quiet(@() key(fig,struct('Key','u')));
 % Without 'Sticky' a threshold has one level, and the states flicker more
 set(T.stickyBoxes(1),'Value',0); unstick = get(T.stickyBoxes(1),'Callback');
 quiet(@() unstick(T.stickyBoxes(1),[]));

@@ -62,7 +62,8 @@ function SleepScope(varargin)
 %
 % From Buzcode, where this is TheStateEditor: created by Andres Grosmark at
 % Gyuri Buzsaki's lab, 12/2012, with improvements by Brendon Watson and Dan
-% Levenstein. Adapted to CellExplorer and its session metadata.
+% Levenstein. Adapted to CellExplorer and its session metadata and UI
+% refreshed by Peter Petersen in 2026.
 %
 % Licence: GNU General Public License v3, as Buzcode (see +ce/+sleep/LICENSE).
 
@@ -1999,7 +2000,7 @@ ink = [0.25 0.25 0.25];
 paper = get(FO.fig,'Color');
 switch FO.currAction
     case 'Browse'
-        text = 'Browse: click to go to a time, drag to move the view, scroll to zoom';
+        text = 'Browse: click to go to a time, drag to move the view, scroll to zoom, double click for all';
     case 'Add'
         if FO.currentState == 0
             text = 'Remove states: drag over them, or click the two bounds';
@@ -2073,12 +2074,10 @@ end
 
 
 function FO = moveView(FO,fraction)
-% Moves the view by a fraction of its width, with the LFP when that is shown
+% Moves the view by a fraction of its width. The active time stays where it
+% is: it changes only when a time is pointed at.
 xl = get(FO.sax{1}, 'XLim');
 FO = setView(FO,xl + fraction*diff(xl));
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO);
-end
 end
 
 
@@ -2103,13 +2102,16 @@ end
 
 
 function FO = updateEEG(FO,varargin)
-% Draws the LFP around a time (default: the middle of the view)
+% Draws the LFP around a time, which becomes the active time. Without a time:
+% around the active time, or the middle of the view when there is none yet.
 eeg = getappdata(FO.fig,'eeg');
 eegX = (1:length(eeg{1}))/(FO.eegFS/FO.downsample);
-if isempty(varargin)
-    pos = mean(get(FO.sax{1}, 'XLim'));
-else
+if ~isempty(varargin)
     pos = varargin{1};
+elseif isfield(FO,'activeTime') && ~isempty(FO.activeTime)
+    pos = FO.activeTime;
+else
+    pos = mean(get(FO.sax{1}, 'XLim'));
 end
 
 low = pos - FO.eegDisplaySeconds/2;
@@ -2177,6 +2179,16 @@ if kind > 0 %a threshold of the scoring: a drag moves it, and the states are sco
 end
 press.region = pointerRegion(FO,c);
 if isempty(press.region)
+    return
+end
+% A double click while browsing shows the whole recording again, as in
+% NeuroScope2. (While a state or an event is set, two quick clicks are two clicks.)
+if strcmp(get(FO.fig,'SelectionType'),'open') && strcmp(press.region,'main') && strcmp(FO.currAction,'Browse')
+    setappdata(FO.fig,'press',[]);
+    FO = setView(FO,FO.lims);
+    FO = setStatus(FO,'The whole recording is shown');
+    FO = UpdateGUI(FO);
+    guidata(FO.fig,FO);
     return
 end
 press.point = c;
@@ -2303,15 +2315,19 @@ elseif press.paint
     pointTo = timeUnderPointer(FO,press,c);
     f = sort([dsearchn(FO.to(:), press.time), dsearchn(FO.to(:), pointTo)]);
     FO = changeStates(FO,f(1),zeros(1, diff(f) + 1) + FO.currentState);
-elseif strcmp(press.region,'lfp') %the spectrograms follow the LFP
+elseif strcmp(press.region,'lfp') %the LFP was dragged: the time in its middle is the active time now
     pointTo = mean(get(FO.eax{1}, 'XLim'));
-    FO = setView(FO,pointTo + diff(press.mainView)*[-0.5 0.5]);
-else
-    pointTo = mean(get(FO.sax{1}, 'XLim'));
+    if pointTo < press.mainView(1) || pointTo > press.mainView(2) %the spectrograms follow where it leaves their view
+        FO = setView(FO,pointTo + diff(press.mainView)*[-0.5 0.5]);
+    end
+else %the view was dragged: the active time stays where it is
+    pointTo = [];
 end
-FO.clickPoint = pointTo;
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO,pointTo);
+if ~isempty(pointTo)
+    FO.clickPoint = pointTo;
+    if FO.EegUpdateBoolean
+        FO = updateEEG(FO,pointTo);
+    end
 end
 FO = UpdateGUI(FO);
 guidata(FO.fig, FO);
@@ -2319,12 +2335,14 @@ end
 
 
 function [FO,pointTo] = clickAction(FO,press)
-% A click: what it does depends on the panel and on the current action
+% A click: what it does depends on the panel and on the current action.
+% pointTo is the time that becomes the active time; empty to leave that as it is.
 pointTo = press.time;
 mainView = press.mainView;
 switch press.region
-    case 'states' %selects the epoch under the pointer
+    case 'states' %selects the epoch under the pointer; the active time and the view stay
         FO = ChangeThisStateAssigmnent_Setup(FO,pointTo);
+        pointTo = [];
     case 'main'
         switch FO.currAction
             case 'Add'
@@ -2385,8 +2403,9 @@ end
 
 
 function MouseScroll(obj, src)
-% The wheel zooms the view around the pointer; over the LFP it changes the time
-% shown there, and over the controls it scrolls them
+% The wheel zooms the view, with the time under the pointer staying where it
+% is on the screen; over the LFP it changes the time shown there, and over the
+% controls it scrolls them
 FO = guidata(obj);
 panels = getappdata(obj,'SleepScopePanels');
 [~,x] = overDivider(obj);
@@ -2401,16 +2420,15 @@ switch region
         fraction = (c(1) - FO.xplotLims(1))./diff(FO.xplotLims);
         xl = get(FO.sax{1}, 'XLim');
         pointTo = xl(1) + diff(xl)*fraction;
+        % As in CellExplorer and NeuroScope2: the time under the pointer stays
+        % under it, and the view shrinks or grows around it by the same steps
         if src.VerticalScrollCount > 0
-            factor = 1.25;
+            factor = 1.3;
         else
-            factor = 0.75;
+            factor = 0.8;
         end
-        FO = setView(FO,pointTo + factor*diff(xl)*[-0.5 0.5]);
-        FO.clickPoint = pointTo;
-        if FO.EegUpdateBoolean
-            FO = updateEEG(FO,pointTo);
-        end
+        width = factor*diff(xl);
+        FO = setView(FO,pointTo - fraction*width + [0 width]); %the active time stays where it is
     case 'lfp'
         FO = stepEegWidth(FO,sign(src.VerticalScrollCount));
     otherwise
@@ -3255,10 +3273,7 @@ FO = guidata(obj);
 oldx = get(FO.sax{1}, 'XLim');
 n2 = round(str2double(get(FO.xlimbox, 'String')));
 if n2 > 0 && n2 <= diff(FO.lims)
-    FO = setView(FO,mean(oldx) + n2*[-0.5 0.5]);
-    if FO.EegUpdateBoolean
-        FO = updateEEG(FO);
-    end
+    FO = setView(FO,mean(oldx) + n2*[-0.5 0.5]); %the active time stays where it is
 end
 FO = UpdateGUI(FO); %shows the width that is in effect
 guidata(FO.fig, FO);
@@ -3765,17 +3780,8 @@ T = FO.AutoClusterFig;
 point = get(window,'CurrentPoint');
 kind = 0;
 value = NaN;
-    function [x,y,inside] = inAxes(ax)
-        place = get(ax,'Position');
-        across = (point(1) - place(1))/place(3);
-        up = (point(2) - place(2))/place(4);
-        inside = across >= 0 && across <= 1 && up >= 0 && up <= 1;
-        xRange = get(ax,'XLim'); yRange = get(ax,'YLim');
-        x = xRange(1) + min(max(across,0),1)*diff(xRange);
-        y = yRange(1) + min(max(up,0),1)*diff(yRange);
-    end
 if nargin > 2 %dragged: the pointer may leave the plot
-    [x,y] = inAxes(drag.axes);
+    [x,y] = pointInAxes(drag.axes,point);
     kind = drag.kind;
     value = x;
     if drag.upwards
@@ -3784,7 +3790,7 @@ if nargin > 2 %dragged: the pointer may leave the plot
     return
 end
 for candidate = 1:3
-    [x,~,inside] = inAxes(T.histAxes(candidate));
+    [x,~,inside] = pointInAxes(T.histAxes(candidate),point);
     if inside
         kind = candidate;
         value = x;
@@ -3794,7 +3800,7 @@ end
 thresholds = currentThresholds(FO);
 across = [double(thresholds.swthresh), double(thresholds.THthresh)];
 for plane = 1:2
-    [x,y,inside] = inAxes(T.planes(plane));
+    [x,y,inside] = pointInAxes(T.planes(plane),point);
     if ~inside
         continue
     end
@@ -3809,6 +3815,20 @@ for plane = 1:2
     end
     return
 end
+end
+
+
+function [x,y,inside] = pointInAxes(ax,point)
+% Where a point of the window (0 to 1 both ways) is in the units of an axes,
+% kept within its limits, and whether the point is inside the axes
+place = get(ax,'Position');
+fromLeft = (point(1) - place(1))/place(3);
+fromBottom = (point(2) - place(2))/place(4);
+inside = fromLeft >= 0 && fromLeft <= 1 && fromBottom >= 0 && fromBottom <= 1;
+xRange = get(ax,'XLim');
+yRange = get(ax,'YLim');
+x = xRange(1) + min(max(fromLeft,0),1)*diff(xRange);
+y = yRange(1) + min(max(fromBottom,0),1)*diff(yRange);
 end
 
 
@@ -4811,10 +4831,7 @@ function moveSlider(slider)
 % The scrollbar under the plots: its value is the start of the view
 FO = guidata(slider);
 view = get(FO.sax{1}, 'XLim');
-FO = setView(FO,get(slider,'Value') + [0 diff(view)]);
-if FO.EegUpdateBoolean
-    FO = updateEEG(FO);
-end
+FO = setView(FO,get(slider,'Value') + [0 diff(view)]); %the active time stays where it is
 FO = UpdateGUI(FO);
 guidata(FO.fig, FO);
 end
@@ -4871,9 +4888,11 @@ set(a, 'String', {'\fontsize{14}\bfSleepScope\fontsize{10}\rm'...
     ' '...
     '\bfMouse\rm'...
     '''\bfClick\rm''-- Center the view on the click.'...
+    '''\bfDouble click\rm''-- Show the whole recording again.'...
     '''\bfClick-and-hold\rm''-- Drag the view (the spectrograms or the LFP, whichever is under the'...
     '        pointer).'...
-    '''\bfScroll wheel\rm''-- Zoom in or out around the pointer. Over the LFP: show more or less time.'...
+    '''\bfScroll wheel\rm''-- Zoom in or out; the time under the pointer stays where it is. Over the LFP:'...
+    '        show more or less time.'...
     '''\bfClick in the state bar\rm''-- Select the epoch under the pointer; then press 0-5 to give it'...
     '        that state (with ''Clickable State Display'' checked).'...
     '''\bfDrag the strip beside the controls\rm''-- Make the panel of controls wider or narrower.'...
@@ -4887,6 +4906,8 @@ set(a, 'String', {'\fontsize{14}\bfSleepScope\fontsize{10}\rm'...
     ' '...
     '\bfView\rm'...
     '\bfLeft\rm and \bfright arrow\rm-- Move the view. With \bfShift\rm: the active time, one second.'...
+    'Moving or zooming the view leaves the active time where it is: it changes when a time is'...
+    'pointed at (a click, a step of a second, the time box, a change of state, an event).'...
     '\bf''R''\rm-- Show the whole recording.'...
     '\bf'',''\rm and \bf''.''\rm-- Go to the previous and the next change of state.'...
     '\bfUp\rm and \bfdown arrow\rm-- Brighter and darker spectrograms.'...

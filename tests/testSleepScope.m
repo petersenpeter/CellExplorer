@@ -117,8 +117,15 @@ end
 
 function testAClickInTheStateBarSelectsTheEpochUnderIt(t)
 fig = t.TestData.fig;
+FO = guidata(fig);
+type(fig,FO.xlimbox,'400'); click(fig,150,'main'); %a time is active, and the LFP is there
+FO = guidata(fig);
+focus = {unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),get(FO.eax{1},'XLim'),view(fig),get(FO.gotosecondbox,'String')};
 click(fig,300,'states');
 FO = guidata(fig);
+% Selecting an epoch leaves the active time, the LFP and the view where they are
+verifyEqual(t,{unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),get(FO.eax{1},'XLim'),view(fig),get(FO.gotosecondbox,'String')},focus);
+verifyEqual(t,focus{1},150,'AbsTol',1e-6);
 verifyEqual(t,FO.currAction,'ResetState'); verifyEqual(t,FO.spanToReset,[202 401]);
 % The epoch is marked while it is selected: its two bounds in every panel, and a band over it in the state bar
 bounds = findall(fig,'Type','constantline','Tag','selectedEpoch'); band = findall(fig,'Type','patch','Tag','selectedEpoch');
@@ -142,7 +149,7 @@ click(fig,0.2,'states'); FO = guidata(fig); verifyEqual(t,FO.spanToReset,[1 1]);
 verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),findall(fig,'Type','constantline','Tag','selectedEpoch')))',[0 0.5]);
 key(fig,'1'); FO = guidata(fig); verifyEqual(t,FO.States(1),1);
 % While a state is being added, a click there is a bound of it
-key(fig,'3'); click(fig,500,'states'); FO = guidata(fig);
+key(fig,'3'); click(fig,350,'states'); FO = guidata(fig);
 verifyEqual(t,FO.currAction,'Add'); verifyNotEmpty(t,FO.startLine);
 end
 
@@ -171,8 +178,28 @@ type(fig,FO.xlimbox,'wide'); verifyEqual(t,view(fig),[15 115]);
 FO = guidata(fig); verifyEqual(t,get(FO.xlimbox,'String'),'100');
 % A click centers; the wheel zooms around the pointer
 click(fig,90,'main'); verifyEqual(t,view(fig),[40 140],'AbsTol',1e-6);
-scroll(fig,90,-1); verifyEqual(t,view(fig),[52.5 127.5],'AbsTol',1e-6);
-scroll(fig,90,1); verifyEqual(t,diff(view(fig)),93.75,'AbsTol',1e-6);
+scroll(fig,90,-1); verifyEqual(t,view(fig),[50 130],'AbsTol',1e-6); %in the middle of the view: it shrinks evenly
+scroll(fig,90,1); verifyEqual(t,view(fig),[38 142],'AbsTol',1e-6);
+% The time under the pointer stays under it, as in CellExplorer and NeuroScope2: a quarter from the left before and after
+type(fig,FO.gotosecondbox,'300'); type(fig,FO.xlimbox,'100'); verifyEqual(t,view(fig),[250 350],'AbsTol',1e-6);
+scroll(fig,275,-1); verifyEqual(t,view(fig),[255 335],'AbsTol',1e-6);
+scroll(fig,275,-1); verifyEqual(t,view(fig),[259 323],'AbsTol',1e-6);
+scroll(fig,275,1); verifyEqual(t,view(fig),[254.2 337.4],'AbsTol',1e-6);
+% At an end of the recording the view stays inside it
+type(fig,FO.gotosecondbox,'5'); verifyEqual(t,view(fig),[0 83.2],'AbsTol',1e-6);
+scroll(fig,80,1); verifyEqual(t,view(fig),[0 108.16],'AbsTol',1e-6);
+% A double click shows the whole recording again; the active time is where the first of the two clicks was
+click(fig,60,'main'); FO = guidata(fig); zoomed = view(fig);
+verifyLessThan(t,diff(zoomed),200);
+doubleClick(fig,60); FO = guidata(fig);
+verifyEqual(t,view(fig),[0 599]); verifyEqual(t,unique(arrayfun(@(line) get(line,'Value'),FO.timeLines)),60,'AbsTol',1e-6);
+verifyEqual(t,get(FO.actionDisp,'String'),'The whole recording is shown');
+% While a state is added, two quick clicks are its two bounds
+type(fig,FO.xlimbox,'100'); type(fig,FO.gotosecondbox,'300'); before = view(fig);
+key(fig,'2'); click(fig,300,'main'); doubleClick(fig,310); FO = guidata(fig);
+verifyEqual(t,nnz(FO.States == 2),11); verifyEqual(t,diff(view(fig)),diff(before),'AbsTol',1e-6);
+key(fig,'u');
+type(fig,FO.xlimbox,'100'); type(fig,FO.gotosecondbox,'90'); click(fig,90,'main');
 key(fig,'z'); FO = guidata(fig); verifyEqual(t,FO.currAction,'Browse'); %no zoom mode: the wheel does it
 key(fig,'r'); verifyEqual(t,view(fig),[0 599]);
 FO = guidata(fig); verifyEqual(t,char(get(FO.viewSlider,'Enable')),'off'); %the whole recording: nothing to scroll
@@ -280,17 +307,17 @@ click(fig,300.6,'lfp');
 FO = guidata(fig);
 verifyEqual(t,mean(get(FO.eax{1},'XLim')),300.6,'AbsTol',0.01); verifyEqual(t,diff(get(FO.eax{2},'XLim')),2,'AbsTol',1e-9);
 verifyEqual(t,view(fig),[250.6 350.6],'AbsTol',0.01);
-% Arrows move both; = and - and the wheel change the time shown in the LFP
-key(fig,'leftarrow'); verifyEqual(t,mean(get(FO.eax{1},'XLim')),285.6,'AbsTol',0.01);
+% Arrows move the view, not the LFP; = and - and the wheel change the time shown in the LFP
+key(fig,'leftarrow'); verifyEqual(t,mean(get(FO.eax{1},'XLim')),300.6,'AbsTol',0.01); verifyEqual(t,view(fig),[235.6 335.6],'AbsTol',0.01);
 key(fig,'equal'); FO = guidata(fig); verifyEqual(t,FO.eegDisplaySeconds,2.5); verifyEqual(t,get(FO.eegDisplayWidthBox,'String'),'2.5');
 key(fig,'hyphen'); key(fig,'hyphen'); FO = guidata(fig); verifyEqual(t,FO.eegDisplaySeconds,1.75);
-scroll(fig,285.6,1,'lfp'); FO = guidata(fig); verifyEqual(t,FO.eegDisplaySeconds,2);
+scroll(fig,300.6,1,'lfp'); FO = guidata(fig); verifyEqual(t,FO.eegDisplaySeconds,2);
 type(fig,FO.eegDisplayWidthBox,'much'); FO = guidata(fig); verifyEqual(t,FO.eegDisplaySeconds,2);
 type(fig,FO.eegDisplayWidthBox,'500'); FO = guidata(fig); verifyEqual(t,FO.eegDisplaySeconds,60);
 % A state can be bounded in the LFP, to a fraction of a second on screen
 type(fig,FO.eegDisplayWidthBox,'2');
-key(fig,'1'); click(fig,285.1,'lfp'); click(fig,286.4,'lfp');
-FO = guidata(fig); verifyEqual(t,FO.States(285:288)',[3 1 1 3]);
+key(fig,'1'); click(fig,300.1,'lfp'); click(fig,301.4,'lfp');
+FO = guidata(fig); verifyEqual(t,FO.States(300:303)',[3 1 1 3]);
 % The LFP shown is kept, so that the next start need not read the LFP file
 kept = load(fullfile(t.TestData.session.general.basePath,'night.RawEEG.eegstates.mat'));
 verifySize(t,kept.RawEegData.data,[1 2]); verifyEqual(t,kept.RawEegData.channels,[0;1]);
@@ -327,7 +354,7 @@ verifyEqual(t,[numel(buttons) numel(toggles)],[29 8]);
 verifyTrue(t,all(arrayfun(@(control) ~isempty(get(control,'Tooltip')),[buttons;toggles])));
 % What the mouse does is written above the plots, as wide as they are; messages in the bar under them
 verifyEqual(t,ancestor(FO.modeDisp,'uipanel','toplevel'),FO.topBar); verifyEqual(t,ancestor(FO.actionDisp,'uipanel','toplevel'),FO.bottomBar);
-verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Browse: click to go to a time, drag to move the view, scroll to zoom'); verifyEmpty(t,get(FO.actionDisp,'String'));
+verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Browse: click to go to a time, drag to move the view, scroll to zoom, double click for all'); verifyEmpty(t,get(FO.actionDisp,'String'));
 place = getpixelposition(FO.modeDisp); verifyEqual(t,place([1 3]),[0.06 0.915]*plots(3),'AbsTol',1);
 verifyEqual(t,get(FO.modeDisp,'FontWeight'),'bold'); verifyEqual(t,get(FO.modeDisp,'HorizontalAlignment'),'center'); verifyEqual(t,get(FO.modeDisp,'BackgroundColor'),get(fig,'Color'));
 % A state button starts adding that state and stays pressed meanwhile
@@ -613,6 +640,38 @@ verifyEqual(t,events(strcmp(events(:,2),'broken'),3:5),{false,false,false}); ver
 verifySubstring(t,get(FO.actionDisp,'String'),'Not shown:');
 end
 
+function testMovingOrZoomingTheViewLeavesTheActiveTimeWhereItIs(t)
+fig = t.TestData.fig;
+FO = guidata(fig);
+marked = @() unique(arrayfun(@(line) get(line,'Value'),getfield(guidata(fig),'timeLines')));
+lfp = @() get(getfield(guidata(fig),'eax',{1}),'XLim');
+type(fig,FO.xlimbox,'100'); click(fig,320,'main');
+verifyEqual(t,marked(),320,'AbsTol',1e-6); verifyEqual(t,view(fig),[270 370],'AbsTol',1e-6);
+shown = get(FO.eax{1},'XLim'); verifyEqual(t,shown,[319 321],'AbsTol',1e-6);
+unchanged = @() verifyEqual(t,{marked(),get(FO.eax{1},'XLim'),str2double(get(FO.gotosecondbox,'String'))},{320,shown,320},'AbsTol',1e-6);
+% The arrows and the paging buttons
+key(fig,'rightarrow'); verifyEqual(t,view(fig),[285 385],'AbsTol',1e-6); unchanged();
+press(fig,FO.rightScreenOver); verifyEqual(t,view(fig),[375 475],'AbsTol',1e-6); unchanged(); %the active time is out of the view now
+press(fig,FO.leftScreenOver); key(fig,'leftarrow'); unchanged();
+% The wheel and a drag of the view
+before = view(fig); scroll(fig,300,1); verifyGreaterThan(t,diff(view(fig)),diff(before)); unchanged();
+before = view(fig); drag(fig,300,280,'main'); verifyNotEqual(t,view(fig),before); unchanged();
+% The scrollbar, the length of the window and the whole recording
+set(FO.viewSlider,'Value',100); press(fig,FO.viewSlider); verifyEqual(t,subsref(view(fig),substruct('()',{1})),100,'AbsTol',1e-6); unchanged();
+type(fig,FO.xlimbox,'50'); verifyEqual(t,diff(view(fig)),50,'AbsTol',1e-6); unchanged();
+key(fig,'r'); verifyEqual(t,view(fig),[0 599]); unchanged();
+% The LFP hidden and shown again is at the active time, as is another length of it
+set(FO.updateEegOnClickCheckbox,'Value',0); press(fig,FO.updateEegOnClickCheckbox);
+set(FO.updateEegOnClickCheckbox,'Value',1); press(fig,FO.updateEegOnClickCheckbox); unchanged();
+type(fig,FO.eegDisplayWidthBox,'4'); verifyEqual(t,get(FO.eax{1},'XLim'),[318 322],'AbsTol',1e-6); verifyEqual(t,marked(),320,'AbsTol',1e-6);
+% What points at a time does change it: a drag of the LFP, whose middle is the active time
+type(fig,FO.xlimbox,'100');
+drag(fig,320.5,319.5,'lfp');
+FO = guidata(fig);
+verifyEqual(t,marked(),mean(get(FO.eax{1},'XLim')),'AbsTol',1e-6); verifyEqual(t,marked(),321,'AbsTol',0.05);
+verifyEqual(t,str2double(get(FO.gotosecondbox,'String')),marked(),'AbsTol',1e-3);
+end
+
 function testTheNextAndThePreviousChangeOfStateAreOneKeyAway(t)
 fig = t.TestData.fig;
 FO = guidata(fig);
@@ -795,7 +854,7 @@ verifyEqual(t,FO.tracesShown,{'timeseries: temperature','Theta/delta ratio'}); v
 series = get(FO.tsTable,'Data'); events = get(FO.evTable,'Data');
 verifyEqual(t,series(:,2:5),{'temperature',true,'Window',''}); verifyEqual(t,events(:,2:5),{'ripples',false,true,false});
 verifyEqual(t,get(FO.traceAxes{1},'YLim'),30 + [270.5 369.5]/600,'AbsTol',1e-9); %the range of the window
-verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Browse: click to go to a time, drag to move the view, scroll to zoom'); verifyEmpty(t,get(FO.actionDisp,'String'));
+verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Browse: click to go to a time, drag to move the view, scroll to zoom, double click for all'); verifyEmpty(t,get(FO.actionDisp,'String'));
 % Closed without a change, the file is not written again; with the LFP hidden, that is kept too
 written = dir(file);
 closing = get(fig,'CloseRequestFcn'); if iscell(closing), closing = closing{1}; end
@@ -972,6 +1031,18 @@ end
 pointer(fig,FO,FO.xplotLims(1) + (time-shown(1))/diff(shown)*diff(FO.xplotLims),height);
 down = get(fig,'WindowButtonDownFcn'); if iscell(down), down = down{1}; end
 up = get(fig,'WindowButtonUpFcn'); if iscell(up), up = up{1}; end
+down(fig,[]); up(fig,[]);
+end
+
+function doubleClick(fig,time)
+% The second press of a double click in the spectrograms, at a time
+FO = guidata(fig);
+shown = get(FO.sax{1},'XLim');
+pointer(fig,FO,FO.xplotLims(1) + (time-shown(1))/diff(shown)*diff(FO.xplotLims),mean(FO.yplotLims(1,:)));
+down = get(fig,'WindowButtonDownFcn'); if iscell(down), down = down{1}; end
+up = get(fig,'WindowButtonUpFcn'); if iscell(up), up = up{1}; end
+set(fig,'SelectionType','open');
+restore = onCleanup(@() set(fig,'SelectionType','normal'));
 down(fig,[]); up(fig,[]);
 end
 
