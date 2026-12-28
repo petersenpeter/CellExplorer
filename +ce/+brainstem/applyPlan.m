@@ -191,7 +191,9 @@ try
         if ~isempty(value.start), data.start = durationText(value.start); end
         if ~isempty(value.stop), data.end = durationText(value.stop); end
         if isempty(entry.epochId)
-            data.session = remote.session.id; data.order = entry.epochIndex;
+            % BrainSTEM counts the place of an epoch in its session from 0, as it does
+            % for the data storages above; the session struct counts from 1.
+            data.session = remote.session.id; data.order = entry.epochIndex-1;
             created = writeRecord(api,'epoch',data);
             candidate.epochs{entry.epochIndex}.brainstemID = created.id;
             executed{end+1} = ['epoch:',created.id]; %#ok<AGROW>

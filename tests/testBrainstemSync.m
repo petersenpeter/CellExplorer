@@ -48,6 +48,8 @@ verifyNotEmpty(t,strfind(recording,'"nChannels":4')); verifyNotEmpty(t,strfind(r
 
 verifyNotEmpty(t,strfind(sent{3,2},'"start":"00:00:00","end":"00:10:00"'));
 verifyNotEmpty(t,strfind(sent{4,2},'"start":"00:10:00","end":"00:30:00.500000"'));
+% The place of an epoch in its session is counted from 0 in BrainSTEM, from 1 in the session struct.
+verifyEqual(t,getfield(jsondecode(sent{3,2}),'order'),0); verifyEqual(t,getfield(jsondecode(sent{4,2}),'order'),1);
 verifyFalse(t,any(cellfun(@(text) ~isempty(strfind(text,'schema_version')),sent(:,2)))); %#ok<STREMP>
 
 linked = result.session;
