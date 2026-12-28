@@ -11,7 +11,7 @@ The Buzsaki lab is sharing a large set of datasets and a large set of these sess
 1. Launch CellExplorer
 2. Select `Reference data`-> `Define reference data` from the top menu. Below dialog will be shown in CellExplorer.
 ![CellExplorer database dialog](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/Cell-Explorer-database-dialog-1.png){: .mt-4}
-3. Select the sessions you want to load. You can apply filters, change the sorting for easier selection. All data located at the repository `NYUshare_Datasets` are publicly available and will be downloaded to your computer upon request. For sessions located on private data repositories, you have to specify the local path the the repository in the file `db_local_repositories`
+3. Select the sessions you want to load. You can apply filters, change the sorting for easier selection. All data located at the repository `NYUshare_Datasets` are publicly available and will be downloaded to your computer upon request. For sessions located on private data repositories, you have to specify the local path the the repository in the file `ce.buzlabdb.localRepositories`
 4. Press OK and the sessions will be loaded from the repository paths to the local CellExplorer directory `referenceData/`. Session on **NYUshare_Datasets** will be downloaded automatically to the same directory. 
 5. The reference data can be displayed in CellExplorer in three ways (all color coded by cell types):
    1. Image data: 2d colored density map (panel B in figure below. Panel A shows the data regular data representation without reference data).

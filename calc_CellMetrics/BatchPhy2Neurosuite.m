@@ -10,7 +10,7 @@ sessionNames = {'20190402_RF_EphysU_R02_session01'};
 
 for iii = 1:length(sessionNames)
     disp(['*** Phy2Neurosuite: ', num2str(iii),' of ', num2str(length(sessionNames)),' sessions'])
-    [session, basename, basepath, clusteringpath] = db_set_session('sessionName',sessionNames{iii});
+    [session, basename, basepath, clusteringpath] = ce.buzlabdb.setSession('sessionName',sessionNames{iii});
     Phy2Neurosuite(basepath,clusteringpath)
 end
 

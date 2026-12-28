@@ -36,7 +36,7 @@ basenames = p.Results.basenames;
 saveAs = p.Results.saveAs;
 waitbar_handle = p.Results.waitbar_handle;
 
-db_settings = db_load_settings;
+db_settings = ce.buzlabdb.loadSettings;
 
 cell_metrics2 = [];
 subfields2 = [];
@@ -88,7 +88,7 @@ if ~isempty(sessionNames)
 elseif ~isempty(sessionIDs)
     count_metricsLoad = 1;
     waitbar(1/(1+count_metricsLoad+length(sessionIDs)),ce_waitbar,['Loading session info from sessionIDs']);
-    [sessions, basenames, basepaths] = db_set_session('sessionId',sessionIDs,'changeDir',false);
+    [sessions, basenames, basepaths] = ce.buzlabdb.setSession('sessionId',sessionIDs,'changeDir',false);
 elseif ~isempty(basepaths)
     count_metricsLoad = 1;
     for i = 1:length(basepaths)

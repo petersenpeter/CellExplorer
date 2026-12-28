@@ -1,5 +1,3 @@
-
-
 function cell_metrics = ProcessCellMetrics(varargin)
 %   This function calculates cell metrics for a given recording/session
 %   Most metrics are single value per cell, either numeric or string type, but
@@ -43,6 +41,10 @@ function cell_metrics = ProcessCellMetrics(varargin)
 %   forceReload            - logical. Recalculate existing metrics
 %   forceReloadSpikes      - logical. Reloads spikes and other cellinfo structs
 %   submitToDatabase       - logical. Submit cell metrics to database
+%   submitToBrainSTEM      - logical. Send the outcome of the run, the number of units, to BrainSTEM,
+%                            for a session that is linked to BrainSTEM. Default: false. Not sent for a
+%                            run on a part of the session (spikes, restrictToIntervals, excludeIntervals,
+%                            saveAs or other spike labels than the default)
 %   saveMat                - logical. Save metrics to cell_metrics.mat
 %   saveAs                 - name of .mat file
 %   saveBackup             - logical. Whether a backup of existing metrics should be created
@@ -105,6 +107,7 @@ addParameter(p,'showGUI',false,@islogical);
 addParameter(p,'forceReload',false,@islogical);
 addParameter(p,'forceReloadSpikes',false,@islogical);
 addParameter(p,'submitToDatabase',false,@islogical);
+addParameter(p,'submitToBrainSTEM',false,@islogical);
 addParameter(p,'saveMat',true,@islogical);
 addParameter(p,'saveAs','cell_metrics',@isstr);
 addParameter(p,'saveBackup',true,@islogical);
@@ -125,6 +128,9 @@ sessionin = p.Results.sessionName;
 sessionStruct = p.Results.session;
 basepath = p.Results.basepath;
 parameters = p.Results;
+% Whether the caller asked for a part of the session only. Noted here, because the
+% run itself fills parameters.excludeIntervals and empties parameters.spikes.
+partOfSession = ~isempty(p.Results.spikes) || ~isempty(p.Results.restrictToIntervals) || ~isempty(p.Results.excludeIntervals);
 timerCalcMetrics = tic;
 
 % Verifying required toolboxes are installed
@@ -144,16 +150,16 @@ end
 % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
 
 if ~isempty(sessionID)
-    [session, basename, basepath] = db_set_session('sessionId',sessionID);
+    [session, basename, basepath] = ce.buzlabdb.setSession('sessionId',sessionID);
 elseif ~isempty(sessionin)
-    [session, basename, basepath] = db_set_session('sessionName',sessionin);
+    [session, basename, basepath] = ce.buzlabdb.setSession('sessionName',sessionin);
 elseif ~isempty(sessionStruct)
     if isfield(sessionStruct.general,'basePath')
         session = sessionStruct;
         basename = session.general.name;
         basepath = session.general.basePath;
     else
-        [session, basename, basepath] = db_set_session('session',sessionStruct);
+        [session, basename, basepath] = ce.buzlabdb.setSession('session',sessionStruct);
         if isempty(session.general.entryID)
             session.general.entryID = ''; % DB id
         end
@@ -164,22 +170,36 @@ elseif ~isempty(sessionStruct)
 end
 
 % If no session struct is provided it will look for a basename.session.mat file in the basepath and otherwise load the sessionTemplate and show the GUI gui_session
+% Whether the session was loaded from a file here ({'isNew',false}) or built from
+% the template because the folder has none ({'isNew',true}). ce.brainstem.loadSession
+% is told, instead of guessing it from the session's name.
+sessionOrigin = {};
 if ~exist('session','var')
     basename = basenameFromBasepath(basepath);
     if exist(fullfile(basepath,[basename,'.session.mat']),'file')
         dispLog(['Loading ',basename,'.session.mat from basepath'],basename);
         load(fullfile(basepath,[basename,'.session.mat']),'session');
         session.general.basePath = basepath;
+        sessionOrigin = {'isNew',false};
     elseif exist(fullfile(basepath,'session.mat'),'file')
         dispLog('Loading session.mat from basepath',basename);
         load(fullfile(basepath,'session.mat'),'session');
         session.general.basePath = basepath;
+        sessionOrigin = {'isNew',false};
     else
         cd(basepath)
         session = sessionTemplate(basepath);
         parameters.showGUI = true;
+        sessionOrigin = {'isNew',true};
     end
 end
+
+% BrainSTEM: before processing, a session that is linked to BrainSTEM takes what was
+% changed only in BrainSTEM since the last synchronization, and a session that has
+% no file yet takes what BrainSTEM holds for a session of its name. This never asks
+% anything and never stops the pipeline. Without the BrainSTEM client or a saved
+% BrainSTEM login nothing happens. See ce.brainstem.loadSession
+session = ce.brainstem.loadSession(session,sessionOrigin{:});
 
 % If no arguments are given, the GUI is shown
 if nargin==0
@@ -282,6 +302,10 @@ if parameters.getWaveformsFromDat && (~isfield(spikes{1},'processinginfo') || ~i
 end
 
 spikes{1}.numcells = length(spikes{1}.times);
+% Whether these are the session's units as a count of them is understood: every
+% electrode group, the units labelled good, no raw clusters. An existing spikes
+% file is used as it was made, whatever this run's preferences say.
+wholeSpikeSet = spikesOfWholeSession(spikes{1});
 
 if ~isfield(spikes{1},'total')
     spikes{1}.total = cellfun(@(X) length(X),spikes{1}.times);
@@ -1512,8 +1536,8 @@ cell_metrics.general.animal = rmfield(cell_metrics.general.animal,field2remove(t
 % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
 
 % Checks if db credentials have been set
-if exist('db_load_settings','file')
-    db_settings = db_load_settings;
+if ~isempty(which('ce.buzlabdb.loadSettings'))
+    db_settings = ce.buzlabdb.loadSettings;
     if ~strcmp(db_settings.credentials.username,'user')
         enableDatabase = 1;
     else
@@ -1526,11 +1550,11 @@ end
 if parameters.submitToDatabase && enableDatabase && isfield(cell_metrics,'spikeSortingID')
     dispLog('Submitting cells to database',basename);
     if parameters.debugMode
-        cell_metrics = db_submit_cells(cell_metrics,session);
+        cell_metrics = ce.buzlabdb.submitCells(cell_metrics,session);
         session = db_update_session(session,'forceReload',true);
     else
         try
-            cell_metrics = db_submit_cells(cell_metrics,session);
+            cell_metrics = ce.buzlabdb.submitCells(cell_metrics,session);
             session = db_update_session(session,'forceReload',true);
         catch exception
             waitbarHandles = findall(0,'type','figure','tag','TMWWaitbar');
@@ -1583,6 +1607,24 @@ validateCellMetricsStruct(cell_metrics);
 if parameters.saveMat
     dispLog(['Saving cells to: ',saveAsFullfile],basename);
     saveCellMetrics(cell_metrics,saveAsFullfile)
+    
+    % BrainSTEM: the session file is saved here, and what is saved is also sent, for
+    % a session that is linked to BrainSTEM with automatic updates on (BrainSTEM
+    % menu): the recording details and what was changed only in the session. The
+    % outcome of the run, the number of units, is sent only with
+    % 'submitToBrainSTEM',true, and only for a run of the whole session: a count of
+    % a part of it is not the session's. This never asks anything and never stops
+    % the pipeline; a session that is not linked is not touched. See ce.brainstem.update
+    unitCount = [];
+    if parameters.submitToBrainSTEM
+        if ~partOfSession && strcmp(parameters.saveAs,'cell_metrics') && isequal(preferences.loadSpikes.labelsToRead,{'good'}) && wholeSpikeSet
+            unitCount = cell_metrics.general.cellCount;
+        else
+            dispLog('The number of units is not sent to BrainSTEM: this run did not process the whole session (spikes, intervals, saveAs, spike labels or the electrode groups of the spikes file differ from the default)',basename);
+        end
+    end
+    session = ce.brainstem.update(session,'nUnits',unitCount);
+    
     try
         save(fullfile(basepath,[basename,'.session.mat']),'session')
     catch
@@ -1657,6 +1699,21 @@ trackGoogleAnalytics('ProcessCellMetrics',2.1); % Anonymous tracking of usage
 
 end
 
+
+function tf = spikesOfWholeSession(spikes)
+% true unless the spikes struct says it was loaded with other labels than 'good',
+% from a part of the electrode groups, or as raw clusters (loadSpikes keeps what it
+% was called with in spikes.processinginfo.params).
+tf = true;
+if ~isfield(spikes,'processinginfo') || ~isstruct(spikes.processinginfo) || ~isfield(spikes.processinginfo,'params') ...
+        || ~isstruct(spikes.processinginfo.params)
+    return
+end
+params = spikes.processinginfo.params;
+tf = ~(isfield(params,'raw_clusters') && any(params.raw_clusters(:))) ...
+    && ~(isfield(params,'electrodeGroups') && isnumeric(params.electrodeGroups) && ~all(isnan(params.electrodeGroups(:)))) ...
+    && ~(isfield(params,'labelsToRead') && ~isequal(params.labelsToRead,{'good'}));
+end
 
 function spkExclu = setSpkExclu(metrics,parameters)
     if ismember(metrics,parameters.metricsToExcludeManipulationIntervals)
