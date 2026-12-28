@@ -1,16 +1,25 @@
 ---
 layout: default
-title: Use database from UI
+title: Use database dialog
 parent: Tutorials
 nav_order: 10
 ---
 # Tutorial on using the database loading dialog
 {: .no_toc}
-Sessions described in the database can be loaded directly in CellExplorer.
-1. Launch CellExplorer
-2. Select `File`-> `Load session(s) from database` from the top menu (keyboard shortcut: `ctrl+d`). Below dialog will be shown in CellExplorer.
+Sessions described in the Buzsaki lab database can be selected in a dialog and loaded in CellExplorer. The dialog has no menu in CellExplorer any longer; open it from the Command Window. You need [database credentials]({{"/tutorials/database-tutorial/"|absolute_url}}).
+
+1. Open the dialog:
+```m
+[basenames,basepaths] = ce.buzlabdb.sessionsDialog;
+```
 ![CellExplorer database dialog](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/Cell-Explorer-database-dialog-1.png){: .mt-4}
-4. Select the sessions you want to load. You can apply filters, change the sorting for easier selection.
-5. Press OK and the sessions will be loaded.
+2. Select the sessions you want to load. You can apply filters and change the sorting for easier selection. Press OK.
+3. Load the cell metrics of the selected sessions and open them in CellExplorer:
+```m
+cell_metrics = loadCellMetricsBatch('basenames',basenames,'basepaths',basepaths);
+cell_metrics = CellExplorer('metrics',cell_metrics);
+```
+
+The same dialog is used for the [reference data]({{"/tutorials/reference-data-tutorial/"|absolute_url}}): `Reference data` → `Define reference data` in CellExplorer.
 
 There is a [tutorial for interacting with the database from the command line]({{"/tutorials/database-tutorial/"|absolute_url}}) as well. 

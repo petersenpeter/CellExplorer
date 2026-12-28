@@ -12,6 +12,8 @@ function chanCoords = generateChanCoords(session)
 % shankSpacing (in µm)
 
 electrodeLayouts = {'linear','poly2','poly3','poly4','poly5','twohundred','staggered','neurogrid'};
+% The layouts the switch below has a case for
+drawnLayouts = {'linear','edge','staggered','poly2','poly 2','poly3','poly 3','poly5','poly 5','neurogrid','twohundred'};
 
 % Default parameters
 source = 'defaults';
@@ -23,17 +25,20 @@ ngroups = session.extracellular.nElectrodeGroups;
 groups = session.extracellular.electrodeGroups.channels;
 
 if isfield(session.animal,'probeImplants') && ~isempty(session.animal.probeImplants)
+    % What the probe says is used; where it says nothing the defaults above stay.
+    % A probe chosen from the BrainSTEM catalog has every field, empty where
+    % BrainSTEM has no value, and can name a layout that is not drawn here.
     source = 'probeImplants';
-    layout = session.animal.probeImplants{1}.layout;
-    if isfield(session.animal.probeImplants{1},'shankSpacing')
-        shankSpacing = session.animal.probeImplants{1}.shankSpacing;
+    probe = session.animal.probeImplants{1};
+    if isfield(probe,'layout') && (ischar(probe.layout) || (isstring(probe.layout) && isscalar(probe.layout))) && ~isempty(strtrim(char(probe.layout)))
+        layout = lower(strtrim(char(probe.layout)));
+        if ~any(strcmp(layout,drawnLayouts))
+            warning('generateChanCoords:layout','The probe layout "%s" is not one this function draws (%s). The default layout (poly2) is used.',layout,strjoin(drawnLayouts,', '));
+            layout = 'poly2';
+        end
     end
-    if isfield(session.animal.probeImplants{1},'verticalSpacing')
-        verticalSpacing = session.animal.probeImplants{1}.verticalSpacing;
-    end
-    if ~isnumeric(verticalSpacing)
-        verticalSpacing = str2num(verticalSpacing);
-    end
+    shankSpacing = spacingValue(probe,'shankSpacing',shankSpacing);
+    verticalSpacing = spacingValue(probe,'verticalSpacing',verticalSpacing);
 elseif isfield(session.extracellular,'chanCoords') && isfield(session.extracellular.chanCoords,'layout') && any(strcmpi(session.extracellular.chanCoords.layout,electrodeLayouts))
     source = 'chanCoords parameters';
     layout = session.extracellular.chanCoords.layout;
@@ -182,4 +187,14 @@ chanCoords.source = source;
 chanCoords.layout = layout;
 chanCoords.shankSpacing = shankSpacing;
 chanCoords.verticalSpacing = verticalSpacing;
+end
+
+function value = spacingValue(probe,name,value)
+% A spacing of the probe in micrometres, as a number or as text; the given default
+% when the probe has no such field or its value is empty or not one finite number.
+if ~isfield(probe,name), return; end
+found = probe.(name);
+if ischar(found) || (isstring(found) && isscalar(found)), found = str2double(found); end
+if isnumeric(found) && isscalar(found) && isfinite(found), value = double(found); end
+end
 

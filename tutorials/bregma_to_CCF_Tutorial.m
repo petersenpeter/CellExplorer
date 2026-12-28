@@ -53,7 +53,7 @@ saveStruct(ccf,'channelInfo','session',session);
 % Load all aninals in database with related meta data
 projectpath = '/Volumes/buzsakilab/peterp03/IntanData/';
 projectpath = 'Z:\peterp03\IntanData';
-animals = db_load_table('animals');
+animals = ce.buzlabdb.loadTable('animals');
 animal_subjects = {'MS10','MS12','MS13','MS18','MS21','MS22'};
 figure
 for i = 1:numel(animal_subjects)

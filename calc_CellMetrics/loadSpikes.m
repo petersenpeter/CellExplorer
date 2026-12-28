@@ -932,6 +932,7 @@ if parameters.forceReload
     spikes.processinginfo.params.forceReload = parameters.forceReload;
     spikes.processinginfo.params.electrodeGroups = electrodeGroups;
     spikes.processinginfo.params.raw_clusters = raw_clusters;
+    spikes.processinginfo.params.labelsToRead = labelsToRead;
     spikes.processinginfo.params.getWaveformsFromDat = parameters.getWaveformsFromDat;
     spikes.processinginfo.params.basename = basename;
     spikes.processinginfo.params.format = format;

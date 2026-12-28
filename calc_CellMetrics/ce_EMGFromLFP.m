@@ -126,7 +126,6 @@ electrodeGroups = session.extracellular.electrodeGroups.channels;
     
 binScootS = 1 ./ samplingFrequency;
 binScootSamps = round(Fs*binScootS); % must be integer, or error on line 190
-corrChunkSz = 20; %for batch-processed correlations
 
 
 %% Pick channels and to analyze
@@ -198,40 +197,33 @@ lfp = filtsig_in(lfp, Fs, xcorr_freqband);
 xcorr_window_samps = round(binScootS*Fs);
 xcorr_window_inds = -xcorr_window_samps:xcorr_window_samps;%+- that number of ms in samples
 
-% new version... batches of correlation calculated at once
+% The correlation of every pair of channels in the window around each
+% timestamp, summed over the pairs. The windows of all channels are taken a
+% batch of timestamps at a time: each is brought to mean zero and length one,
+% so that the product of two windows, summed, is their correlation.
 timestamps = (1+xcorr_window_inds(end)):binScootSamps:(size(lfp,1)-xcorr_window_inds(end));
 numbins = length(timestamps);
 EMGCorr = zeros(numbins, 1);
-% tic
-counter = 1;
-for j=1:(length(xcorr_chs))
-    for k=(j+1):length(xcorr_chs)
-        %disp([num2str(counter*2 ./ (length(xcorr_chs)*length(xcorr_chs)*length(timestamps)))])
-        ce_Counter(counter,(length(xcorr_chs)*(length(xcorr_chs)-1))./2,'Channel Pair')
-        c1 = [];
-        c2 = [];
-        binind = 0;
-        binindstart = 1;
-        for i = timestamps
-            binind = binind+1;
-            s1 =lfp(i + xcorr_window_inds, j);
-            s2 =lfp(i + xcorr_window_inds, k);
-            c1 = cat(2,c1,s1);
-            c2 = cat(2,c2,s2);
-            if size(c1,2) == corrChunkSz || i == timestamps(end)
-                binindend = binind;
-                tmp = corr(c1,c2);
-                tmp = diag(tmp);
-                EMGCorr(binindstart:binindend) = EMGCorr(binindstart:binindend) + tmp;
-                c1 = [];
-                c2 = [];
-                binindstart = binind+1;
-            end 
-        end
-        counter = counter+1;
+nChannelsUsed = length(xcorr_chs);
+windowLength = length(xcorr_window_inds);
+batchSize = max(1, floor(8e6/(windowLength*nChannelsUsed))); % timestamps in a batch: about 64 MB at a time
+nBatches = ceil(numbins/batchSize);
+for batch = 1:nBatches
+    ce_Counter(batch,nBatches,'EMG from LFP, batch')
+    bins = (batch-1)*batchSize+1 : min(batch*batchSize,numbins);
+    samples = timestamps(bins) + xcorr_window_inds(:); % [window x timestamps]
+    windows = reshape(double(lfp(samples(:),:)), windowLength, numel(bins), nChannelsUsed);
+    windows = windows - mean(windows,1);
+    windows = windows./sqrt(sum(windows.^2,1));
+    % Each channel with the sum of the channels after it: all pairs, once each
+    later = zeros(windowLength, numel(bins));
+    total = zeros(1, numel(bins));
+    for j = nChannelsUsed:-1:1
+        total = total + sum(windows(:,:,j).*later, 1);
+        later = later + windows(:,:,j);
     end
+    EMGCorr(bins) = total;
 end
-% toc
 
 EMGCorr = EMGCorr/(length(xcorr_chs)*(length(xcorr_chs)-1)/2); % normalize
 
@@ -261,27 +253,29 @@ else
     Filt = filtband_or_Filt;
 end
 
+% The filter is applied forwards and backwards. Its sections are handed to
+% sosfilt with their scale values: the same filter as filter(Filt,...), several
+% times faster (the two differ by rounding, about 1e-12 of the signal).
+sections = Filt.sosMatrix;
+scale = Filt.ScaleValues(:);
+sections(:,1:3) = sections(:,1:3).*scale(1:size(sections,1));
+gain = prod(scale(size(sections,1)+1:end));
+bothWays = @(x) flip(gain*sosfilt(sections, flip(gain*sosfilt(sections, double(x)))));
+
 if ~isempty(sig)
     if iscell(sig)
         filt_sig = cell(size(sig));
         for i=1:length(sig(:))
-            filt_sig{i} = filter(Filt, sig{i});
-            filt_sig{i} = filter(Filt, filt_sig{i}(end:-1:1));
-            filt_sig{i} = filt_sig{i}(end:-1:1);
+            filt_sig{i} = bothWays(sig{i});
         end
     elseif ((size(sig,1) > 1) && (size(sig,2) > 1))
         filt_sig = zeros(size(sig));
-        for i=1:size(filt_sig,2)
-            filt_sig(:,i) = filter(Filt, sig(:,i));
-            filt_sig(:,i) = filter(Filt, filt_sig(end:-1:1,i));
-            filt_sig(:,i) = filt_sig(end:-1:1,i);
+        for i=1:size(filt_sig,2) % a channel at a time, to keep the memory needed low
+            filt_sig(:,i) = bothWays(sig(:,i));
         end
     else
-        filt_sig = filter(Filt, sig);
-        filt_sig = filter(Filt, filt_sig(end:-1:1));
-        filt_sig = filt_sig(end:-1:1);
+        filt_sig = bothWays(sig);
     end
 else
     filt_sig = [];
 end
-

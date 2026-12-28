@@ -188,6 +188,7 @@ trackGoogleAnalytics('NeuroScope2',1);
 
 % Saving session metadata
 if UI.settings.saveMetadata
+    updateBrainstemFromSession
     session = data.session;
     session.neuroScope2.t0 = UI.t0;
     session.neuroScope2.colors = UI.colors;
@@ -392,15 +393,8 @@ end
         UI.menu.analysis.summaryFigure = uimenu(UI.menu.analysis.topMenu,menuLabel,'Summary figure',menuSelectedFcn,@summaryFigure,'Separator','on');
         uimenu(UI.menu.analysis.topMenu,menuLabel,'Power Calculation',menuSelectedFcn,@calculatePower);
         
-        % BuzLabDB
-        if db_is_active
-            UI.menu.BuzLabDB.topMenu = uimenu(UI.fig,menuLabel,'BuzLabDB');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Load session from BuzLabDB',menuSelectedFcn,@DatabaseSessionDialog,'Accelerator','D');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Edit credentials',menuSelectedFcn,@editDBcredentials,'Separator','on');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'Edit repository paths',menuSelectedFcn,@editDBrepositories);
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current session on website',menuSelectedFcn,@openSessionInWebDB,'Separator','on');
-            uimenu(UI.menu.BuzLabDB.topMenu,menuLabel,'View current animal subject on website',menuSelectedFcn,@showAnimalInWebDB);
-        end
+        % BrainSTEM: reviewed one-way and two-way metadata synchronization (ce.brainstem)
+        UI.menu.brainstem.topMenu = ce.ui.brainstem.addMenu(UI.fig,struct('session',@brainstemSession,'adopt',@adoptBrainstemSession,'log',@MsgLog),menuLabel,menuSelectedFcn);
         
         % Help
         UI.menu.help.topMenu = uimenu(UI.fig,menuLabel,'Help');
@@ -2615,47 +2609,62 @@ end
     function exitNeuroScope2(~,~)
         close(UI.fig);
     end
-
-    function DatabaseSessionDialog(~,~)
-        % Load sessions from the database.
-        % Dialog is shown with sessions from the database with calculated cell metrics.
-        % Then selected session is loaded from the database
         
-        [basenames,basepaths] = gui_db_sessions(basename);
+    function updateBrainstemFromSession
+        % With automatic updates on (BrainSTEM menu), what was changed here in a
+        % session that is linked to BrainSTEM is sent whenever the session metadata
+        % is saved (Session > Save metadata, and on closing): the notes and channel
+        % tags when they changed only here, and the recording details. Nothing is
+        % asked, what both sides changed is left for a review, and no record is
+        % created. What is left for a review is kept in the session's link and shown
+        % in the BrainSTEM menu; see ce.brainstem.update. Without changes no request
+        % is made.
         try
-            if ~isempty(basenames)
-                data = [];
-                basepath = basepaths{1};
-                basename = basenames{1};
-                initData(basepath,basename);
-                initTraces;
-                uiresume(UI.fig);
-            end
+            if ~isfield(UI,'brainstemSnapshot') || isequaln(metadataOnly(data.session),metadataOnly(UI.brainstemSnapshot)), return; end
+            if ~ce.brainstem.autoSyncSetting, return; end
+            status = ce.brainstem.linkStatus(data.session);
+            if ~status.linked, return; end
+            window = ce.ui.brainstem.statusWindow('BrainSTEM');
+            closeWindow = onCleanup(@() window.hide()); %#ok<NASGU>
+            window.show('Updating BrainSTEM with the changes made here ...');
+            updated = ce.brainstem.update(data.session,'nUnits',[]);
+            if isstruct(updated), data.session = updated; end
+            UI.brainstemSnapshot = data.session;
         catch
-            MsgLog(['Failed to loaded session: ' basename],4)
+            % Saving never fails because of BrainSTEM
         end
     end
 
-    function editDBcredentials(~,~)
-        edit db_credentials.m
+    function session = brainstemSession
+        % The session as it is open now, for the BrainSTEM menu. A nested function,
+        % because an anonymous one would keep the session of the moment the menu was made.
+        session = data.session;
     end
 
-    function editDBrepositories(~,~)
-        edit db_local_repositories.m
-    end
-
-    function openSessionInWebDB(~,~)
-        % Opens the current session in the Buzsaki lab web database
-        web(['https://buzsakilab.com/wp/sessions/?frm_search=', basename],'-new','-browser')
-    end
-
-    function showAnimalInWebDB(~,~)
-        % Opens the current animal in the Buzsaki lab web database
-        if isfield(data.session.animal,'name')
-            web(['https://buzsakilab.com/wp/animals/?frm_search=', data.session.animal.name],'-new','-browser')
-        else
-            web('https://buzsakilab.com/wp/animals/','-new','-browser')
+    function adoptBrainstemSession(candidate,message)
+        % Takes the session a reviewed BrainSTEM synchronization returned, the way
+        % metadata edited in the session editor is taken, and saves the session
+        % metadata: BrainSTEM has been written, so Apply changes both sides. The
+        % traces are loaded again only when more than the general metadata changed.
+        reload = ~isequaln(rmfield(candidate,'general'),rmfield(data.session,'general'));
+        data.session = candidate;
+        % As Session > Save metadata saves it. BrainSTEM is not updated again: it
+        % has just been compared and written.
+        UI.brainstemSnapshot = data.session;
+        try
+            session = data.session;
+            session.neuroScope2.t0 = UI.t0;
+            saveStruct(session);
+            message = [message,' Session metadata saved.'];
+        catch exception
+            message = sprintf('%s The session metadata was not saved (%s); use Session > Save metadata to keep the changes and the link.',message,exception.message);
         end
+        if reload
+            initData(basepath,basename);
+            initTraces;
+            uiresume(UI.fig);
+        end
+        MsgLog(message,1); % no message box; see ce.ui.brainstem.addMenu
     end
 
     function keyPress(~, event)
@@ -4342,7 +4351,7 @@ end
     end
 
     function getNotes(~,~)
-        data.session.general.notes = UI.panel.notes.text.String;
+        data.session.general.notes = multilineText(UI.panel.notes.text.String);
     end
 
     function buttonsChannelTags(src,~)
@@ -4385,6 +4394,7 @@ end
     end
 
     function saveSessionMetadata(~,~)
+        updateBrainstemFromSession
         session = data.session;
         session.neuroScope2.t0 = UI.t0;
         saveStruct(session);
@@ -5465,6 +5475,7 @@ end
         UI.data.basename = basename;
         cd(UI.data.basepath)
         
+        loadedHere = ~isfield(data,'session');
         if ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.session.mat']),'file')
             data.session = loadSession(UI.data.basepath,UI.data.basename);
         elseif ~isfield(data,'session') && exist(fullfile(basepath,[basename,'.xml']),'file')
@@ -5472,6 +5483,12 @@ end
         elseif ~isfield(data,'session')
             data.session = sessionTemplate(UI.data.basepath,'showGUI',true,'basename',basename);
         end
+        
+        % The session as it was loaded, to tell later whether its metadata was changed
+        % here (see updateBrainstemFromSession). Kept when the data is set up again
+        % for the session that is open (after the session editor): what was edited
+        % here before still counts as a change, until it is sent.
+        if loadedHere || ~isfield(UI,'brainstemSnapshot'), UI.brainstemSnapshot = data.session; end
         
         % Loading preferences from session struct
         try
@@ -5530,7 +5547,7 @@ end
         
         % Getting notes
         if isfield(data.session.general,'notes')
-            UI.panel.notes.text.String = data.session.general.notes;
+            UI.panel.notes.text.String = strsplit(multilineText(data.session.general.notes),newline,'CollapseDelimiters',false);
         end
         
         updateElectrodeGroupsList
@@ -7954,4 +7971,9 @@ end
             end
         end
     end
+end
+
+function session = metadataOnly(session)
+% The session without the viewer's own settings, which change with every view
+if isstruct(session) && isfield(session,'neuroScope2'), session = rmfield(session,'neuroScope2'); end
 end

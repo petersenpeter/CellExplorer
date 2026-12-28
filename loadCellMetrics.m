@@ -92,11 +92,11 @@ elseif ~isempty(sessions)
     cell_metrics = loadCellMetricsBatch('sessions',sessions);
     
 elseif ~isempty(sessionId) || ~isempty(params.sessionName)
-    bz_database = db_credentials;
+    bz_database = ce.buzlabdb.credentials;
     if ~isempty(sessionId)
-        [~, basename, basepath] = db_set_session('sessionId',sessionId);
+        [~, basename, basepath] = ce.buzlabdb.setSession('sessionId',sessionId);
     else
-        [~, basename, basepath] = db_set_session('sessionName',params.sessionName);
+        [~, basename, basepath] = ce.buzlabdb.setSession('sessionName',params.sessionName);
     end
 else
     if isempty(basepath)
