@@ -168,6 +168,10 @@ try
         elseif ~isempty(detailKeys)
             writeRecord(api,'dataacquisition',struct('id',remote.acquisition.id,'details',ephysDetails(ephys)));
             written{end+1} = sprintf('Updated extracellular electrophysiology recording (%s)',strjoin(cellfun(@(key) key(7:end),detailKeys,'UniformOutput',false),', '));
+            if strcmp(plan.remoteDoc.ephys.channelNumbering,'Counted from 1')
+                % 'details' is written as a whole, so every list is counted from 0 now
+                written{end+1} = 'The channel numbers of the recording in BrainSTEM are counted from 0 now';
+            end
         end
         % Number of units: the BrainSTEM standard field nUnits of the recording.
         % planSync has checked that a project of the session uses the field. The
@@ -191,7 +195,9 @@ try
         if ~isempty(value.start), data.start = durationText(value.start); end
         if ~isempty(value.stop), data.end = durationText(value.stop); end
         if isempty(entry.epochId)
-            data.session = remote.session.id; data.order = entry.epochIndex;
+            % BrainSTEM counts the place of an epoch in its session from 0, as it does
+            % for the data storages above; the session struct counts from 1.
+            data.session = remote.session.id; data.order = entry.epochIndex-1;
             created = writeRecord(api,'epoch',data);
             candidate.epochs{entry.epochIndex}.brainstemID = created.id;
             executed{end+1} = ['epoch:',created.id]; %#ok<AGROW>

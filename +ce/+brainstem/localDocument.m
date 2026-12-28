@@ -52,6 +52,7 @@ doc.ephys.sr = numberValue(recording,'sr');
 doc.ephys.lsb = numberValue(recording,'leastSignificantBit');
 doc.ephys.electrodeGroups = electrodeGroups(recording);
 doc.ephys.channelTags = channelTags(session);
+doc.ephys.channelNumbering = 'Counted from 0'; % how the channels are sent to BrainSTEM, whatever a record there holds
 doc.ephys.nUnits = [];
 
 doc.probes = struct('name',{},'designId',{},'nChannels',{},'nShanks',{});

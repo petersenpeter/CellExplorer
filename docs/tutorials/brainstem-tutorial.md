@@ -288,7 +288,7 @@ Each side keeps what it knows best. Recording details come from the data files a
 
 A field that differs against its direction is still listed, so you can see it, and is skipped.
 
-The session struct keeps its conventions: channels are one-based in CellExplorer and zero-based in BrainSTEM, and the conversion is done for you. Epoch times are seconds from the start of the session.
+The session struct keeps its conventions: channels are one-based in CellExplorer and zero-based in BrainSTEM, and the conversion is done for you. Electrode group numbers (in channel tags) are one-based on both sides and are not converted. A recording whose channel numbers were typed into BrainSTEM counted from 1 is recognized, when a list holds the last channel or when its lists are those of the session: its numbers are then read as they are, the review shows one row for it ("Channel numbers in BrainSTEM"), and sending corrects the numbers in BrainSTEM. Epoch times are seconds from the start of the session.
 
 After the first synchronization, `session.general.brainstem` holds the link: the server, the ids of the linked session, animal, projects and recording, the address of the session in BrainSTEM, and the values both sides held. This is how later synchronizations can tell which side changed.
 

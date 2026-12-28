@@ -1,5 +1,5 @@
-function out = run_SleepScoreMaster(varargin)
-% This function can be called from NeuroScope2 via the menu Analysis 
+function out = open_SleepScope(varargin)
+% This function can be called from NeuroScope2 via the Analysis menu  
 
 p = inputParser;
 
@@ -18,6 +18,7 @@ out = [];
 % Function content below
 % % % % % % % % % % % % % % % % 
 
-% This function runs SleepScoreMaster
+% Opens SleepScope for the session: the sleep states over spectrograms, the
+% motion signal and the LFP, to inspect and edit them.
 
-SleepScoreMaster(data.session.general.basePath);
+SleepScope(data.session);

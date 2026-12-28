@@ -36,8 +36,8 @@ The analysis menu and underlying `+analysis_tools` folder are organized accordin
 - plot spike-rasters
 
 ### states
-- Detect brain states using `SleepScoreMaster` - requires the Buzcode toolbox.
-- Edit brain states in `TheStateEditor` - requires the Buzcode toolbox.
+- Score sleep states (wake, NREM, REM) from the LFP with `scoreSleepStates`. Please cite [Watson, Levenstein et al., Neuron 2016](https://doi.org/10.1016/j.neuron.2016.03.036) when you use it.
+- Inspect and edit the sleep states in [SleepScope](https://cellexplorer.org/interface/sleepscope/).
 
 ### timeseries
 - open StateExplorer

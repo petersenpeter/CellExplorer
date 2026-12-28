@@ -53,6 +53,17 @@ if nargin < 2 | mod(length(varargin),2) ~= 0,
 end
 
 % Check parameters
+if isempty(intervals)
+    status = logical(zeros(size(values)));
+    interval = zeros(size(values));
+    index = zeros(size(values));
+    return
+end
+
+% FindInInterval reads the memory of the values as doubles: single or integer
+% values would be misread, and read past their end.
+intervals = double(intervals);
+values = double(values);
 if ~isdmatrix(intervals) || size(intervals,2) ~= 2,
   error('Incorrect intervals (type ''help <a href="matlab:help InIntervals">InIntervals</a>'' for details).');
 end

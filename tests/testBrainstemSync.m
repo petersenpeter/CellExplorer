@@ -48,6 +48,8 @@ verifyNotEmpty(t,strfind(recording,'"nChannels":4')); verifyNotEmpty(t,strfind(r
 
 verifyNotEmpty(t,strfind(sent{3,2},'"start":"00:00:00","end":"00:10:00"'));
 verifyNotEmpty(t,strfind(sent{4,2},'"start":"00:10:00","end":"00:30:00.500000"'));
+% The place of an epoch in its session is counted from 0 in BrainSTEM, from 1 in the session struct.
+verifyEqual(t,getfield(jsondecode(sent{3,2}),'order'),0); verifyEqual(t,getfield(jsondecode(sent{4,2}),'order'),1);
 verifyFalse(t,any(cellfun(@(text) ~isempty(strfind(text,'schema_version')),sent(:,2)))); %#ok<STREMP>
 
 linked = result.session;
@@ -148,6 +150,68 @@ verifyEqual(t,result.session.epochs{1}.stopTime,650);
 again = ce.brainstem.planSync(result.session,'api',api,'timeZone','UTC');
 open = again.items(~strcmp({again.items.state},'same'));
 verifyEqual(t,{open.state},{'remoteChanged','conflict','conflict'});
+end
+
+function testARecordingCountedFromOneInBrainstemIsReadAsItIsAndCorrectedWhenSent(t)
+[api,~] = seededServer(true);
+session = pushed(t,api);
+link = session.general.brainstem;
+% A record counted from 0, as BrainSTEM defines it, has nothing to report
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC');
+verifyFalse(t,any(strcmp({plan.items.key},'ephys.channelNumbering')));
+verifyEqual(t,plan.remoteDoc.ephys.channelNumbering,'Counted from 0');
+% The lists typed into BrainSTEM as the session has them: counted from 1. The last
+% channel is the number of channels, which no list counted from 0 can hold.
+record = stored(api,'dataacquisition',link.data_acquisition_id);
+record.details.electrodeGroups = {struct('channels',{{1,2,3}},'label','shank1'),struct('channels',{{4}},'label','shank2')};
+record.details.channelTags = {struct('tag','Bad','channels',{{4}},'groups',{{2}})};
+put(api,'dataacquisition',record);
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC');
+% They are read as they are: one finding, and no list that differs
+verifyEqual(t,{plan.remoteDoc.ephys.electrodeGroups.channels},{[1 2 3],4}); verifyEqual(t,plan.remoteDoc.ephys.channelTags.channels,4);
+changed = plan.items(~strcmp({plan.items.state},'same'));
+verifyEqual(t,{changed.key},{'ephys.channelNumbering'});
+verifyEqual(t,{changed.local,changed.remote,changed.action,changed.owner},{'Counted from 0','Counted from 1','push','local'});
+verifySubstring(t,changed.note,'counted from 1'); verifyTrue(t,any(contains(plan.notes,'counted from 1')));
+% Nothing is taken from such a record that the session does not hold already
+taking = ce.brainstem.planSync(session,'api',api,'timeZone','UTC','direction','pull');
+verifyEqual(t,actions(taking,{'ephys.channelNumbering','ephys.channelTags','ephys.electrodeGroups'}),{'skip','none','none'});
+% Sent, every list of the record is counted from 0, and the session is as it was
+before = size(writes(api),1);
+result = ce.brainstem.applyPlan(session,plan,'api',api);
+sent = writes(api);
+verifyEqual(t,sent(before+1:end,1)',{'dataacquisition'});
+verifyNotEmpty(t,strfind(sent{end,2},'"electrodeGroups":[{"channels":[0,1,2],"label":"shank1"},{"channels":[3],"label":"shank2"}]'));
+verifyNotEmpty(t,strfind(sent{end,2},'"channelTags":[{"tag":"Bad","channels":[3],"groups":[2]}]'));
+verifyTrue(t,any(contains(result.written,'counted from 0 now')));
+verifyEqual(t,result.session.channelTags.Bad.channels,4); verifyEqual(t,result.session.extracellular.electrodeGroups.channels,{[1 2 3],4});
+again = ce.brainstem.planSync(result.session,'api',api,'timeZone','UTC');
+verifyTrue(t,all(strcmp({again.items.state},'same'))); verifyFalse(t,any(strcmp({again.items.key},'ephys.channelNumbering')));
+
+% Without the last channel in any list there is no such proof. Then a record is
+% taken as counted from 1 where every list is a list of the session, two at least.
+[api,~] = seededServer(true);
+session = syntheticSession(t.TestData.folder);
+session.extracellular.nChannels = 5; %the fifth channel is in no group
+plan = ce.brainstem.planSync(session,'api',api,'direction','push','timeZone','UTC');
+session = getfield(ce.brainstem.applyPlan(session,plan,'api',api),'session'); %#ok<GFLD>
+link = session.general.brainstem;
+record = stored(api,'dataacquisition',link.data_acquisition_id);
+verifyEqual(t,cell2mat(record.details.electrodeGroups{1}.channels),[0 1 2]);
+record.details.electrodeGroups = {struct('channels',{{1,2,3}},'label','shank1'),struct('channels',{{4}},'label','shank2')};
+record.details.channelTags = {struct('tag','Bad','channels',{{4}},'groups',{{2}})};
+put(api,'dataacquisition',record);
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC');
+verifyEqual(t,plan.remoteDoc.ephys.channelNumbering,'Counted from 1');
+verifyEqual(t,{plan.items(~strcmp({plan.items.state},'same')).key},{'ephys.channelNumbering'});
+% One list that is as the session's is not enough: it is read as BrainSTEM defines it
+record.details.electrodeGroups = {struct('channels',{{0,1,2}},'label','shank1'),struct('channels',{{3}},'label','shank2')};
+record.details.channelTags = {struct('tag','Bad','channels',{{4}},'groups',{{2}})}; %channel 5 of the session
+put(api,'dataacquisition',record);
+plan = ce.brainstem.planSync(session,'api',api,'timeZone','UTC');
+verifyEqual(t,plan.remoteDoc.ephys.channelNumbering,'Counted from 0');
+verifyEqual(t,plan.remoteDoc.ephys.channelTags.channels,5);
+verifyEqual(t,{plan.items(~strcmp({plan.items.state},'same')).key},{'ephys.channelTags'});
 end
 
 function testOwnershipLimitsWhatEachSideMayChange(t)

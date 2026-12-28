@@ -30,6 +30,25 @@ verifyEqual(t,ce_InIntervals(values,[1 2; 3 4]),false(3,1));
 verifyEqual(t,ce_InIntervals(values,[31 32; 33 34]),false(3,1));
 end
 
+function testSingleAndIntegerValuesGiveTheSameAsDoubles(t)
+% The compiled search reads doubles. Single timestamps (those of a spectrogram of
+% single data, for example) were read as doubles, past the end of the array, and
+% the answer depended on what the memory after it held.
+values = (0:0.5:5000)';
+intervals = [0 Inf];
+for repeat = 1:50
+    verifyEqual(t,ce_InIntervals(single(values),intervals),true(size(values)));
+    verifyEqual(t,InIntervals(single(values),intervals),true(size(values)));
+end
+expected = ce_InIntervals(values,[10.2 20; 400 1000.7]);
+verifyEqual(t,nnz(expected),20+1202);
+verifyEqual(t,ce_InIntervals(single(values),single([10.2 20; 400 1000.7])),expected);
+verifyEqual(t,ce_InIntervals(int32(0:5000)',[10 20; 400 1000]),[false(10,1);true(11,1);false(379,1);true(601,1);false(4000,1)]);
+% No intervals: no value is in one
+[status,interval,index] = ce_InIntervals(values,zeros(0,2));
+verifyEqual(t,status,false(size(values))); verifyEqual(t,interval,zeros(size(values))); verifyEqual(t,index,zeros(size(values)));
+end
+
 function testResultIsTheSameAsComparingEveryValueWithEveryInterval(t)
 % Sorted intervals that do not overlap (the fast search) and ones that do.
 stream = RandStream('mt19937ar','Seed',7);
