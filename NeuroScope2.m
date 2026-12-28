@@ -689,13 +689,6 @@ end
         UI.panel.instantaneousMetrics.lowerBand  = uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'Edit', 'String', num2str(UI.settings.instantaneousMetrics.lowerBand), 'Units','normalized', 'Position', [0.34 0.01 0.32 0.36],'Callback',@toggleInstantaneousMetrics,'HorizontalAlignment','center','tooltip','Lower frequency boundary (Hz)');
         UI.panel.instantaneousMetrics.higherBand = uicontrol('Parent',UI.panel.instantaneousMetrics.main,'Style', 'Edit', 'String', num2str(UI.settings.instantaneousMetrics.higherBand), 'Units','normalized', 'Position', [0.67 0.01 0.32 0.36],'Callback',@toggleInstantaneousMetrics,'HorizontalAlignment','center','tooltip','Higher frequency band (Hz)');
         
-        % 4-12Hz Power Heatmap
-        % Power Calculation
-        
-        % Hidden/Unused controls for compatibility if needed, or remove.
-        % Keeping them valid but hidden is safer if logic depends on them, but we hardcode 4-12Hz now.
-        % So strictly speaking we don't need them in UI, but to avoid errors if I miss any reference, I will removing them from UI creation.
-        
         % Play audio-trace when streaming ephys
         UI.panel.audio.main = uipanel('Parent',UI.panel.analysis.main,'title','Audio playback during streaming');
         UI.panel.audio.playAudio = uicontrol('Parent',UI.panel.audio.main,'Style', 'checkbox','String','Play audio', 'value', 0, 'Units','normalized', 'Position',   [0.01 0.64 0.48 0.34],'Callback',@togglePlayAudio,'HorizontalAlignment','left');
@@ -709,7 +702,7 @@ end
         % Defining flexible panel heights
         set(UI.panel.analysis.main, 'Heights', [150 60 100 100 100],'MinimumHeights',[150 60 100 100 100]);
         UI.panel.analysis.main1.MinimumWidths = 218;
-        UI.panel.analysis.main1.MinimumHeights = 710;
+        UI.panel.analysis.main1.MinimumHeights = 510;
         
         % % % % % % % % % % % % % % % % % % % % % %
         % Lower info panel elements
@@ -789,7 +782,6 @@ end
         if UI.settings.instantaneousMetrics.show && ephys.loaded
             plotInstantaneousMetrics
         end
-        
         
         % States data
         if UI.settings.showStates
@@ -2424,7 +2416,6 @@ end
         end
     end
 
-
     function plotRMSnoiseInset
         if UI.fid.ephys == -1
             return
@@ -3067,8 +3058,6 @@ end
             UI.settings.audioPlay = false;
         end
     end
-
-
 
     function show_CSD(~,~)
         if UI.panel.csd.showCSD.Value == 1
@@ -4595,16 +4584,20 @@ end
                 return
             end
             
-            % Frequency range
+            % Frequency range and step size
             freq_low = str2num(UI.panel.spectrogram.freq_low.String);
-            freq_high = str2num(UI.panel.spectrogram.freq_high.String);
-            
             freq_step_size = str2num(UI.panel.spectrogram.freq_step_size.String);
-            if ~numeric_gt_0(freq_step_size), freq_step_size = 5; end % Default/Fallback if missing
-            
+            freq_high = str2num(UI.panel.spectrogram.freq_high.String);
             freq_range = [freq_low : freq_step_size : freq_high];
             
-            if numeric_gt_oe_0(freq_low) && numeric_gt_0(freq_high) && freq_low < freq_high && freq_high <= data.session.extracellular.sr/2 && numel(freq_range)>1
+            % Half the sampling rate of the file that is shown
+            if UI.settings.plotStyle == 4
+                freq_nyquist = data.session.extracellular.srLfp/2;
+            else
+                freq_nyquist = data.session.extracellular.sr/2;
+            end
+            
+            if numeric_gt_oe_0(freq_low) && numeric_gt_0(freq_step_size) && numeric_gt_0(freq_high) && freq_high > freq_low && freq_high <= freq_nyquist && numel(freq_range)>1
                 UI.settings.spectrogram.freq_low = freq_low;
                 UI.settings.spectrogram.freq_step_size = freq_step_size;
                 UI.settings.spectrogram.freq_high = freq_high;
@@ -4649,22 +4642,20 @@ end
         low_freq = str2double(answer{3});
         high_freq = str2double(answer{4});
         
-        if isnan(t_start) || isnan(t_end) || t_end <= t_start
+        if isnan(t_start) || isnan(t_end) || t_start < 0 || t_end <= t_start
             MsgLog('Invalid Time Range.', 4);
             return;
         end
         
-        if isnan(low_freq) || isnan(high_freq) || high_freq <= low_freq
-            MsgLog('Invalid Frequency Range.', 4);
+        if isnan(low_freq) || isnan(high_freq) || low_freq <= 0 || high_freq <= low_freq
+            MsgLog('Invalid Frequency Range: the low frequency must be above 0 Hz and below the high frequency.', 4);
             return;
         end
         
         duration = t_end - t_start;
         
-        % 1.5 Load Data from File (Background Loading)
-        % Determine File ID and Sampling Rate similar to load_ephys_data
-        
-        % Default to using the current plot style settings to pick file
+        % 1.5 Load Data from File
+        % The file and its sampling rate follow the plot style, as in load_ephys_data
         if UI.settings.plotStyle == 4 % LFP
             if UI.fid.lfp == -1
                 MsgLog('LFP file not loaded.', 4); return;
@@ -4690,64 +4681,79 @@ end
         
         fs = curr_sr;
         nChannels = data.session.extracellular.nChannels;
-        precision = UI.settings.precision;
+        nyquist = fs / 2;
         
-        % Calculate Samples
+        if high_freq >= nyquist
+            MsgLog(sprintf('Invalid Frequency Range: the high frequency must be below %g Hz, half the sampling rate of the file.', nyquist), 4);
+            return;
+        end
+        
+        % Samples to read
         start_sample = round(t_start * fs);
         n_samples = round(duration * fs);
         
-        % Check bounds (optional but good)
-        % fseek might error if out of bounds, so we wrap in try-catch
+        % The window has to lie within the recording: fseek gives no error for a position
+        % outside the file, and fread would then read from wherever the file was left
+        fseek(curr_fid, 0, 'eof');
+        samples_in_file = floor(ftell(curr_fid) / (nChannels * 2));
+        if start_sample + n_samples > samples_in_file
+            MsgLog(sprintf('Invalid Time Range: the recording is %.2f s long.', samples_in_file / fs), 4);
+            return;
+        end
+        
+        % filtfilt needs more samples than three times the order of the filter, which is 6
+        if n_samples <= 18
+            MsgLog(sprintf('Invalid Time Range: at least %g s are needed at %g Hz.', 19 / fs, fs), 4);
+            return;
+        end
+        
+        % The window is kept in memory as it is in the file (2 bytes per sample), and a
+        % block of channels at a time as doubles for filtering
+        max_samples = floor(min(2e9 / (nChannels * 2), 0.5e9 / 8));
+        if n_samples > max_samples
+            MsgLog(sprintf('The time range is too long to load: at most %d s for %d channels at %g Hz.', floor(max_samples / fs), nChannels, fs), 4);
+            return;
+        end
         
         MsgLog(['Loading data: ' num2str(t_start) 's to ' num2str(t_end) 's...'], 1);
         
         try
-            % fseek to position
             % Position in bytes: sample_index * nChannels * bytes_per_sample (2 for int16)
             offset_bytes = start_sample * nChannels * 2;
-            fseek(curr_fid, offset_bytes, 'bof');
+            if fseek(curr_fid, offset_bytes, 'bof') ~= 0
+                error('The start time was not found in the file.');
+            end
             
-            % fread
-            raw_data = fread(curr_fid, [nChannels, n_samples], precision);
-            
-            % Transpose to (samples x channels) and scale
-            traces = double(raw_data') * UI.settings.leastSignificantBit;
-            
-            % DC Removal (Optional but good practice for LFP)
-            traces = traces - mean(traces, 1);
-            
+            % Read in the precision of the file (channels x samples)
+            precision = regexprep(UI.settings.precision, '^\*|=>.*$', '');
+            raw_data = fread(curr_fid, [nChannels, n_samples], [precision, '=>', precision]);
         catch ME
             MsgLog(['Error loading data: ' ME.message], 4);
             return;
         end
         
+        if size(raw_data, 2) < n_samples
+            MsgLog('The time range could not be read in full.', 4); return;
+        end
+        
         % 2. Calculate Power
         MsgLog('Calculating Power...', 1);
         
-        if isempty(traces)
-            MsgLog('Loaded data is empty.', 4); return;
+        % 3rd order Butterworth bandpass, as second-order sections: as a transfer function
+        % it is unstable for low bands at wideband sampling rates
+        [filter_z, filter_p, filter_k] = butter(3, [low_freq, high_freq] / nyquist, 'bandpass');
+        [filter_sos, filter_gain] = zp2sos(filter_z, filter_p, filter_k);
+        
+        % Power (mean squared) of the filtered traces, a block of channels at a time
+        power_vals = zeros(1, nChannels);
+        block_size = max(1, floor(250e6 / (n_samples * 8)));
+        for first_channel = 1:block_size:nChannels
+            block = first_channel:min(first_channel + block_size - 1, nChannels);
+            % Transposed to (samples x channels), scaled, and without the DC offset
+            traces = double(raw_data(block, :)') * UI.settings.leastSignificantBit;
+            traces = traces - mean(traces, 1);
+            power_vals(block) = mean(filtfilt(filter_sos, filter_gain, traces).^2, 1);
         end
-        
-        % Variable 'traces' is already double and ready for filtering
-        % traces = double(ephys.traces); % REMOVED dependency
-        
-        % Bandpass Filter logic ...
-        
-        % Bandpass Filter
-        % Downgraded to 3rd order Butterworth to improve stability for narrow/low bands
-        nyquist = fs / 2;
-        [b, a] = butter(3, [low_freq, high_freq] / nyquist, 'bandpass');
-        
-        % Check for stability (basic check)
-        if any(abs(roots(a)) >= 1)
-            MsgLog('Filter unstable. Reducing order to 2.', 3);
-            [b, a] = butter(2, [low_freq, high_freq] / nyquist, 'bandpass');
-        end
-        
-        filtered_traces = filtfilt(b, a, traces);
-        
-        % Power calculation (Mean Squared)
-        power_vals = mean(filtered_traces.^2, 1);
         
         % 3. Visualization
         fig = figure('Name', 'Power Calculation', 'NumberTitle', 'off');
@@ -4935,6 +4941,7 @@ end
     end
 
     function setSortingMetric(~,~)
+        UI.params.sortingMetric = UI.panel.cell_metrics.sortingMetric.String{UI.panel.cell_metrics.sortingMetric.Value};
         uiresume(UI.fig);
     end
 
@@ -5460,12 +5467,6 @@ end
         
         UI.settings.CSD.show = false;
         UI.panel.csd.showCSD.Value = 0;
-        
-        UI.settings.thetaPower.show = false;
-        UI.settings.thetaPower.window = 1.0;
-        UI.settings.thetaPower.lowFreq = 4;
-        UI.settings.thetaPower.highFreq = 12;
-        UI.panel.thetaPower.showThetaPower.Value = 0;
         
         UI.table.cells.Data = {};
         UI.listbox.cellTypes.String = {''};
