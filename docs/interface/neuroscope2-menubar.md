@@ -76,6 +76,7 @@ Synchronizes session metadata with [BrainSTEM](https://www.brainstem.org). Every
 | RMS noise across channels | Generates a figure with RMS across electrodes | 
 | Power spectral density across channels | Generates a power spectral density plot for all active channels | 
 | Power spectral density across channels (log bins; slower) | Generates a power spectral density plot, with log bins, for all active channels. Slower but more informative | 
+| Band power across channels | Asks for a time window and a frequency band, and plots the power in that band for every channel of the file that is shown: on the channel coordinates and in the order of the electrode groups. Channels tagged Bad are marked and do not set the scales. Click in either plot to identify a channel. From a script: `ce.lfp.bandPower` and `ce.lfp.bandPowerFigure` | 
 
 ### Settings
 

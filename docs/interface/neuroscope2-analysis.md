@@ -45,6 +45,7 @@ The analysis menu and underlying `+analysis_tools` folder are organized accordin
 ### traces
 - Plot correlation between channels
 - Plot RMS noise across channels
+- Plot the power in a frequency band across channels, for a time window of your choice. The same from a script, without NeuroScope2: `power = ce.lfp.bandPower(session,'band',[4 12],'interval',[0 30]); ce.lfp.bandPowerFigure(power,session)`
 - Show power spectral density across channels on a linear scale
 - Show power spectral density across channels on a log scale
 - Show temporal offsets between channels
