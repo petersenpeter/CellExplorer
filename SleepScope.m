@@ -4123,8 +4123,7 @@ for index = 1:6
         'Tooltip',sprintf('Give %s to the seconds inside a polygon: click its corners, close it with a double click or Enter, cancel with Esc',lower(names{index})), ...
         'Callback',@(button,~) stateSpaceArm(window,states(index),button));
     if states(index) > 0 %in the colour of its state, as in the main window
-        place = getpixelposition(S.stateButtons(index));
-        colorStateButton(S.stateButtons(index),FO.colors.states{states(index)},webFigure,max(round([place(4)-10, place(3)-22]),[8 20]));
+        colorStateButton(S.stateButtons(index),FO.colors.states{states(index)},webFigure);
     end
 end
 
@@ -4163,6 +4162,7 @@ S.vertices = zeros(0,2);
 S.labels = [];
 S.assigned = [];
 setappdata(window,'space',S);
+set(window,'SizeChangedFcn',@(w,~) paintStateButtons(S.stateButtons,webFigure)); %their colours fill them at any size
 FO.stateSpaceFig = window;
 FO = setStatus(FO,'');
 refreshStateSpace(FO);
@@ -4232,6 +4232,7 @@ function stateSpaceArm(window,state,button)
 % Pressed again, it is let go.
 S = getappdata(window,'space');
 set(S.stateButtons(S.stateButtons ~= button),'Value',0);
+paintStateButtons(S.stateButtons,S.webFigure);
 S.vertices = zeros(0,2);
 set(S.outline,'XData',NaN,'YData',NaN);
 if get(button,'Value') == 1
@@ -4283,6 +4284,7 @@ switch event.Key
         S.polygonState = [];
         S.vertices = zeros(0,2);
         set(S.stateButtons,'Value',0);
+        paintStateButtons(S.stateButtons,S.webFigure);
         set(S.outline,'XData',NaN,'YData',NaN);
         set(S.message,'String','');
         setappdata(window,'space',S);
@@ -4307,6 +4309,7 @@ what = sprintf('Polygon, %s (%d s inside)',stateName(S.polygonState),nnz(inside)
 S.polygonState = [];
 S.vertices = zeros(0,2);
 set(S.stateButtons,'Value',0);
+paintStateButtons(S.stateButtons,S.webFigure);
 set(S.outline,'XData',NaN,'YData',NaN);
 setappdata(window,'space',S);
 FO = replaceStates(FO,states,what,true);
@@ -4503,17 +4506,46 @@ end
 
 end
 
-function colorStateButton(button,color,webFigure,extent)
-% Gives a button the colour of its state, with its name in white or black
+function colorStateButton(button,color,webFigure)
+% Gives a button the colour of its state, with its name in white or black. In a
+% Java figure a button keeps the look of the system and takes no colour: there
+% the colour is a picture as large as the button, under its name, with a frame
+% while the button is pressed (the picture covers the pressed look of the button).
 color = reshape(color,1,3);
+setappdata(button,'stateColor',color);
 ink = [1 1 1];
 if mean(color) > 0.6
     ink = [0 0 0];
 end
-if webFigure %a button in the colour of its state
+if webFigure
     set(button,'BackgroundColor',color,'ForegroundColor',ink,'FontWeight','bold');
-else %here buttons keep the look of the system: the colour is a picture under the name
-    set(button,'CData',repmat(reshape(color,1,1,3),extent(1),extent(2)),'ForegroundColor',ink,'FontWeight','bold');
+    return
+end
+place = getpixelposition(button);
+extent = max(round(place([4 3])),[8 20]);
+pressed = get(button,'Value') == 1;
+if isequal(getappdata(button,'statePicture'),[extent pressed])
+    return %it has this picture already
+end
+picture = repmat(reshape(color,1,1,3),extent(1),extent(2));
+if pressed
+    for plane = 1:3
+        picture([1:3 end-2:end],:,plane) = ink(plane);
+        picture(:,[1:3 end-2:end],plane) = ink(plane);
+    end
+end
+set(button,'CData',picture,'ForegroundColor',ink,'FontWeight','bold');
+setappdata(button,'statePicture',[extent pressed]);
+end
+
+
+function paintStateButtons(buttons,webFigure)
+% Gives the state buttons their colours anew: after a button was pressed or let
+% go, and after the window changed its size
+for index = 1:numel(buttons)
+    if isgraphics(buttons(index)) && isappdata(buttons(index),'stateColor')
+        colorStateButton(buttons(index),getappdata(buttons(index),'stateColor'),webFigure);
+    end
 end
 end
 
@@ -4585,7 +4617,7 @@ for index = 1:6
     state = mod(index,6); %1 to 5, then 0
     controls.states(index) = toggle(panel,place(ceil(index/3),4,mod(index-1,3)/3,1/3),names{index},tips{index},int2str(state));
     if state > 0
-        colorStateButton(controls.states(index),FO.colors.states{state},webFigure,[20 74]);
+        colorStateButton(controls.states(index),FO.colors.states{state},webFigure);
     end
 end
 button(panel,place(3,4,0,1/3),'Undo','Undo the last change of states (U)','u');
@@ -4726,6 +4758,7 @@ scroller = uicontrol('Parent',FO.leftPanel,'Style','slider','Units','pixels','Po
     'Min',0,'Max',1,'Value',1,'Tooltip','Scroll the controls','Callback',@(slider,~) scrollSidebar(fig,get(slider,'Max')-get(slider,'Value')));
 
 FO.controls = controls;
+FO.webFigure = webFigure;
 panels = getappdata(fig,'SleepScopePanels');
 panels.slider = FO.viewSlider;
 panels.status = FO.actionDisp;
@@ -4806,6 +4839,11 @@ if isfield(panels,'groups')
         set(panels.groups(index),'Position',[3 top-heights(index)+1 panels.width-6-barWidth heights(index)-2]);
         top = top - heights(index);
     end
+    % The state buttons may have another width: their colours fill them
+    FO = guidata(fig);
+    if isstruct(FO) && isfield(FO,'controls') && isfield(FO,'webFigure')
+        paintStateButtons(FO.controls.states,FO.webFigure);
+    end
     % The names in the tables take what a wider panel gives
     for index = 1:numel(panels.tables)
         widths = panels.tableWidths{index};
@@ -4865,6 +4903,7 @@ for index = 1:6
 end
 set(FO.controls.eventAdd,'Value',strcmp(FO.currAction,'AddEvent'));
 set(FO.controls.eventDelete,'Value',strcmp(FO.currAction,'DeleteEvent'));
+paintStateButtons(FO.controls.states,FO.webFigure);
 end
 
 

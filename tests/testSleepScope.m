@@ -362,6 +362,18 @@ button(fig,'3 NREM');
 FO = guidata(fig);
 verifyEqual(t,{FO.currAction,FO.currentState},{'Add',3});
 verifyEqual(t,pressed(FO.controls.states),[0 0 1 0 0 0]);
+% Where a button takes no colour (a Java figure) its colour is a picture as large as the button, framed while pressed
+picture = get(FO.controls.states(3),'CData');
+if ~isempty(picture)
+    place = getpixelposition(FO.controls.states(3));
+    verifyEqual(t,size(picture),[round(place(4)) round(place(3)) 3]);
+    verifyEqual(t,squeeze(picture(1,1,:))',[1 1 1]); verifyEqual(t,squeeze(picture(4,4,:))',reshape(FO.colors.states{3},1,3),'AbsTol',1e-9);
+    other = get(FO.controls.states(5),'CData'); %not pressed: its colour to the edge
+    verifyEqual(t,squeeze(other(1,1,:))',reshape(FO.colors.states{5},1,3),'AbsTol',1e-9);
+    verifyEqual(t,size(other),[round(place(4)) round(place(3)) 3]);
+else
+    verifyEqual(t,get(FO.controls.states(3),'BackgroundColor'),reshape(FO.colors.states{3},1,3),'AbsTol',1e-9);
+end
 verifyEqual(t,strtrim(get(FO.modeDisp,'String')),'Add state 3, NREM: drag over it, or click its two bounds');
 verifyEqual(t,get(FO.modeDisp,'BackgroundColor'),reshape(FO.colors.states{3},1,3),'AbsTol',1e-9); %in the colour of the state
 click(fig,30,'main'); click(fig,40,'main');
