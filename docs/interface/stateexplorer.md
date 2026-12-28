@@ -5,7 +5,7 @@ parent: Graphical interfaces
 nav_order: 4
 ---
 {: .no_toc}
-# StateExplorer - a graphical interface for curation of states from continues data
+# StateExplorer
 
 StateExplorer is a simple graphical interface for visualizing and curation of states from continues data. 
 

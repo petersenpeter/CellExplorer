@@ -5,7 +5,7 @@ parent: Graphical interfaces
 nav_order: 9
 ---
 {: .no_toc}
-# Graphical interface for inspection and curation of monosynaptic connections
+# GUI for curation of monosynaptic connections
 
 Monosynaptic connections, both excitatory and inhibitory connections, are determined in the processing pipeline. You can visualize the connections and perform manual curation in a graphical interface. 
 
