@@ -11,6 +11,8 @@ CellExplorer scores sleep states (wake, NREM and REM) from the LFP of a session 
 
 Both come from the [Buzcode toolbox](https://github.com/buzsakilab/buzcode), where they are `SleepScoreMaster` (Dan Levenstein and Brendon Watson) and `TheStateEditor` (Andres Grosmark, with improvements by Brendon Watson and Dan Levenstein). The method is described in [Watson, Levenstein et al., Neuron 2016](https://doi.org/10.1016/j.neuron.2016.03.036). In CellExplorer they use the [session struct](https://cellexplorer.org/datastructure/data-structure-and-format/#session-metadata) for metadata and do not need Buzcode. Results are the same as those of Buzcode, and files written by Buzcode are read. Like Buzcode, these files are under the GNU General Public License v3; the rest of CellExplorer is under the BSD 3-Clause license.
 
+![SleepScope: states, spectrograms, motion signal, traces and LFP](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/SleepScope.png)
+
 {: .important }
 > If you use the state scoring in your research, please cite the paper that describes the method:
 > Watson BO, Levenstein D, Greene JP, Gelinas JN, Buzsáki G. Network homeostasis and state dynamics of neocortical sleep. Neuron. 2016;90(4):839-852. [doi:10.1016/j.neuron.2016.03.036](https://doi.org/10.1016/j.neuron.2016.03.036)
@@ -101,6 +103,8 @@ The window opens maximized, and as it was when the session was closed last: the 
 The two tables of files are left out for a session that has no such files.
 
 ### Choosing channels
+![Delta power, theta power and spectrum slope of every channel](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/SleepScope_channels.png)
+
 Type a channel into the group of a spectrogram, or press `Pick...`. That opens the delta power, the theta power and the slope of the power spectrum of every channel, ordered by electrode group. Move the pointer over the plots to read the values of a channel, and click to show that channel.
 
 ### Other data of the session
@@ -114,6 +118,8 @@ The three tables at the bottom of the panel list what the session folder has, fo
 Press a state button (or the keys 1-5) and drag over the time that has this state, or click its two bounds. `0` erases states in the same way. With `Clickable State Display` ticked, a click in the state bar selects the epoch under the pointer, and the next state button gives it that state.
 
 ### Thresholds
+![The thresholds window: two planes and three histograms](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/SleepScope_thresholds.png)
+
 `scoreSleepStates` tells the states apart with a threshold on each of its three signals. To change them:
 
 * **In the main window**: show the scoring signals as traces (`Other traces`). The dashed red line of each is its threshold: drag it. This shows directly where in the recording a signal crosses its threshold.
@@ -124,7 +130,15 @@ When a threshold is let go, the states are scored again at once, and the message
 `Sticky` makes a threshold a pair of levels (dotted lines): the signal counts as high from where it passes the upper level until it falls under the lower one, which keeps a signal that hovers at the threshold from flickering between states. `Automatic` brings back the threshold that `scoreSleepStates` found, `Saved` the one that the file had when the session was opened.
 
 ### State space: polygons and clustering
+![The state space: every second as a point, in the colour of its state](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/SleepScope_statespace.png)
+
 `State space` (key K) shows every second of the recording as a point in the plane of two signals, in the colour of its state. The signals are chosen from two lists: the three signals of the scoring (with their thresholds as dashed lines), the motion signal, delta power and the theta/delta ratio of the first spectrogram, and the first four principal components of that spectrogram. `Show` changes the points to a density (darker where more seconds lie), which shows whether the states form separate clusters and whether a threshold runs through the gap between them.
+
+The same plane as a density, and after clustering by spectrogram components with wake set aside first:
+
+![The state space as a density, with the thresholds](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/SleepScope_statespace_density.png)
+
+![Clusters in the plane of theta and EMG, with the state suggested for each](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/SleepScope_statespace_clusters.png)
 
 States are given there in two ways that need no thresholds:
 
