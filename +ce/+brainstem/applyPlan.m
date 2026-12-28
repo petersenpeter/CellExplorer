@@ -168,6 +168,10 @@ try
         elseif ~isempty(detailKeys)
             writeRecord(api,'dataacquisition',struct('id',remote.acquisition.id,'details',ephysDetails(ephys)));
             written{end+1} = sprintf('Updated extracellular electrophysiology recording (%s)',strjoin(cellfun(@(key) key(7:end),detailKeys,'UniformOutput',false),', '));
+            if strcmp(plan.remoteDoc.ephys.channelNumbering,'Counted from 1')
+                % 'details' is written as a whole, so every list is counted from 0 now
+                written{end+1} = 'The channel numbers of the recording in BrainSTEM are counted from 0 now';
+            end
         end
         % Number of units: the BrainSTEM standard field nUnits of the recording.
         % planSync has checked that a project of the session uses the field. The

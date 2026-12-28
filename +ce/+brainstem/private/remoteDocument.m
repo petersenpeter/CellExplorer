@@ -26,7 +26,7 @@ if ~isempty(remote.subject)
 end
 details = [];
 if ~isempty(remote.acquisition) && isfield(remote.acquisition,'details'), details = remote.acquisition.details; end
-doc.ephys = ephysFromDetails(details);
+doc.ephys = ephysFromDetails(details,local.ephys);
 % Number of units: a BrainSTEM standard field of the recording, outside 'details'.
 doc.ephys.nUnits = [];
 if ~isempty(remote.acquisition) && isfield(remote.acquisition,'extra_fields')

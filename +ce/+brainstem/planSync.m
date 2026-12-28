@@ -97,6 +97,15 @@ end
 if isempty(remote.acquisition) && remote.acquisitionCount > 1
     items = items(~strncmp({items.key},'ephys.',6));
 end
+% Channel numbers that the record holds counted from 1 (see ephysFromDetails)
+% It is listed only then: a record counted from 0 has nothing to say here.
+numbering = strcmp({items.key},'ephys.channelNumbering');
+if any(numbering) && strcmp(items(numbering).remote,'Counted from 1')
+    notes{end+1} = ['The recording in BrainSTEM holds its channel numbers counted from 1; BrainSTEM counts from 0. ', ...
+        'They are read as they are. They are corrected in BrainSTEM when the recording is sent.'];
+else
+    items = items(~numbering);
+end
 % Without a unit count there is nothing to compare; what was stored at the last
 % synchronization stays.
 if isempty(local.ephys.nUnits), items = items(~strcmp({items.key},'ephys.nUnits')); end
