@@ -2,7 +2,7 @@
 layout: default
 title: NWB
 parent: Tutorials
-nav_order: 3
+nav_order: 5
 ---
 # NWB tutorial
 {: .no_toc}

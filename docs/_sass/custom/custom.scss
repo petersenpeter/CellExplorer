@@ -1,0 +1,62 @@
+// Site-specific styles, imported last by the theme.
+//
+// Code blocks as they looked before theme v0.11: no frame, and the syntax
+// colours the theme's light scheme used until then. The grey background is
+// set by $code-background-color in color_schemes/blue.scss.
+
+div.highlighter-rouge div.highlight,
+div.listingblock div.content,
+figure.highlight :not(pre) > code {
+  border: 0;
+}
+
+.highlight {
+  .c, .cm, .c1, .sb {
+    color: #586e75;
+  }
+
+  .err, .g, .l, .n, .p, .ge, .go, .gp, .gs, .gt, .ld, .nn, .py, .w, .sd, .sh {
+    color: #93a1a1;
+  }
+
+  .k, .o, .cp, .cs, .gi, .kn, .kp, .ow {
+    color: #859900;
+  }
+
+  .x, .gh, .gu, .kc, .no, .ni, .ne, .se {
+    color: #cb4b16;
+  }
+
+  .gd, .m, .s, .mf, .mh, .mi, .mo, .sc, .s2, .si, .sx, .s1, .ss, .il {
+    color: #2aa198;
+  }
+
+  .gr, .kt, .sr {
+    color: #dc322f;
+  }
+
+  .kd, .kr, .nc, .nd, .nf, .nt, .nv, .bp, .vc, .vg, .vi {
+    color: #268bd2;
+  }
+
+  .na, .nl, .nx {
+    color: #555;
+  }
+
+  .nb {
+    color: #b58900;
+  }
+
+  .ge {
+    font-style: italic;
+  }
+
+  .gs {
+    font-weight: bold;
+  }
+
+  // Tokens the old scheme left in the text colour
+  .ch, .cpf, .pm, .mb, .sa, .dl, .fm, .vm {
+    color: inherit;
+  }
+}

@@ -3,7 +3,7 @@ layout: default
 title: Spike and event data
 parent: CellExplorer
 grand_parent: Graphical interfaces
-nav_order: 5
+nav_order: 8
 ---
 # Spike and event data
 ![Rasters](https://raw.githubusercontent.com/petersenpeter/common_resources/main/images/rasters_placefield-04.png){: .mt-4}

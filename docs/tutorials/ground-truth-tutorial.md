@@ -2,7 +2,7 @@
 layout: default
 title: Ground truth data
 parent: Tutorials
-nav_order: 7
+nav_order: 12
 ---
 # Ground truth data tutorial
 {: .no_toc}

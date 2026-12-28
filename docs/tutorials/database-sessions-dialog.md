@@ -2,7 +2,7 @@
 layout: default
 title: Use database dialog
 parent: Tutorials
-nav_order: 10
+nav_order: 19
 ---
 # Tutorial on using the database loading dialog
 {: .no_toc}

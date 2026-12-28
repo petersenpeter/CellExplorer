@@ -2,7 +2,7 @@
 layout: default
 title: BrainSTEM
 parent: Tutorials
-nav_order: 9
+nav_order: 17
 ---
 # BrainSTEM tutorial
 {: .no_toc}

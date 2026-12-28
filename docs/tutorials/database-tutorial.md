@@ -2,7 +2,7 @@
 layout: default
 title: Use database from terminal
 parent: Tutorials
-nav_order: 9
+nav_order: 18
 ---
 # Database tutorial
 {: .no_toc}

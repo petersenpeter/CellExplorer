@@ -2,7 +2,7 @@
 layout: default
 title: Manipulations
 parent: Tutorials
-nav_order: 6
+nav_order: 10
 ---
 
 If you are doing optogenetic stimulation, applying pharmacology or performing other types of manipulations that could have an effect on the calculated cell metrics, you might want to handle the manipulation time-points with special care. CellExplorer can exclude these affected timestamps and does this on a "metric type" level, defined by the default cell metrics categories:

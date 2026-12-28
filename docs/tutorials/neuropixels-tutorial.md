@@ -2,7 +2,7 @@
 layout: default
 title: Neuropixels
 parent: Tutorials
-nav_order: 3
+nav_order: 4
 ---
 # Neuropixels tutorial
 {: .no_toc}

@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Home
-nav_order: 1
+nav_order: 0
 has_children: false
 ---
 # Framework for analyzing single cells

@@ -2,7 +2,7 @@
 layout: default
 title: Data structure and format
 parent: Data structure
-nav_order: 2
+nav_order: 1
 ---
 # Data structure and format
 {: .no_toc}

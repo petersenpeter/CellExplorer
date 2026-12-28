@@ -2,7 +2,7 @@
 layout: default
 title: Channel maps
 parent: Tutorials
-nav_order: 4
+nav_order: 6
 ---
 # Channel maps tutorial
 {: .no_toc}

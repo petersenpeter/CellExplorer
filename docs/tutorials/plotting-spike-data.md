@@ -2,7 +2,7 @@
 layout: default
 title: Spike raster plots
 parent: Tutorials
-nav_order: 4
+nav_order: 7
 ---
 
 # Tutorial on plotting spike raster data in CellExplorer

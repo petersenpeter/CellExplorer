@@ -3,7 +3,7 @@ layout: default
 title: Compiled version
 parent: CellExplorer
 grand_parent: Graphical interfaces
-nav_order: 8
+nav_order: 9
 ---
 # Compiled versions of CellExplorer
 CellExplorer can be compiled to a CellExplorer.exe and a CellExplorer.app for Windows and Mac respectively. The compiled versions can be used without a Matlab license and without having Matlab installed, but they can also be used independently on a system with Matlab. If Matlab is installed on your system you only need the application (CellExplorer.exe or CellExplorer.app), but if you want to use it on a system without Matlab, you have to use the installer (see the CellExplorer_Installer_web file included with the zip files below).

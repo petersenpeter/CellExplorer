@@ -2,7 +2,7 @@
 layout: default
 title: Behavior pipeline tutorial
 parent: Tutorials
-nav_order: 8
+nav_order: 14
 ---
 # Behavior pipeline tutorial
 {: .no_toc}

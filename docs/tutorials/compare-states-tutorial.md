@@ -2,7 +2,7 @@
 layout: default
 title: Compare states
 parent: Tutorials
-nav_order: 6
+nav_order: 9
 ---
 # Compare states in datasets
 {: .no_toc}

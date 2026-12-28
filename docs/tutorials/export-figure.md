@@ -2,7 +2,7 @@
 layout: default
 title: Export figure
 parent: Tutorials
-nav_order: 11
+nav_order: 20
 ---
 # Tutorial on exporting CellExplorer figures
 {: .no_toc}

@@ -2,7 +2,7 @@
 layout: default
 title: Deep-superficial
 parent: Tutorials
-nav_order: 8
+nav_order: 15
 ---
 # Deep-superficial tutorial
 {: .no_toc}

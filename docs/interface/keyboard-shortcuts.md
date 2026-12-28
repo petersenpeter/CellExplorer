@@ -3,7 +3,7 @@ layout: default
 title: Keyboard shortcuts
 parent: CellExplorer
 grand_parent: Graphical interfaces
-nav_order: 5
+nav_order: 7
 ---
 <style>
 .main-content dd{

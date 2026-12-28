@@ -15,7 +15,9 @@
 # in the templates via {{ site.myvariable }}.
 
 #theme: just-the-docs
-remote_theme: petersenpeter/just-the-docs
+# Pinned to a release, so that a new version of the theme cannot break the site unnoticed.
+# To upgrade: change the tag, read the theme's MIGRATION.md, and check the Pages build.
+remote_theme: just-the-docs/just-the-docs@v0.12.0
 
 title: CellExplorer
 description: A graphical user interface and standardized pipeline for visualizing and characterizing single neuron features
@@ -131,6 +133,7 @@ ga_tracking_anonymize_ip: true # Use GDPR compliant Google Analytics settings (t
 
 plugins:
   - jekyll-seo-tag
+  - jekyll-include-cache
 
 kramdown:
   syntax_highlighter_opts:

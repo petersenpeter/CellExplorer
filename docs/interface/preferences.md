@@ -3,7 +3,7 @@ layout: default
 title: Preferences
 parent: CellExplorer
 grand_parent: Graphical interfaces
-nav_order: 4
+nav_order: 6
 ---
 <style>
 .main-content dd{

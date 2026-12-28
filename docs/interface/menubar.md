@@ -3,7 +3,7 @@ layout: default
 title: Menu bar
 parent: CellExplorer
 grand_parent: Graphical interfaces
-nav_order: 4
+nav_order: 5
 ---
 # CellExplorer Menu Bar
 {: .no_toc}

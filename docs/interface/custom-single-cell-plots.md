@@ -3,7 +3,7 @@ layout: default
 title: Custom single cell plots
 parent: CellExplorer
 grand_parent: Graphical interfaces
-nav_order: 8
+nav_order: 10
 ---
 # Custom single cell plots
 {: .no_toc}
